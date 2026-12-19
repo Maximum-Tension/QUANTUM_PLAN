@@ -27,7 +27,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 - [How To Use](#how-to-use)
   - [The Map](#the-map)
   - [Objects In Objects](#objects-in-objects)
-  - [Groups](#groups)
+  - [Packs](#packs)
   - [Photos](#photos)
   - [Objects In And Out](#objects-in-and-out)
   - [Search](#search)
@@ -87,37 +87,44 @@ Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. 
 
 ## The Map
 
-Drag a type from **Library** onto the map. Draw rooms with `R`, connect objects with `L`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
+Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
 
-| Key                                  | What it does                             |
-| ------------------------------------ | ---------------------------------------- |
-| `V`                                  | Move: select, drag, resize               |
-| `H`, or hold `SPACE`                 | Hand: drag the view                      |
-| `R`                                  | Draw a room or an area                   |
-| `T`                                  | Write a text on the map                  |
-| `L`                                  | Connect: drag from one object to another |
-| Wheel, `SHIFT` + wheel               | Scroll up and down, left and right       |
-| `CTRL` + wheel                       | Zoom at the mouse                        |
-| **`SHIFT` + `1`**                    | Fit everything                           |
-| `SHIFT` + `2`                        | Fit the selection                        |
-| `CTRL` + `0`                         | Zoom to 100%                             |
-| `SHIFT` + click, drag a box          | Select more                              |
-| `ALT` + drag                         | Duplicate while dragging                 |
-| `SHIFT` while dragging               | Only straight across or down             |
-| `CTRL` while dragging                | No snapping                              |
-| Arrows, `SHIFT` + arrows             | Nudge by 1, by 10                        |
-| `CTRL` + `D`                         | Duplicate                                |
-| `CTRL` + `C`, `CTRL` + `V`           | Copy, paste at the mouse                 |
-| `CTRL` + `]`, `CTRL` + `[`           | Bring to front, send to back             |
-| `DEL`                                | Delete                                   |
-| `ENTER`, double click                | Open the object window                   |
-| `F2`                                 | Rename                                   |
-| `CTRL` + `Z`, `CTRL` + `SHIFT` + `Z` | Undo, redo                               |
-| **`CTRL` + `S`**                     | Save                                     |
-| `CTRL` + `K`                         | Search everything                        |
-| `ESC`                                | Back to Move, then select nothing        |
+| Key                                   | What it does                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| `V`                                   | Move: select, drag, resize                                                   |
+| `H`, or hold `SPACE`                  | Hand: drag the view                                                          |
+| `F`                                   | Draw a frame: everything inside it moves with it                             |
+| `L`, `SHIFT`                          | Draw a line (walls, a desk ...), `SHIFT`: in 8 directions                    |
+| `P`                                   | Pencil: draw or write anything                                               |
+| `T`                                   | Write a text on the map                                                      |
+| `C`                                   | Cable: click an object, click the map for every bend, click the other object |
+| `SHIFT`, `CTRL` while drawing a cable | 8 directions; a right angle                                                  |
+| `BACKSPACE` while drawing a cable     | Take back the last bend                                                      |
+| Wheel, `SHIFT` + wheel                | Scroll up and down, left and right                                           |
+| `CTRL` + wheel                        | Zoom at the mouse                                                            |
+| **`SHIFT` + `1`**                     | Fit everything                                                               |
+| `SHIFT` + `2`                         | Fit the selection                                                            |
+| `CTRL` + `0`                          | Zoom to 100%                                                                 |
+| `SHIFT` + click, drag a box           | Select more                                                                  |
+| `ALT` + drag                          | Duplicate while dragging                                                     |
+| `SHIFT` while dragging                | Only straight across or down                                                 |
+| `CTRL` while dragging                 | No snapping                                                                  |
+| Arrows, `SHIFT` + arrows              | Nudge by 1, by 10                                                            |
+| `CTRL` + `D`                          | Duplicate                                                                    |
+| `CTRL` + `C`, `CTRL` + `V`            | Copy, paste at the mouse                                                     |
+| `CTRL` + `]`, `CTRL` + `[`            | Bring to front, send to back                                                 |
+| `DEL`                                 | Delete                                                                       |
+| `ENTER`, double click                 | Open the object window                                                       |
+| `F2`                                  | Rename                                                                       |
+| `CTRL` + `Z`, `CTRL` + `SHIFT` + `Z`  | Undo, redo                                                                   |
+| **`CTRL` + `S`**                      | Save                                                                         |
+| `CTRL` + `K`                          | Search everything (the top bar)                                              |
+| `ESC`                                 | Back to Move, then select nothing                                            |
+| `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Pack together, unpack                                                        |
 
-A connection is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phone line**, each in its own colour, in right angles or straight. Right click it to change it.
+Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected.
+
+A cable is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phone line**, each in its own colour. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
 
 **Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
 
@@ -125,11 +132,11 @@ A connection is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phon
 
 Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
 
-## Groups
+## Packs
 
-Select a few objects on the map (a case, its monitor, its keyboard) and press **`CTRL` + `G`** (or right click > **Group**). They go into one **group** object where they stood; its picture is small copies of what is in it, and their connections now end at the group.
+For things packed together: select a few objects on the map (a case, its monitor, its keyboard) and press **`CTRL` + `G`** (or right click > **Pack together**). They go into one **pack** where they stood; its picture is small copies of what is in it, and their connections now end at the pack.
 
-**Double click the group**: a small box beside it lists what is inside. Double click one there: a PC goes one step deeper (its RAM, processor ...), anything else does what its own double click does. **`CTRL` + `SHIFT` + `G`** puts them back on the map where they were.
+**Double click the pack**: a small box beside it lists what is inside. Double click one there: a PC goes one step deeper (its RAM, processor ...), anything else does what its own double click does. **`CTRL` + `SHIFT` + `G`** puts them back on the map where they were.
 
 ## Photos
 
@@ -143,7 +150,7 @@ Right click objects > **Export as file**: each one becomes `NAME.png`, a picture
 
 ## Search
 
-**Objects** lists everything in the project. `CTRL` + `K` searches everything from anywhere.
+**Type in the search bar at the top** (`CTRL` + `K`): the list opens under it, and **what it finds lights up on the map while the rest dims**. `unifi router` lights only the UniFi routers. A pack lights up when something inside it is found. `ESC` clears it. **Objects** lists everything in the project too.
 
 | Search         | Finds                                                       |
 | -------------- | ----------------------------------------------------------- |

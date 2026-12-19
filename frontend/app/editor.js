@@ -28,6 +28,7 @@ const	viewport = DOM.GET.ID("viewport");
 const	world_svg = DOM.GET.ID("world");
 const	camera_g = DOM.GET.ID("camera");
 const	layer_rooms = DOM.GET.ID("layer_rooms");
+const	layer_draws = document.createElementNS("http://www.w3.org/2000/svg", "g"); /* LINES AND PENCIL, OVER THE FRAMES */
 const	layer_links = DOM.GET.ID("layer_links");
 const	layer_items = DOM.GET.ID("layer_items");
 const	overlay_svg = DOM.GET.ID("overlay");
@@ -39,6 +40,8 @@ const	SVG_NS = "http://www.w3.org/2000/svg";
 
 const	SNAP_PX = 6; /* HOW NEAR (SCREEN PIXELS) AN EDGE SNAPS */
 const	HANDLE_PX = 8;
+const	EDGE_PX = 5; /* HOW NEAR AN EDGE OF THE SELECTION RESIZES IT (SCREEN PIXELS) */
+const	DRAW_WIDTHS = [1.5, 2.5, 4, 7];
 const	ROOM_COLORS = [
 	"#8E93A0", "#F5B731", "#E0762E", "#E5484D", "#D16BD9", "#7B6CF6",
 	"#3D8BFF", "#2FBFAE", "#4CD486"
@@ -54,6 +57,8 @@ const	ed = {
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
 	gesture: null,
+	drawing: null, /* A CABLE BEING DRAWN, CLICK BY CLICK: {from, points, now, target, resume} */
+	point: null, /* THE CABLE POINT UNDER THE MOUSE: {link, index, tip, x, y} */
 	clipboard: null,
 	nodes: {},
 	link_nodes: {}
@@ -252,9 +257,15 @@ function
 	if (item.kind === "room")
 	{
 		group.setAttribute("class", "room");
-		group.appendChild(svg("rect", {class: "room_fill", rx: 10}));
-		group.appendChild(svg("rect", {class: "room_hit", rx: 10, fill: "none", stroke: "transparent", "stroke-width": 10, style: "pointer-events: stroke"}));
+		group.appendChild(svg("rect", {class: "room_fill"}));
+		group.appendChild(svg("rect", {class: "room_hit", fill: "none", stroke: "transparent", "stroke-width": 10, style: "pointer-events: stroke"}));
 		group.appendChild(svg("text", {class: "room_label", style: "pointer-events: auto"}));
+	}
+	else if (item.kind === "draw")
+	{
+		group.setAttribute("class", "draw");
+		group.appendChild(svg("path", {class: "draw_line"}));
+		group.appendChild(svg("path", {class: "draw_hit", style: "pointer-events: stroke"}));
 	}
 	else if (item.kind === "text")
 	{
@@ -300,6 +311,18 @@ function
 		label.setAttribute("font-size", 14);
 		label.style.fill = color;
 		label.textContent = (item.label || "").toUpperCase();
+		return ;
+	}
+
+	if (item.kind === "draw")
+	{
+		const	d = draw_path(item.points);
+
+		group.children[0].setAttribute("d", d);
+		group.children[0].style.stroke = item.color || "";
+		group.children[0].style.strokeWidth = item.width || 2.5;
+		group.children[1].setAttribute("d", d);
+		group.children[1].style.strokeWidth = Math.max(12, (item.width || 2.5) + 8);
 		return ;
 	}
 
@@ -350,6 +373,70 @@ function
 	sub.setAttribute("y", item.h + 30);
 	sub.setAttribute("font-size", 10.5);
 	sub.textContent = object ? object_sub(object) : "";
+}
+
+/*
+** A LINE OR A PENCIL STROKE: ITS POINTS ARE KEPT IN THE MAP'S OWN PLACES
+** ([[x, y] ...]); x, y, w, h ARE THEIR BOX (FOR SELECTING, MOVING, SIZING).
+*/
+function
+	draw_path(points)
+{
+	if (!points || !points.length)
+		return ("");
+
+	if (points.length === 1)
+		return ("M" + points[0][0] + " " + points[0][1] + "h0.01");
+
+	if (points.length === 2)
+		return ("M" + points[0][0] + " " + points[0][1] + "L" + points[1][0] + " " + points[1][1]);
+
+	/* A PENCIL STROKE: SMOOTHED THROUGH THE MIDDLES OF ITS POINTS */
+	var		d = "M" + points[0][0] + " " + points[0][1];
+
+	for (var at = 1; at + 1 < points.length; at++)
+	{
+		const	mx = (points[at][0] + points[at + 1][0]) / 2;
+		const	my = (points[at][1] + points[at + 1][1]) / 2;
+
+		d += "Q" + points[at][0] + " " + points[at][1] + " " + mx.toFixed(1) + " " + my.toFixed(1);
+	}
+
+	return (d + "L" + points[points.length - 1][0] + " " + points[points.length - 1][1]);
+}
+
+/* A DRAWING'S BOX FROM ITS POINTS */
+function
+	draw_fit(item)
+{
+	const	xs = item.points.map(function(one) { return (one[0]); });
+	const	ys = item.points.map(function(one) { return (one[1]); });
+
+	item.x = Math.min.apply(null, xs);
+	item.y = Math.min.apply(null, ys);
+	item.w = Math.max(1, Math.max.apply(null, xs) - item.x);
+	item.h = Math.max(1, Math.max.apply(null, ys) - item.y);
+}
+
+/* MOVES WHAT AN ITEM OWNS WITH IT: A DRAWING'S POINTS */
+function
+	item_moved(item, dx, dy)
+{
+	if (item.kind === "draw")
+		item.points = item.points.map(function(one) { return ([Math.round((one[0] + dx) * 10) / 10, Math.round((one[1] + dy) * 10) / 10]); });
+}
+
+/* A POINT FROM PREVIOUS: IN 8 DIRECTIONS (SHIFT) */
+function
+	angle_lock(previous, point)
+{
+	const	dx = point.x - previous.x;
+	const	dy = point.y - previous.y;
+	const	step = Math.PI / 4;
+	const	angle = Math.round(Math.atan2(dy, dx) / step) * step;
+	const	length = Math.hypot(dx, dy);
+
+	return ({x: Math.round(previous.x + Math.cos(angle) * length), y: Math.round(previous.y + Math.sin(angle) * length)});
 }
 
 /* WHERE A LINE FROM AN ITEM'S CENTRE TOWARD (TX, TY) LEAVES ITS BOX */
@@ -418,19 +505,77 @@ function
 	});
 }
 
+/*
+** A CABLE AS IT WAS DRAWN: FROM A, THROUGH ITS BEND POINTS, TO B. ONLY THE
+** PIECE FROM AN OBJECT TO ITS NEAREST BEND POINT FOLLOWS WHEN IT MOVES.
+** WITHOUT BEND POINTS IT IS STRAIGHT (AN OLD "elbow" ONE STAYS AS IT WAS).
+** {d, a, b, all}: ALL IS EVERY POINT OF IT, IN ORDER.
+*/
+function
+	link_route(link, a, b)
+{
+	const	points = (link.points || []).map(function(one) { return ({x: one[0], y: one[1]}); });
+	var		all = points.slice();
+
+	if (a && b && !points.length && link.style === "elbow")
+	{
+		const	old = link_path(link, a, b);
+
+		return ({d: old.d, a: old.a, b: old.b, all: [old.a, old.b]});
+	}
+
+	/* AN END ON AN OBJECT LEAVES IT TOWARD THE NEAREST POINT; A LOOSE END IS A POINT */
+	if (a)
+	{
+		const	toward = points.length ? points[0] : (b ? {x: b.x + b.w / 2, y: b.y + b.h / 2} : {x: a.x, y: a.y});
+
+		all.unshift(edge_point(a, toward.x, toward.y));
+	}
+
+	if (b)
+	{
+		const	toward = points.length ? points[points.length - 1] : (a ? {x: a.x + a.w / 2, y: a.y + a.h / 2} : {x: b.x, y: b.y});
+
+		all.push(edge_point(b, toward.x, toward.y));
+	}
+
+	if (all.length < 2)
+		return (null);
+
+	return ({d: "M" + all.map(function(one) { return (one.x + " " + one.y); }).join("L"), a: all[0], b: all[all.length - 1], all: all});
+}
+
+/* THE MIDDLE OF A CABLE'S LONGEST PIECE: WHERE ITS NAME STANDS */
+function
+	route_middle(all)
+{
+	var		best = {length: -1, x: 0, y: 0, index: 0};
+
+	for (var at = 0; at + 1 < all.length; at++)
+	{
+		const	length = Math.hypot(all[at + 1].x - all[at].x, all[at + 1].y - all[at].y);
+
+		if (length > best.length)
+			best = {length: length, x: (all[at].x + all[at + 1].x) / 2, y: (all[at].y + all[at + 1].y) / 2, index: at};
+	}
+
+	return (best);
+}
+
 function
 	link_node_update(link, group)
 {
-	const	a = item_of(link.from);
-	const	b = item_of(link.to);
+	const	a = link.from ? item_of(link.from) : null;
+	const	b = link.to ? item_of(link.to) : null;
+	const	path = (link.from && !a) || (link.to && !b) ? null : link_route(link, a, b);
 
-	if (!a || !b)
+	if (!path)
 	{
 		group.style.display = "none";
 		return ;
 	}
 
-	const	path = link_path(link, a, b);
+	const	label = group.children[4];
 
 	group.style.display = "";
 	group.setAttribute("class", "link kind_" + (link.kind || "ethernet") + (ed.link === link.id ? " selected" : ""));
@@ -440,6 +585,25 @@ function
 	group.children[2].setAttribute("cy", path.a.y);
 	group.children[3].setAttribute("cx", path.b.x);
 	group.children[3].setAttribute("cy", path.b.y);
+
+	/* THE SMALL DOTS ARE ONLY WHERE A CABLE MEETS AN OBJECT */
+	group.children[2].style.display = a ? "" : "none";
+	group.children[3].style.display = b ? "" : "none";
+
+	/* ITS NAME, ON ITS LONGEST PIECE */
+	if (link.label)
+	{
+		const	middle = route_middle(path.all);
+		const	width = link.label.length * 6.2 + 14;
+
+		label.style.display = "";
+		label.setAttribute("transform", "translate(" + middle.x + " " + middle.y + ")");
+		label.children[0].setAttribute("x", -width / 2);
+		label.children[0].setAttribute("width", width);
+		label.children[1].textContent = link.label;
+	}
+	else
+		label.style.display = "none";
 }
 
 /* DRAWS THE MAP: NEW ITEMS GET NODES, GONE ONES LOSE THEM, ALL ARE UPDATED */
@@ -470,6 +634,8 @@ function
 
 			if (item.kind === "room")
 				layer_rooms.appendChild(node);
+			else if (item.kind === "draw")
+				layer_draws.appendChild(node);
 			else
 				layer_items.appendChild(node);
 
@@ -494,11 +660,16 @@ function
 
 			if (!node)
 			{
+				const	label = svg("g", {class: "link_label"});
+
 				node = svg("g", {"data-link": link.id});
 				node.appendChild(svg("path", {class: "link_line"}));
 				node.appendChild(svg("path", {class: "link_hit", style: "pointer-events: stroke"}));
 				node.appendChild(svg("circle", {r: 2.5}));
 				node.appendChild(svg("circle", {r: 2.5}));
+				label.appendChild(svg("rect", {y: -9, height: 18, rx: 4}));
+				label.appendChild(svg("text", {y: 4, "text-anchor": "middle"}));
+				node.appendChild(label);
 				ed.link_nodes[link.id] = node;
 				layer_links.appendChild(node);
 			}
@@ -518,7 +689,51 @@ function
 		}
 	);
 	empty_hint.hidden = map.items.length > 0;
+
+	if (ed.found)
+		highlight_apply();
+
 	overlay_draw();
+}
+
+/*
+** WHAT THE SEARCH FOUND, LIT ON THE MAP: FOUND IS {object id: true}, OR
+** null FOR NONE. EVERYTHING ELSE DIMS. A PACK LIGHTS UP WHEN SOMETHING
+** INSIDE IT WAS FOUND.
+*/
+function
+	map_highlight(found)
+{
+	ed.found = found;
+	highlight_apply();
+}
+
+function
+	highlight_apply()
+{
+	const	found = ed.found;
+	const	map = current_map();
+
+	function
+		lit(object_id)
+	{
+		return (found[object_id] || object_children(object_id).some(function(child) { return (lit(child.id)); }));
+	}
+
+	world_svg.classList.toggle("searching", !!found);
+
+	if (!map)
+		return ;
+
+	map.items.forEach(
+		function(item)
+		{
+			const	node = ed.nodes[item.id];
+
+			if (node)
+				node.classList.toggle("found", !!found && item.kind === "object" && lit(item.object));
+		}
+	);
 }
 
 /* ONLY THE ITEMS THAT MOVED, AND THE LINKS OF THE MAP (DURING A DRAG) */
@@ -559,19 +774,41 @@ function
 	return ({x: p.x, y: p.y, w: box.w * ed.cam.z, h: box.h * ed.cam.z});
 }
 
-/* THE EIGHT HANDLES OF A SCREEN BOX: [{x, y, hit: "nw" ...}] */
+/*
+** THE FOUR CORNER HANDLES OF A SCREEN BOX: [{x, y, hit: "nw" ...}]. THE
+** EDGES THEMSELVES RESIZE TOO, AS IN FIGMA (edge_hit), WITHOUT A HANDLE.
+*/
 function
 	handles_of(box)
 {
-	const	x = [box.x, box.x + box.w / 2, box.x + box.w];
-	const	y = [box.y, box.y + box.h / 2, box.y + box.h];
-
 	return ([
-		{x: x[0], y: y[0], hit: "nw"}, {x: x[1], y: y[0], hit: "n"},
-		{x: x[2], y: y[0], hit: "ne"}, {x: x[2], y: y[1], hit: "e"},
-		{x: x[2], y: y[2], hit: "se"}, {x: x[1], y: y[2], hit: "s"},
-		{x: x[0], y: y[2], hit: "sw"}, {x: x[0], y: y[1], hit: "w"}
+		{x: box.x, y: box.y, hit: "nw"},
+		{x: box.x + box.w, y: box.y, hit: "ne"},
+		{x: box.x + box.w, y: box.y + box.h, hit: "se"},
+		{x: box.x, y: box.y + box.h, hit: "sw"}
 	]);
+}
+
+/* "n", "e", "s" OR "w" WHEN POINT IS ON AN EDGE OF THE SCREEN BOX, ELSE null */
+function
+	edge_hit(box, point)
+{
+	const	inside_x = point.x > box.x + HANDLE_PX && point.x < box.x + box.w - HANDLE_PX;
+	const	inside_y = point.y > box.y + HANDLE_PX && point.y < box.y + box.h - HANDLE_PX;
+
+	if (inside_x && Math.abs(point.y - box.y) <= EDGE_PX && box.h >= 12)
+		return ("n");
+
+	if (inside_x && Math.abs(point.y - box.y - box.h) <= EDGE_PX && box.h >= 12)
+		return ("s");
+
+	if (inside_y && Math.abs(point.x - box.x) <= EDGE_PX && box.w >= 12)
+		return ("w");
+
+	if (inside_y && Math.abs(point.x - box.x - box.w) <= EDGE_PX && box.w >= 12)
+		return ("e");
+
+	return (null);
 }
 
 function
@@ -672,24 +909,53 @@ function
 			x: Math.min(a.x, b.x),
 			y: Math.min(a.y, b.y),
 			width: Math.abs(b.x - a.x),
-			height: Math.abs(b.y - a.y),
-			rx: 8
+			height: Math.abs(b.y - a.y)
 		}));
 	}
 
-	if (gesture && gesture.kind === "link")
+	/* A LINE OR A PENCIL STROKE BEING DRAWN */
+	if (gesture && (gesture.kind === "draw_line" || gesture.kind === "pencil"))
 	{
-		const	from = item_of(gesture.from);
-		const	start = to_screen({x: from.x + from.w / 2, y: from.y + from.h / 2});
+		const	points = gesture.kind === "draw_line" ? [gesture.a, gesture.b] : gesture.points.map(function(one) { return ({x: one[0], y: one[1]}); });
 
-		overlay_svg.appendChild(svg("path", {class: "ov_link", d: "M" + start.x + " " + start.y + "L" + gesture.now.x + " " + gesture.now.y}));
+		overlay_svg.appendChild(svg("path", {
+			class: "ov_draw",
+			d: "M" + points.map(function(one) { const at = to_screen(one); return (at.x + " " + at.y); }).join("L"),
+			"stroke-width": Math.max(1, (gesture.width || 2.5) * ed.cam.z)
+		}));
+	}
 
-		if (gesture.target)
+	/* A CABLE BEING DRAWN: FROM ITS OBJECT, THROUGH ITS BEND POINTS, TO THE MOUSE */
+	if (ed.drawing)
+	{
+		const	drawing = ed.drawing;
+		const	start = drawing_start(drawing);
+
+		if (start)
 		{
-			const	box = screen_box(item_box(item_of(gesture.target)));
+			const	next = link_next_points(drawing, drawing.now, drawing.keys);
+			const	all = (drawing.from ? [start] : []).concat(drawing.points, next);
 
-			overlay_svg.appendChild(svg("rect", {class: "ov_target", x: box.x, y: box.y, width: box.w, height: box.h, rx: 6}));
+			overlay_svg.appendChild(svg("path", {class: "ov_link", d: "M" + all.map(function(one) { const at = to_screen(one); return (at.x + " " + at.y); }).join("L")}));
+
+			if (drawing.target)
+			{
+				const	box = screen_box(item_box(item_of(drawing.target)));
+
+				overlay_svg.appendChild(svg("rect", {class: "ov_target", x: box.x, y: box.y, width: box.w, height: box.h, rx: 6}));
+			}
 		}
+	}
+
+	/*
+	** NO DOTS ON THE BENDS: ONLY THE ONE UNDER THE MOUSE SHOWS, TO DRAG IT,
+	** TO GO ON FROM A LOOSE END, OR TO START ANOTHER CABLE FROM IT.
+	*/
+	if (ed.point && (!gesture || gesture.kind === "pivot"))
+	{
+		const	at = to_screen(ed.point);
+
+		overlay_svg.appendChild(svg("circle", {class: "ov_pivot" + (ed.point.tip ? " tip" : ""), cx: at.x, cy: at.y, r: 5}));
 	}
 
 	if (gesture && gesture.guides)
@@ -776,6 +1042,10 @@ function
 	tool_set(name)
 {
 	ed.tool = name;
+
+	if (name !== "link")
+		ed.drawing = null;
+
 	document.querySelectorAll(".tool[data-tool]").forEach(
 		function(node)
 		{
@@ -1033,6 +1303,7 @@ function
 					copy.id = uid();
 					copy.x += dx;
 					copy.y += dy;
+					item_moved(copy, dx, dy);
 
 					if (item.kind === "object" && object_of(item.object))
 					{
@@ -1062,6 +1333,7 @@ function
 						copy.id = uid();
 						copy.from = twins[link.from];
 						copy.to = twins[link.to];
+						copy.points = (copy.points || []).map(function(one) { return ([one[0] + dx, one[1] + dy]); });
 						map.links.push(copy);
 					}
 				}
@@ -1119,6 +1391,7 @@ function
 					item.id = uid();
 					item.x += dx;
 					item.y += dy;
+					item_moved(item, dx, dy);
 
 					if (item.kind === "object")
 					{
@@ -1150,6 +1423,7 @@ function
 					link.id = uid();
 					link.from = twins[source.from];
 					link.to = twins[source.to];
+					link.points = (link.points || []).map(function(one) { return ([one[0] + dx, one[1] + dy]); });
 					map.links.push(link);
 				}
 			);
@@ -1195,6 +1469,7 @@ function
 				{
 					item.x += dx;
 					item.y += dy;
+					item_moved(item, dx, dy);
 				}
 			);
 		}
@@ -1227,7 +1502,10 @@ function
 				sorted.forEach(
 					function(item)
 					{
+						const	before = item[key];
+
 						item[key] = Math.round(at);
+						item_moved(item, key === "x" ? item.x - before : 0, key === "y" ? item.y - before : 0);
 						at += item[size] + gap;
 					}
 				);
@@ -1236,6 +1514,41 @@ function
 
 			items.forEach(
 				function(item)
+				{
+					const	before = {x: item.x, y: item.y};
+
+					align_one(item, how, box);
+					item_moved(item, item.x - before.x, item.y - before.y);
+				}
+			);
+		}
+	);
+}
+
+/* ONE ITEM, ALIGNED IN BOX */
+function
+	align_one(item, how, box)
+{
+	if (how === "left")
+		item.x = box.x;
+	else if (how === "center")
+		item.x = Math.round(box.x + box.w / 2 - item.w / 2);
+	else if (how === "right")
+		item.x = box.x + box.w - item.w;
+	else if (how === "top")
+		item.y = box.y;
+	else if (how === "middle")
+		item.y = Math.round(box.y + box.h / 2 - item.h / 2);
+	else if (how === "bottom")
+		item.y = box.y + box.h - item.h;
+}
+
+/* ONE ITEM, ALIGNED IN BOX */
+function
+	align_one(item, how, box)
+{
+	(function()
+	{
 				{
 					if (how === "left")
 						item.x = box.x;
@@ -1250,15 +1563,16 @@ function
 					else if (how === "bottom")
 						item.y = box.y + box.h - item.h;
 				}
-			);
-		}
-	);
+	})();
 }
 
 /* EDITS A ROOM'S OR A LABEL'S TEXT IN PLACE, OR AN OBJECT'S NAME */
 function
 	rename_item(item)
 {
+	if (!item || item.kind === "draw")
+		return ;
+
 	const	node = ed.nodes[item.id];
 
 	if (!node)
@@ -1299,6 +1613,12 @@ function
 	const	point = screen_point(event);
 	const	items = selected_items();
 
+	/* A POINT OF ANY CABLE: A BEND, OR A LOOSE END */
+	const	found_point = point_at(point);
+
+	if (found_point)
+		return (Object.assign({kind: "pivot"}, found_point));
+
 	if (items.length === 1 && items[0].kind !== "text")
 	{
 		const	box = screen_box(item_box(items[0]));
@@ -1308,9 +1628,13 @@ function
 				return (Math.abs(handle.x - point.x) <= HANDLE_PX && Math.abs(handle.y - point.y) <= HANDLE_PX);
 			}
 		);
+		const	edge = found ? null : edge_hit(box, point);
 
 		if (found)
 			return ({kind: "handle", hit: found.hit, item: items[0]});
+
+		if (edge)
+			return ({kind: "handle", hit: edge, item: items[0]});
 	}
 
 	/* THE ELEMENT REALLY UNDER THE MOUSE: WITH THE POINTER CAPTURED EVERY EVENT NAMES THE VIEWPORT */
@@ -1407,6 +1731,248 @@ function
 	return ({dx: dx, dy: dy, guides: guides});
 }
 
+/*
+** THE POINTS A CLICK AT WORLD ADDS TO A CABLE BEING DRAWN: SHIFT KEEPS IT
+** TO 8 DIRECTIONS FROM THE LAST POINT, CTRL MAKES A RIGHT ANGLE (ACROSS,
+** THEN DOWN: A CORNER IS ADDED). KEYS: {shift, ctrl}.
+*/
+function
+	link_next_points(drawing, world, keys)
+{
+	const	last = drawing.points.length ? drawing.points[drawing.points.length - 1] : drawing_start(drawing);
+	var		point = {x: Math.round(world.x), y: Math.round(world.y)};
+
+	if (drawing.target)
+	{
+		const	target = item_of(drawing.target);
+
+		point = {x: Math.round(target.x + target.w / 2), y: Math.round(target.y + target.h / 2)};
+	}
+
+	keys = keys || {};
+
+	if (keys.ctrl)
+		return ([{x: point.x, y: Math.round(last.y)}, point]);
+
+	if (keys.shift && !drawing.target)
+		return ([angle_lock(last, point)]);
+
+	return ([point]);
+}
+
+/*
+** THE CABLE POINT NEAR A SCREEN POINT (8 PIXELS): {link, index, tip, x, y}.
+** TIP: IT IS A LOOSE END (THE CABLE CAN GO ON FROM THERE).
+*/
+function
+	point_at(point)
+{
+	const	map = current_map();
+	var		best = null;
+
+	if (!map)
+		return (null);
+
+	map.links.forEach(
+		function(link)
+		{
+			(link.points || []).forEach(
+				function(one, index)
+				{
+					const	at = to_screen({x: one[0], y: one[1]});
+					const	distance = Math.hypot(at.x - point.x, at.y - point.y);
+
+					if (distance <= 8 && (!best || distance < best.distance))
+						best = {
+							distance: distance,
+							link: link,
+							index: index,
+							tip: (index === link.points.length - 1 && !link.to) || (index === 0 && !link.from),
+							x: one[0],
+							y: one[1]
+						};
+				}
+			);
+		}
+	);
+	return (best);
+}
+
+/* WHERE A CABLE BEING DRAWN STARTS: ITS OBJECT'S MIDDLE, OR ITS FIRST POINT */
+function
+	drawing_start(drawing)
+{
+	const	from = drawing.from ? item_of(drawing.from) : null;
+
+	if (from)
+		return ({x: from.x + from.w / 2, y: from.y + from.h / 2});
+
+	return (drawing.points[0] || null);
+}
+
+/*
+** GOES ON DRAWING FROM A CABLE'S POINT: FROM ITS LOOSE END THE SAME CABLE
+** GOES ON; FROM A BEND, A NEW CABLE STARTS THERE (BOTH MEET AT IT).
+*/
+function
+	link_drawing_from_point(found)
+{
+	const	link = found.link;
+	var		points = (link.points || []).map(function(one) { return ({x: one[0], y: one[1]}); });
+
+	tool_set("link");
+
+	if (found.tip && found.index === points.length - 1 && !link.to)
+		ed.drawing = {from: link.from, points: points, now: {x: found.x, y: found.y}, target: null, keys: {}, resume: link.id};
+	else if (found.tip && found.index === 0 && !link.from)
+		ed.drawing = {from: link.to, points: points.reverse(), now: {x: found.x, y: found.y}, target: null, keys: {}, resume: link.id, reversed: true};
+	else
+		ed.drawing = {from: null, points: [{x: found.x, y: found.y}], now: {x: found.x, y: found.y}, target: null, keys: {}, resume: null};
+
+	overlay_draw();
+}
+
+/* WRITES THE CABLE BEING DRAWN: A NEW ONE, OR THE ONE IT WENT ON FROM */
+function
+	link_store(drawing, target, points)
+{
+	var		made = null;
+	const	flat = points.map(function(one) { return ([Math.round(one.x), Math.round(one.y)]); });
+
+	change(
+		function()
+		{
+			const	old = drawing.resume ? link_of(drawing.resume) : null;
+
+			if (old && drawing.reversed)
+			{
+				old.points = flat.reverse();
+				old.from = target;
+				made = old;
+			}
+			else if (old)
+			{
+				old.points = flat;
+				old.to = target;
+				made = old;
+			}
+			else
+			{
+				made = {id: uid(), from: drawing.from, to: target, kind: "ethernet", label: "", points: flat};
+				current_map().links.push(made);
+			}
+		}
+	);
+	return (made);
+}
+
+/*
+** RIGHT CLICK WHILE DRAWING: THE CABLE STAYS AS IT IS, ENDING AT ITS LAST
+** BEND (NOTHING AFTER IT). CLICK THAT END LATER TO GO ON.
+*/
+function
+	link_keep()
+{
+	const	drawing = ed.drawing;
+
+	ed.drawing = null;
+
+	if (drawing && drawing.points.length >= (drawing.from ? 1 : 2))
+		link_store(drawing, null, drawing.points);
+	else
+		overlay_draw();
+}
+
+/* A CABLE'S NAME, SHOWN ON IT */
+async function
+	link_rename(link)
+{
+	if (!link)
+		return ;
+
+	const	name = await ask_text(t(1180), null, link.label || "", false);
+
+	if (name !== null)
+		change(function() { link.label = name.trim(); });
+}
+
+/* A NEW BEND POINT ON A CABLE, IN THE PIECE NEAREST TO WORLD */
+function
+	link_bend_add(link, world)
+{
+	if (!link)
+		return ;
+
+	const	route = link_route(link, link.from ? item_of(link.from) : null, link.to ? item_of(link.to) : null);
+
+	if (!route)
+		return ;
+
+	const	all = route.all;
+	var		best = {distance: Infinity, index: 0};
+
+	for (var at = 0; at + 1 < all.length; at++)
+	{
+		const	p = all[at];
+		const	q = all[at + 1];
+		const	length = Math.max(1, (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y));
+		const	k = Math.max(0, Math.min(1, ((world.x - p.x) * (q.x - p.x) + (world.y - p.y) * (q.y - p.y)) / length));
+		const	distance = Math.hypot(world.x - (p.x + k * (q.x - p.x)), world.y - (p.y + k * (q.y - p.y)));
+
+		if (distance < best.distance)
+			best = {distance: distance, index: at};
+	}
+
+	change(
+		function()
+		{
+			/* WITH A LOOSE START THE ROUTE BEGINS AT THE FIRST POINT ITSELF */
+			link.points = link.points || [];
+			link.points.splice(best.index + (link.from && item_of(link.from) ? 0 : 1), 0, [Math.round(world.x), Math.round(world.y)]);
+		}
+	);
+	select_link(link.id);
+}
+
+/* FINISHES THE CABLE BEING DRAWN AT ITS TARGET */
+function
+	link_finish(keys)
+{
+	const	drawing = ed.drawing;
+	var		made = null;
+
+	ed.drawing = null;
+
+	if (!drawing || !drawing.target)
+	{
+		overlay_draw();
+		return ;
+	}
+
+	/* WITH CTRL THE CORNER BEFORE THE TARGET STAYS; THE TARGET ITSELF IS NOT A POINT */
+	const	extra = keys && keys.ctrl ? link_next_points(drawing, drawing.now, keys).slice(0, -1) : [];
+
+	made = link_store(drawing, drawing.target, drawing.points.concat(extra));
+	tool_set("move");
+	select_link(made.id);
+}
+
+/* CANCELS THE CABLE BEING DRAWN (ESC), OR TAKES BACK ITS LAST POINT (BACKSPACE) */
+function
+	link_drawing_back(all)
+{
+	if (!ed.drawing)
+		return (false);
+
+	if (all || !ed.drawing.points.length)
+		ed.drawing = null;
+	else
+		ed.drawing.points.pop();
+
+	overlay_draw();
+	return (true);
+}
+
 function
 	on_pointer_down(event)
 {
@@ -1442,6 +2008,18 @@ function
 		return ;
 	}
 
+	if (ed.tool === "line")
+	{
+		ed.gesture = {kind: "draw_line", a: {x: Math.round(world.x), y: Math.round(world.y)}, b: {x: Math.round(world.x), y: Math.round(world.y)}, width: 2.5};
+		return ;
+	}
+
+	if (ed.tool === "pencil")
+	{
+		ed.gesture = {kind: "pencil", points: [[Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10]], last: point, width: 2.5};
+		return ;
+	}
+
 	if (ed.tool === "text")
 	{
 		var		label = null;
@@ -1461,11 +2039,67 @@ function
 
 	const	hit = hit_test(event);
 
+	/* A CABLE: CLICK ITS OBJECT, CLICK THE MAP FOR EVERY BEND, CLICK THE OTHER OBJECT */
 	if (ed.tool === "link")
 	{
-		if (hit.kind === "item" && hit.item && hit.item.kind === "object")
-			ed.gesture = {kind: "link", from: hit.item.id, now: point, target: null};
+		const	keys = {shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey};
+		const	on_object = hit.kind === "item" && hit.item && hit.item.kind === "object";
 
+		if (!ed.drawing)
+		{
+			if (hit.kind === "pivot")
+				link_drawing_from_point(hit);
+			else if (on_object)
+				ed.drawing = {from: hit.item.id, points: [], now: world, target: null, keys: keys, resume: null};
+
+			overlay_draw();
+			return ;
+		}
+
+		ed.drawing.keys = keys;
+		ed.drawing.now = world;
+
+		/* ON ANOTHER CABLE'S POINT: THE BEND GOES EXACTLY THERE (THEY MEET) */
+		if (hit.kind === "pivot" && hit.link.id !== ed.drawing.resume)
+		{
+			ed.drawing.target = null;
+			ed.drawing.points.push({x: hit.x, y: hit.y});
+			overlay_draw();
+			return ;
+		}
+
+		if (on_object && (hit.item.id !== ed.drawing.from || ed.drawing.points.length))
+		{
+			ed.drawing.target = hit.item.id;
+			link_finish(keys);
+			return ;
+		}
+
+		ed.drawing.target = null;
+		ed.drawing.points = ed.drawing.points.concat(link_next_points(ed.drawing, world, keys));
+		overlay_draw();
+		return ;
+	}
+
+	if (hit.kind === "pivot" && !app.readonly)
+	{
+		const	map = current_map();
+		const	together = [];
+
+		/* A JUNCTION: EVERY CABLE POINT ON THE SAME SPOT MOVES WITH IT */
+		map.links.forEach(
+			function(link)
+			{
+				(link.points || []).forEach(
+					function(one, index)
+					{
+						if (one[0] === hit.x && one[1] === hit.y)
+							together.push({link: link, index: index});
+					}
+				);
+			}
+		);
+		ed.gesture = {kind: "pivot", link: hit.link, index: hit.index, together: together, found: hit, start: point, kept: false};
 		return ;
 	}
 
@@ -1477,6 +2111,7 @@ function
 			item: hit.item,
 			start: world,
 			origin: {x: hit.item.x, y: hit.item.y, w: hit.item.w, h: hit.item.h},
+			points: hit.item.points ? JSON.parse(JSON.stringify(hit.item.points)) : null,
 			kept: false
 		};
 		return ;
@@ -1498,14 +2133,7 @@ function
 		if (ed.selection.indexOf(hit.item.id) < 0 || app.readonly)
 			return ;
 
-		ed.gesture = {
-			kind: "press",
-			start: point,
-			start_world: world,
-			alt: event.altKey,
-			items: selected_items(),
-			origins: selected_items().map(function(item) { return ({x: item.x, y: item.y}); })
-		};
+		ed.gesture = press_gesture(point, world, event.altKey);
 		return ;
 	}
 
@@ -1519,6 +2147,57 @@ function
 	selection_changed();
 }
 
+/*
+** WHAT MOVES WHEN THE SELECTION IS DRAGGED: THE SELECTION, AND WHAT STANDS
+** INSIDE A SELECTED FRAME (ITS OBJECTS, LINES, OTHER FRAMES), AND THE BEND
+** POINTS OF CABLES INSIDE IT.
+*/
+function
+	press_gesture(point, world, alt)
+{
+	const	map = current_map();
+	const	items = selected_items();
+	const	frames = items.filter(function(item) { return (item.kind === "room"); });
+	const	inside = function(frame, box)
+	{
+		return (box.x >= frame.x && box.y >= frame.y && box.x + box.w <= frame.x + frame.w && box.y + box.h <= frame.y + frame.h);
+	};
+	const	pivots = [];
+
+	if (!alt)
+	{
+		map.items.forEach(
+			function(other)
+			{
+				if (items.indexOf(other) < 0 && frames.some(function(frame) { return (frame !== other && inside(frame, other)); }))
+					items.push(other);
+			}
+		);
+		map.links.forEach(
+			function(link)
+			{
+				(link.points || []).forEach(
+					function(one, index)
+					{
+						if (frames.some(function(frame) { return (inside(frame, {x: one[0], y: one[1], w: 0, h: 0})); }))
+							pivots.push({link: link, index: index, x: one[0], y: one[1]});
+					}
+				);
+			}
+		);
+	}
+
+	return ({
+		kind: "press",
+		start: point,
+		start_world: world,
+		alt: alt,
+		items: items,
+		origins: items.map(function(item) { return ({x: item.x, y: item.y, points: item.points ? JSON.parse(JSON.stringify(item.points)) : null}); }),
+		pivots: pivots
+	});
+}
+
 function
 	on_pointer_move(event)
 {
@@ -1528,19 +2207,35 @@ function
 
 	ed.mouse_world = world;
 
+	if (!gesture && ed.drawing)
+	{
+		const	hit = hit_test(event);
+
+		ed.point = hit.kind === "pivot" && hit.link.id !== ed.drawing.resume ? {x: hit.x, y: hit.y, tip: hit.tip} : null;
+		ed.drawing.now = ed.point ? {x: ed.point.x, y: ed.point.y} : world;
+		ed.drawing.keys = {shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey};
+		ed.drawing.target = hit.kind === "item" && hit.item && hit.item.kind === "object" && (hit.item.id !== ed.drawing.from || ed.drawing.points.length) ? hit.item.id : null;
+		overlay_draw();
+		return ;
+	}
+
 	if (!gesture)
 	{
 		const	hit = hit_test(event);
 		const	hover = hit.kind === "item" && hit.item ? hit.item.id : null;
+		const	near = hit.kind === "pivot" ? {x: hit.x, y: hit.y, tip: hit.tip} : null;
 
-		if (hover !== ed.hover)
+		if (hover !== ed.hover || JSON.stringify(near) !== JSON.stringify(ed.point))
 		{
 			ed.hover = hover;
+			ed.point = near;
 			overlay_draw();
 		}
 
 		if (hit.kind === "handle")
 			viewport.style.cursor = {n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize"}[hit.hit];
+		else if (hit.kind === "pivot")
+			viewport.style.cursor = "move";
 		else
 			viewport.style.cursor = "";
 
@@ -1565,7 +2260,8 @@ function
 			const	made = duplicate_items(gesture.items, 0, 0, true);
 
 			gesture.items = made;
-			gesture.origins = made.map(function(item) { return ({x: item.x, y: item.y}); });
+			gesture.origins = made.map(function(item) { return ({x: item.x, y: item.y, points: item.points ? JSON.parse(JSON.stringify(item.points)) : null}); });
+			gesture.pivots = [];
 		}
 		else
 			history_keep();
@@ -1598,12 +2294,24 @@ function
 		const	snapped = event.ctrlKey ? {dx: 0, dy: 0, guides: []} : snap(bounds_of(gesture.items), ids);
 
 		gesture.items.forEach(
-			function(item)
+			function(item, index)
 			{
+				const	origin = gesture.origins[index];
+
 				item.x = Math.round(item.x + snapped.dx);
 				item.y = Math.round(item.y + snapped.dy);
+
+				if (origin.points)
+				{
+					item.points = origin.points;
+					item_moved(item, item.x - origin.x, item.y - origin.y);
+				}
 			}
 		);
+
+		const	shift = gesture.items.length ? {x: gesture.items[0].x - gesture.origins[0].x, y: gesture.items[0].y - gesture.origins[0].y} : {x: 0, y: 0};
+
+		(gesture.pivots || []).forEach(function(one) { one.link.points[one.index] = [one.x + shift.x, one.y + shift.y]; });
 		gesture.guides = snapped.guides;
 		map_draw_items(gesture.items);
 		return ;
@@ -1644,7 +2352,7 @@ function
 			y = origin.y + dy;
 		}
 
-		if (event.shiftKey || item.kind === "object")
+		if ((event.shiftKey || item.kind === "object") && item.kind !== "draw")
 		{
 			const	ratio = origin.w / origin.h;
 
@@ -1658,6 +2366,18 @@ function
 
 			if (gesture.hit.indexOf("w") >= 0)
 				x = origin.x + origin.w - w;
+		}
+
+		if (item.kind === "draw")
+		{
+			/* A DRAWING STRETCHES: ITS POINTS SCALE WITH ITS BOX (A FLAT LINE STAYS FLAT) */
+			const	sx = origin.w > 1 ? Math.max(1, w) / origin.w : 1;
+			const	sy = origin.h > 1 ? Math.max(1, h) / origin.h : 1;
+
+			item.points = gesture.points.map(function(one) { return ([Math.round((x + (one[0] - origin.x) * sx) * 10) / 10, Math.round((y + (one[1] - origin.y) * sy) * 10) / 10]); });
+			draw_fit(item);
+			map_draw_items([item]);
+			return ;
 		}
 
 		item.w = Math.max(16, Math.round(w));
@@ -1703,12 +2423,56 @@ function
 		return ;
 	}
 
-	if (gesture.kind === "link")
+	if (gesture.kind === "draw_line")
 	{
-		const	hit = hit_test(event);
+		const	end = {x: Math.round(world.x), y: Math.round(world.y)};
 
-		gesture.now = point;
-		gesture.target = hit.kind === "item" && hit.item && hit.item.kind === "object" && hit.item.id !== gesture.from ? hit.item.id : null;
+		gesture.b = event.shiftKey ? angle_lock(gesture.a, end) : end;
+		overlay_draw();
+		return ;
+	}
+
+	if (gesture.kind === "pencil")
+	{
+		if (Math.hypot(point.x - gesture.last.x, point.y - gesture.last.y) < 2.5)
+			return ;
+
+		gesture.last = point;
+		gesture.points.push([Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10]);
+		overlay_draw();
+		return ;
+	}
+
+	if (gesture.kind === "pivot")
+	{
+		const	link = gesture.link;
+		const	before = gesture.index > 0 ? link.points[gesture.index - 1] : null;
+		const	from = item_of(link.from);
+		const	previous = before ? {x: before[0], y: before[1]} : (from ? {x: from.x + from.w / 2, y: from.y + from.h / 2} : {x: world.x, y: world.y});
+		var		at = {x: Math.round(world.x), y: Math.round(world.y)};
+
+		if (!gesture.kept && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= 4)
+		{
+			history_keep();
+			gesture.kept = true;
+		}
+
+		if (event.shiftKey)
+			at = angle_lock(previous, at);
+
+		if (!gesture.kept && Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < 4)
+			return ;
+
+		gesture.together.forEach(
+			function(one)
+			{
+				one.link.points[one.index] = [at.x, at.y];
+
+				if (ed.link_nodes[one.link.id])
+					link_node_update(one.link, ed.link_nodes[one.link.id]);
+			}
+		);
+		ed.point = {x: at.x, y: at.y, tip: gesture.found.tip};
 		overlay_draw();
 	}
 }
@@ -1724,10 +2488,45 @@ function
 	if (!gesture)
 		return ;
 
-	if (gesture.kind === "move" || gesture.kind === "resize")
+	/* A CLICK (NO DRAG) ON A LOOSE END: THE CABLE GOES ON FROM THERE */
+	if (gesture.kind === "pivot" && !gesture.kept)
+	{
+		if (gesture.found.tip)
+			link_drawing_from_point(gesture.found);
+		else
+			select_link(gesture.link.id);
+
+		return ;
+	}
+
+	if (gesture.kind === "move" || gesture.kind === "resize" || (gesture.kind === "pivot" && gesture.kept))
 	{
 		mark_dirty();
 		render_all();
+		return ;
+	}
+
+	if (gesture.kind === "draw_line" || gesture.kind === "pencil")
+	{
+		const	points = gesture.kind === "draw_line" ? [[gesture.a.x, gesture.a.y], [gesture.b.x, gesture.b.y]] : gesture.points;
+		const	length = points.reduce(function(sum, one, index) { return (index ? sum + Math.hypot(one[0] - points[index - 1][0], one[1] - points[index - 1][1]) : 0); }, 0);
+
+		/* THE TOOL STAYS ON: DRAW THE NEXT ONE (ESC OR V TO STOP) */
+		if (length < 3)
+		{
+			overlay_draw();
+			return ;
+		}
+
+		change(
+			function()
+			{
+				const	item = {id: uid(), kind: "draw", points: points, width: gesture.width};
+
+				draw_fit(item);
+				current_map().items.push(item);
+			}
+		);
 		return ;
 	}
 
@@ -1760,31 +2559,14 @@ function
 			room.h = 220;
 		}
 
-		change(function() { current_map().items.unshift(room); });
+		/* FRAMES GO UNDER EVERYTHING; A FRAME INSIDE A FRAME GOES OVER IT */
+		change(function() { current_map().items.splice(current_map().items.filter(function(item) { return (item.kind === "room"); }).length, 0, room); });
 		tool_set("move");
 		select([room.id], false);
 		setTimeout(function() { rename_item(room); }, 30);
 		return ;
 	}
 
-	if (gesture.kind === "link")
-	{
-		if (gesture.target)
-		{
-			var		made = null;
-
-			change(
-				function()
-				{
-					made = {id: uid(), from: gesture.from, to: gesture.target, kind: "ethernet", label: ""};
-					current_map().links.push(made);
-				}
-			);
-			select_link(made.id);
-		}
-		else
-			overlay_draw();
-	}
 }
 
 function
@@ -1815,6 +2597,19 @@ function
 {
 	const	hit = hit_test(event);
 
+	/* ON A CABLE: ITS NAME RENAMES IT, ANYWHERE ELSE ADDS A BEND POINT THERE */
+	if (hit.kind === "link" && !app.readonly)
+	{
+		const	under = document.elementFromPoint(event.clientX, event.clientY);
+
+		if (under && under.closest(".link_label"))
+			link_rename(link_of(hit.id));
+		else
+			link_bend_add(link_of(hit.id), to_world(screen_point(event)));
+
+		return ;
+	}
+
 	if (hit.kind !== "item" || !hit.item)
 		return ;
 
@@ -1833,12 +2628,32 @@ function
 {
 	event.preventDefault();
 
+	if (ed.drawing)
+	{
+		link_keep();
+		return ;
+	}
+
 	const	hit = hit_test(event);
 	const	items = [];
 
+	if (hit.kind === "pivot" && !app.readonly)
+	{
+		menu_open(event.clientX, event.clientY, [{label: t(1183), icon: "trash", run: function() { change(function() { hit.link.points.splice(hit.index, 1); }); }}]);
+		return ;
+	}
+
 	if (hit.kind === "link")
 	{
+		const	link = link_of(hit.id);
+
 		select_link(hit.id);
+		items.push({label: t(1180), icon: "edit", run: function() { link_rename(link); }});
+
+		if ((link.points || []).length)
+			items.push({label: t(1181), icon: "link", run: function() { change(function() { link.points = []; }); }});
+
+		items.push("-");
 		LINK_KINDS.forEach(
 			function(kind)
 			{
@@ -1865,7 +2680,8 @@ function
 			items.push("-");
 		}
 
-		items.push({label: t(1175), icon: "down", run: function() { objects_export(selected_items().filter(function(one) { return (one.kind === "object"); }).map(function(one) { return (object_of(one.object)); })); }});
+		if (hit.item.kind === "object")
+			items.push({label: t(1175), icon: "down", run: function() { objects_export(selected_items().filter(function(one) { return (one.kind === "object"); }).map(function(one) { return (object_of(one.object)); })); }});
 
 		if (ed.selection.length > 1)
 			items.push({label: t(1150), icon: "library", keys: "Ctrl G", run: group_selection});
@@ -1873,7 +2689,9 @@ function
 		if (ed.selection.length === 1 && hit.item.kind === "object" && type_of(object_of(hit.item.object).type).meta.group)
 			items.push({label: t(1151), icon: "library", keys: "Ctrl Shift G", run: ungroup_selection});
 
-		items.push({label: t(137), icon: "edit", keys: "F2", run: function() { rename_item(hit.item); }});
+		if (hit.item.kind !== "draw")
+			items.push({label: t(137), icon: "edit", keys: "F2", run: function() { rename_item(hit.item); }});
+
 		items.push({label: t(138), icon: "copy", keys: "Ctrl D", run: function() { duplicate_items(selected_items(), 24, 24); }});
 		items.push({label: t(139), icon: "layers", keys: "Ctrl ]", run: function() { order_selection(true); }});
 		items.push({label: t(146), icon: "layers", keys: "Ctrl [", run: function() { order_selection(false); }});
@@ -1914,6 +2732,8 @@ function
 function
 	editor_start()
 {
+	layer_draws.id = "layer_draws";
+	layer_rooms.parentNode.insertBefore(layer_draws, layer_links);
 	viewport.addEventListener("pointerdown", on_pointer_down);
 	viewport.addEventListener("pointermove", on_pointer_move);
 	viewport.addEventListener("pointerup", on_pointer_up);

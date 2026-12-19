@@ -862,7 +862,7 @@ function
 			const	kind = el("select", "input");
 
 			row.innerHTML = icon("link");
-			row.appendChild(el("span", null, other ? object_label(object_of(other.object)) : "?"));
+			row.appendChild(el("span", null, other ? object_label(object_of(other.object)) : t(1194)));
 			kind.style.width = "120px";
 			LINK_KINDS.forEach(
 				function(name, index)
@@ -1171,7 +1171,19 @@ function
 					const	value = Number(input.value);
 
 					if (!isNaN(value))
-						change(function() { item[key] = key === "w" || key === "h" ? Math.max(16, value) : value; });
+						change(
+							function()
+							{
+								/* A DRAWING MOVES ITS POINTS; ITS SIZE COMES FROM THEM */
+								if (item.kind === "draw" && (key === "x" || key === "y"))
+								{
+									item_moved(item, key === "x" ? value - item.x : 0, key === "y" ? value - item.y : 0);
+									draw_fit(item);
+								}
+								else if (item.kind !== "draw")
+									item[key] = key === "w" || key === "h" ? Math.max(16, value) : value;
+							}
+						);
 				}
 			);
 			wrap.appendChild(input);
@@ -1245,7 +1257,11 @@ function
 			return ;
 		}
 
-		inspector_room_or_text(item);
+		if (item.kind === "draw")
+			inspector_drawing(item);
+		else
+			inspector_room_or_text(item);
+
 		return ;
 	}
 
@@ -1258,14 +1274,15 @@ function
 	const	box = card(t(842));
 	const	grid = el("div", "fields");
 	const	kind = el("select", "input");
-	const	style = el("select", "input");
+	const	name = el("input", "input");
 	const	a = item_of(link.from);
 	const	b = item_of(link.to);
+	const	bends = (link.points || []).length;
 
 	grid.appendChild(el("label", null, t(843)));
-	grid.appendChild(el("span", null, a ? object_label(object_of(a.object)) : "?"));
+	grid.appendChild(el("span", null, a ? object_label(object_of(a.object)) : t(1194)));
 	grid.appendChild(el("label", null, t(844)));
-	grid.appendChild(el("span", null, b ? object_label(object_of(b.object)) : "?"));
+	grid.appendChild(el("span", null, b ? object_label(object_of(b.object)) : t(1194)));
 	LINK_KINDS.forEach(
 		function(name, index)
 		{
@@ -1280,24 +1297,28 @@ function
 	kind.addEventListener("change", function() { change(function() { link.kind = kind.value; }); });
 	grid.appendChild(el("label", null, t(845)));
 	grid.appendChild(kind);
-	[["elbow", 846], ["straight", 847]].forEach(
-		function(pair)
-		{
-			const	option = el("option", null, t(pair[1]));
 
-			option.value = pair[0];
-			style.appendChild(option);
-		}
-	);
-	style.value = link.style || "elbow";
-	style.disabled = app.readonly;
-	style.addEventListener("change", function() { change(function() { link.style = style.value; }); });
-	grid.appendChild(el("label", null, t(848)));
-	grid.appendChild(style);
+	/* ITS NAME, SHOWN ON THE CABLE ITSELF */
+	name.value = link.label || "";
+	name.placeholder = "Cat6 · port 12";
+	name.disabled = app.readonly;
+	name.addEventListener("change", function() { change(function() { link.label = name.value.trim(); }); });
+	grid.appendChild(el("label", null, t(820)));
+	grid.appendChild(name);
+	grid.appendChild(el("label", null, t(1182)));
+	grid.appendChild(el("span", null, String(bends)));
 	box.appendChild(grid);
+	box.appendChild(el("p", "muted small", t(1188)));
 
 	if (!app.readonly)
-		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+	{
+		const	row = box.appendChild(el("div", "row end"));
+
+		if (bends || link.style === "elbow")
+			row.appendChild(button("button", "link", t(1181), function() { change(function() { link.points = []; delete link.style; }); }));
+
+		row.appendChild(button("button danger", "trash", t(136), delete_selection));
+	}
 
 	inspector_box.appendChild(box);
 }
@@ -1359,6 +1380,53 @@ function
 		inspector_box.appendChild(stats);
 	}
 
+	inspector_box.appendChild(position_card(item));
+}
+
+/* A LINE OR A PENCIL STROKE: ITS COLOUR AND THICKNESS */
+function
+	inspector_drawing(item)
+{
+	const	box = card(t(1186));
+	const	grid = el("div", "fields");
+	const	swatches = el("div", "swatches");
+	const	widths = el("div", "swatches");
+
+	[""].concat(ROOM_COLORS).forEach(
+		function(color)
+		{
+			const	swatch = el("button", "swatch" + ((item.color || "") === color ? " active" : ""));
+
+			swatch.type = "button";
+			swatch.style.background = color || "var(--icon)";
+			swatch.disabled = app.readonly;
+			swatch.addEventListener("click", function() { change(function() { item.color = color || null; }); });
+			swatches.appendChild(swatch);
+		}
+	);
+	DRAW_WIDTHS.forEach(
+		function(width)
+		{
+			const	one = el("button", "swatch width" + ((item.width || 2.5) === width ? " active" : ""));
+
+			one.type = "button";
+			one.title = String(width);
+			one.style.setProperty("--w", Math.max(1.5, width) + "px");
+			one.disabled = app.readonly;
+			one.addEventListener("click", function() { change(function() { item.width = width; }); });
+			widths.appendChild(one);
+		}
+	);
+	grid.appendChild(el("label", null, t(852)));
+	grid.appendChild(swatches);
+	grid.appendChild(el("label", null, t(1187)));
+	grid.appendChild(widths);
+	box.appendChild(grid);
+
+	if (!app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+
+	inspector_box.appendChild(box);
 	inspector_box.appendChild(position_card(item));
 }
 

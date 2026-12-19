@@ -211,6 +211,14 @@ function
 			name = object_label(object);
 			detail = object ? object_sub(object) : "";
 		}
+		else if (item.kind === "draw")
+		{
+			/* A LINE IS TWO POINTS, A PENCIL STROKE MORE */
+			const	line = item.points.length === 2;
+
+			badge.innerHTML = icon(line ? "line" : "pencil");
+			name = line ? t(1192) : t(1193);
+		}
 		else
 			badge.innerHTML = icon(item.kind === "room" ? "room" : "text");
 
@@ -1455,6 +1463,13 @@ function
 function
 	palette_open(on_pick)
 {
+	/* SEARCHING EVERYTHING HAPPENS IN THE TITLE BAR NOW; THIS BOX ONLY PICKS */
+	if (!on_pick)
+	{
+		search_focus();
+		return ;
+	}
+
 	const	body = el("div", "stack");
 	const	input = el("input", "input");
 	const	list = el("div", "palette_list");
@@ -1579,6 +1594,186 @@ function
 	modal_open({title: on_pick ? t(313) : t(14), body: body, class_name: "palette"});
 	input.focus();
 	search();
+}
+
+/* ************************* THE TITLE BAR SEARCH ************************ */
+
+const	search_input = DOM.GET.ID("search_input");
+const	search_drop = DOM.GET.ID("search_drop");
+const	search_state = {results: [], active: 0};
+
+/* WHAT THE TEXT FINDS: MAPS, OBJECTS (WITH THE OBJECTS IT FOUND) AND DRAWER NOTES */
+function
+	search_find(query)
+{
+	const	results = [];
+	const	found = {};
+	const	lower = query.toLowerCase();
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			if (map.name.toLowerCase().indexOf(lower) >= 0)
+				results.push({label: map.name, sub: t(100), icon: icon("map"), run: function() { view_show("map"); map_show(map.id); }});
+		}
+	);
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			const	object = app.doc.objects[id];
+
+			if (!object_matches(object, query))
+				return ;
+
+			found[id] = true;
+			results.push({
+				label: object_label(object),
+				sub: local(type_of(object.type).meta.name) + (object_sub(object) ? " · " + object_sub(object) : ""),
+				icon: object_icon(object),
+				run: function()
+				{
+					if (object_maps(object.id).length)
+						show_on_map(object.id);
+					else
+						object_window(object.id);
+				}
+			});
+		}
+	);
+	app.doc.drawer.forEach(
+		function(entry)
+		{
+			if (((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(lower) >= 0)
+				results.push({label: entry.title, sub: t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
+		}
+	);
+	return ({results: results, found: found});
+}
+
+/* AS YOU TYPE: THE LIST UNDER THE BAR, AND WHAT IT FOUND LIGHTS UP ON THE MAP */
+function
+	search_run()
+{
+	const	query = search_input.value.trim();
+
+	if (!app.doc || !query)
+	{
+		search_drop.hidden = true;
+		map_highlight(null);
+		return ;
+	}
+
+	const	find = search_find(query);
+
+	search_state.results = find.results.slice(0, 60);
+	search_state.active = 0;
+	map_highlight(find.found);
+	search_draw(find.results.length);
+}
+
+function
+	search_draw(total)
+{
+	const	box = DOM.GET.ID("search_box").getBoundingClientRect();
+	const	head = el("div", "search_head");
+
+	search_drop.innerHTML = "";
+	search_drop.style.left = Math.round(box.left) + "px";
+	search_drop.style.top = Math.round(box.bottom + 6) + "px";
+	search_drop.style.width = Math.round(Math.max(box.width, 380)) + "px";
+	head.textContent = total ? t(1190, total) : t(1191);
+	search_drop.appendChild(head);
+	search_state.results.forEach(
+		function(result, index)
+		{
+			const	row = el("div", "palette_row" + (index === search_state.active ? " active" : ""));
+			const	text = el("div");
+
+			row.innerHTML = result.icon;
+			text.appendChild(el("b", null, result.label));
+			text.appendChild(el("small", null, result.sub));
+			row.appendChild(text);
+
+			/* mousedown: IT COMES BEFORE THE BOX LOSES FOCUS */
+			row.addEventListener("mousedown", function(event) { event.preventDefault(); search_pick(index); });
+			search_drop.appendChild(row);
+		}
+	);
+	search_drop.hidden = false;
+}
+
+function
+	search_pick(index)
+{
+	const	result = search_state.results[index];
+
+	if (!result)
+		return ;
+
+	search_drop.hidden = true;
+	search_input.blur();
+	result.run();
+}
+
+/* CTRL+K: TO THE BAR, ITS TEXT SELECTED */
+function
+	search_focus()
+{
+	if (!app.doc)
+		return ;
+
+	search_input.focus();
+	search_input.select();
+	search_run();
+}
+
+/* EMPTIES THE BAR: NOTHING IS LIT ANY MORE */
+function
+	search_clear()
+{
+	search_input.value = "";
+	search_drop.hidden = true;
+	map_highlight(null);
+}
+
+function
+	search_start()
+{
+	search_input.addEventListener("input", search_run);
+	search_input.addEventListener(
+		"focus",
+		function()
+		{
+			search_input.placeholder = t(14);
+
+			if (!app.doc)
+				search_input.blur();
+			else if (search_input.value.trim())
+				search_run();
+		}
+	);
+	search_input.addEventListener("blur", function() { setTimeout(function() { search_drop.hidden = true; }, 120); });
+	search_input.addEventListener(
+		"keydown",
+		function(event)
+		{
+			if (event.key === "ArrowDown" || event.key === "ArrowUp")
+			{
+				search_state.active = clamp(search_state.active + (event.key === "ArrowDown" ? 1 : -1), 0, Math.max(0, search_state.results.length - 1));
+				search_draw(search_state.results.length);
+				event.preventDefault();
+			}
+			else if (event.key === "Enter")
+				search_pick(search_state.active);
+			else if (event.key === "Escape")
+			{
+				search_clear();
+				search_input.blur();
+				event.stopPropagation();
+			}
+		}
+	);
+	search_input.placeholder = t(14);
 }
 
 function

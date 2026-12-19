@@ -421,6 +421,7 @@ async function
 async function
 	project_close()
 {
+	search_clear();
 	await call("project.close", {});
 	app.doc = null;
 	app.path = null;

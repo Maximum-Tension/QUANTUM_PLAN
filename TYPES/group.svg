@@ -2,7 +2,7 @@
  <metadata id="qp_type"><![CDATA[
 {
  "id": "group",
- "name": {"en": "Group", "tr": "Grup"},
+ "name": {"en": "Pack", "tr": "Paket"},
  "category": "other",
  "placeable": true,
  "size": [64, 64],

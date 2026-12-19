@@ -160,7 +160,7 @@ function
 		{
 			const	now = Date.now();
 
-			if (event.button !== 0 || event.target.closest("button"))
+			if (event.button !== 0 || event.target.closest("button, .title_search"))
 				return ;
 
 			if (now - last_down < 350)
@@ -228,6 +228,8 @@ function
 			ed.gesture = null;
 			overlay_draw();
 		}
+		else if (link_drawing_back(true))
+			return ;
 		else if (ed.tool !== "move")
 			tool_set("move");
 		else if (ed.selection.length || ed.link)
@@ -356,6 +358,14 @@ function
 		return ;
 	}
 
+	/* A CABLE BEING DRAWN: BACKSPACE TAKES BACK ITS LAST BEND POINT */
+	if ((key === "Backspace" || key === "Delete") && ed.drawing && !typing(event))
+	{
+		event.preventDefault();
+		link_drawing_back(false);
+		return ;
+	}
+
 	if ((key === "Delete" || key === "Backspace") && !app.readonly)
 	{
 		delete_selection();
@@ -389,7 +399,7 @@ function
 	if (ctrl || event.altKey)
 		return ;
 
-	const	tools = {v: "move", h: "hand", r: "room", t: "text", l: "link"};
+	const	tools = {v: "move", h: "hand", f: "room", r: "room", t: "text", c: "link", l: "line", p: "pencil"};
 
 	if (tools[key] && (!app.readonly || key === "v" || key === "h"))
 		tool_set(tools[key]);
@@ -457,7 +467,7 @@ async function
 	document.querySelectorAll(".dock_button").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
 	DOM.GET.ID("lock_button").addEventListener("click", project_lock);
-	DOM.GET.ID("search_button").addEventListener("click", function() { if (app.doc) palette_open(null); });
+	search_start();
 
 	try
 	{

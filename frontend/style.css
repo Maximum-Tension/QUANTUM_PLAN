@@ -339,10 +339,25 @@ html.preview body
 	border-radius: 10px;
 }
 
-.title_search span
+.title_search input
 {
 	      flex: 1;
-	text-align: left;
+	      font: inherit;
+	     color: var(--text);
+	    border: 0;
+	   outline: none;
+	 min-width: 0;
+	background: transparent;
+}
+
+.title_search input::placeholder
+{
+	color: var(--muted);
+}
+
+.title_search:focus-within
+{
+	border-color: var(--accent);
 }
 
 .window_buttons
@@ -2847,4 +2862,124 @@ html[data-icon="1"] .app_logo
 	    max-width: 100%;
 	   max-height: 64vh;
 	border-radius: 12px;
+}
+
+/* A CABLE UNDER THE MOUSE: THE WHOLE CABLE LIGHTS UP */
+.link:hover path.link_line
+{
+	      filter: drop-shadow(0 0 3px rgba(245, 183, 49, 0.55));
+	stroke-width: 3.2;
+}
+
+/* A CABLE'S NAME, ON ITS LONGEST PIECE */
+.link_label rect
+{
+	        fill: var(--pop);
+	      stroke: var(--line_hi);
+	stroke-width: 1;
+}
+
+.link_label text
+{
+	       fill: var(--text);
+	  font-size: 11px;
+	font-weight: 600;
+}
+
+.link_label
+{
+	        cursor: text;
+	pointer-events: all;
+}
+
+/* LINES AND PENCIL STROKES */
+.draw path.draw_line
+{
+	           fill: none;
+	         stroke: var(--icon);
+	 stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.draw path.draw_hit
+{
+	          fill: none;
+	        stroke: transparent;
+	stroke-linecap: round;
+}
+
+.overlay .ov_draw
+{
+	           fill: none;
+	         stroke: var(--accent);
+	 stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* A BEND POINT OF A CABLE */
+.overlay .ov_pivot
+{
+	        fill: var(--pop);
+	      stroke: var(--blue);
+	stroke-width: 1.6;
+}
+
+/* THE THICKNESS BUTTONS: A LINE AS THICK AS THEY MAKE IT */
+.swatch.width
+{
+	background: linear-gradient(transparent calc(50% - var(--w) / 2), var(--icon) calc(50% - var(--w) / 2), var(--icon) calc(50% + var(--w) / 2), transparent calc(50% + var(--w) / 2));
+}
+
+
+/* THE SEARCH'S LIST, UNDER THE TITLE BAR */
+.search_drop
+{
+	       border: 1px solid var(--line_hi);
+	      z-index: 60;
+	      padding: 6px;
+	     position: fixed;
+	     overflow: auto;
+	    animation: pop_in .14s var(--ease);
+	   max-height: 60vh;
+	   background: var(--pop);
+	   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+	border-radius: 14px;
+}
+
+.search_head
+{
+	    color: var(--muted);
+	  padding: 4px 8px 6px;
+	font-size: 12px;
+}
+
+/* WHILE SEARCHING: WHAT WAS FOUND STAYS, THE REST DIMS */
+.searching .item,
+.searching .room,
+.searching .draw,
+.searching .link,
+.searching .label
+{
+	   opacity: .16;
+	transition: opacity .15s;
+}
+
+.searching .item.found
+{
+	opacity: 1;
+}
+
+.searching .item.found .item_back
+{
+	        fill: rgba(245, 183, 49, 0.14);
+	      stroke: var(--accent);
+	      filter: drop-shadow(0 0 6px rgba(245, 183, 49, 0.6));
+	stroke-width: 2;
+}
+
+/* A LOOSE END UNDER THE MOUSE: CLICK IT TO GO ON */
+.overlay .ov_pivot.tip
+{
+	  fill: var(--accent);
+	stroke: var(--pop);
 }
