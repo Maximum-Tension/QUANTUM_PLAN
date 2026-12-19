@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "server",
+ "name": {"en": "Server", "tr": "Sunucu"},
+ "category": "servers",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "mac", "label": {"en": "MAC address", "tr": "MAC adresi"}, "type": "mac"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "os", "label": {"en": "Operating system", "tr": "İşletim sistemi"}, "type": "text"},
+  {"key": "via", "label": {"en": "Reach through (INWAY)", "tr": "Üzerinden bağlan (INWAY)"}, "type": "text", "hint": {"en": "A PC of that factory, e.g. its Tailscale address", "tr": "O fabrikanın bir PC'si, ör. Tailscale adresi"}},
+  {"key": "login", "label": {"en": "Admin login", "tr": "Yönetici girişi"}, "type": "secret"},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": ["cpu", "ram", "mainboard", "disk", "gpu", "network_card", "monitor", "keyboard", "mouse", "software", "service", "share"],
+ "actions": [
+  {"id": "inway", "label": {"en": "Connect (INWAY)", "tr": "Bağlan (INWAY)"}, "run": "inway", "target": "{hostname|ip}", "icon": "inway"},
+  {"id": "rdp", "label": {"en": "Remote Desktop", "tr": "Uzak Masaüstü"}, "run": "rdp", "target": "{ip|hostname}", "icon": "rdp"},
+  {"id": "shares", "label": {"en": "Open shared folders", "tr": "Paylaşılanları aç"}, "run": "folder", "path": "\\\\{hostname|ip}", "icon": "folder"}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="10" y="6" width="44" height="14" rx="2"/>
+  <rect x="10" y="25" width="44" height="14" rx="2"/>
+  <rect x="10" y="44" width="44" height="14" rx="2"/>
+  <path d="M16 13h14M16 32h14M16 51h14"/>
+  <circle cx="47" cy="13" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/><circle cx="47" cy="32" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/><circle cx="47" cy="51" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

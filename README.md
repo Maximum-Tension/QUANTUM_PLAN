@@ -1,2 +1,357 @@
 # QUANTUM_PLAN
 Quantum Plan - IT Planner
+
+<p align="center">
+ <img src="https://raw.githubusercontent.com/Maximum-Tension/QUANTUM_PLAN/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
+</p>
+
+**QUANTUM_PLAN (Quantum Plan)** is the map of a company's IT: every PC, server, switch, printer, phone and machine, where it stands, what is inside it and how it is connected, in one file (encrypted once you protect it), in one small exe built on **webview-c**.
+
+I had the network in a Visual Paradigm drawing, the IPs in my head and the reports in folders. When an access point died nobody knew which controller managed it, and a server lost its address because nothing said it had to be static. This puts all of it in one place I can search.
+
+* **Everything is an object of a type.** A PC, a RAM stick, a person, a loom. A map only says where it stands, so one object can stand on several maps, or on none (in stock, or inside another one).
+* **Types are files, not code.** Each type is one .svg: its picture, and in its metadata its fields, what can go inside it and what a double click does. A new monitor, a new machine: a new file.
+* **Edits like Figma.** The wheel scrolls, `CTRL` + wheel zooms at the mouse, dragging snaps to the others with red guides, eight handles resize.
+* **The project file is a PNG.** `NAME.qplan.png` shows the project's own icon in Explorer; the project is inside it.
+* **Protected when you say so.** A password, your USB keys and a recovery code: **any one of them opens it**, and a USB key plugged in opens it without asking anything.
+* **One person edits, the others read.** A hidden `.lock` file next to it says who has it open; the next one opens it read-only, or takes it over. Keep it on the server's SMB share and everyone sees the same project.
+* **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, printers) and saves each one as an object file to drop on Quantum Plan.
+* **Double click connects.** INWAY, Remote Desktop, the firewall's page or the shared folders, from the object itself.
+* **One exe.** The page and the types are compiled in. It updates itself from the GitHub releases when it starts.
+
+<details>
+  <summary><strong>Table of Contents</strong></summary>
+
+- [Build](#build)
+- [Updates](#updates)
+- [How To Use](#how-to-use)
+  - [The Map](#the-map)
+  - [Objects In Objects](#objects-in-objects)
+  - [Groups](#groups)
+  - [Photos](#photos)
+  - [Objects In And Out](#objects-in-and-out)
+  - [Search](#search)
+  - [Drawer](#drawer)
+  - [Locking](#locking)
+  - [Protection](#protection)
+  - [The Icon](#the-icon)
+  - [Appearance](#appearance)
+- [The Project File](#the-project-file)
+- [Types](#types)
+  - [Actions](#actions)
+- [SCOPE](#scope)
+- [What Comes Next](#what-comes-next)
+- [Files](#files)
+- [Licenses](#licenses)
+- [Extras](#extras)
+
+</details>
+
+---
+
+# Build
+
+Everything it needs is in this folder. You need MinGW-w64 (64-bit) with `gcc` and `windres` on the PATH.
+
+```sh
+MAKE.bat
+```
+
+> **The result is `bin\QUANTUM_PLAN.exe`.**
+>
+> **Set `DEBUG=1` at the top of `MAKE.bat` for `F12` and right click > Inspect.**
+
+For the 32-bit exe, set `MINGW32` at the top of `MAKE32.bat` to the `bin` folder of a 32-bit MinGW-w64 (i686), then run `MAKE32.bat`. The result is `bin32\QUANTUM_PLAN32.exe`.
+
+It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already have. There is no Internet Explorer window: it runs on the IT team's own PCs.
+
+**SCOPE** builds the same way from its own folder: `SCOPE\MAKE.bat` gives `SCOPE\bin\QUANTUM_PLAN_SCOPE.exe`, `SCOPE\MAKE32.bat` the 32-bit `QUANTUM_PLAN_SCOPE32.exe`.
+
+`QUANTUM_PLAN.exe -debug` writes the web library's log to `QUANTUM_PLAN_LOG.txt` and turns on `F12`.
+
+---
+
+# Updates
+
+The same updater as USRMNGR and INWAY: **only when it opens, before the window, never while you work.** It asks GitHub for the latest release and compares the SHA-256 GitHub gives for `QUANTUM_PLAN.exe` (`QUANTUM_PLAN32.exe` for the 32-bit one) with its own. A release with an older date is never installed, and an exe in `bin\` or `bin32\` next to the source never updates itself. `-noupdate` skips it once.
+
+To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_VERSION` in `MODULES\UPDATER.H` (`20.26.12.19`), build both exes, and upload them to a GitHub release whose tag starts with the same date, named exactly `QUANTUM_PLAN.exe` and `QUANTUM_PLAN32.exe`.
+
+> **A private repository answers nobody without a token,** so the updater finds nothing there and the app just opens. It works once the releases are public.
+
+---
+
+# How To Use
+
+Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. **A new project is not protected**: turn it on in **Settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
+
+## The Map
+
+Drag a type from **Library** onto the map. Draw rooms with `R`, connect objects with `L`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
+
+| Key                                  | What it does                             |
+| ------------------------------------ | ---------------------------------------- |
+| `V`                                  | Move: select, drag, resize               |
+| `H`, or hold `SPACE`                 | Hand: drag the view                      |
+| `R`                                  | Draw a room or an area                   |
+| `T`                                  | Write a text on the map                  |
+| `L`                                  | Connect: drag from one object to another |
+| Wheel, `SHIFT` + wheel               | Scroll up and down, left and right       |
+| `CTRL` + wheel                       | Zoom at the mouse                        |
+| **`SHIFT` + `1`**                    | Fit everything                           |
+| `SHIFT` + `2`                        | Fit the selection                        |
+| `CTRL` + `0`                         | Zoom to 100%                             |
+| `SHIFT` + click, drag a box          | Select more                              |
+| `ALT` + drag                         | Duplicate while dragging                 |
+| `SHIFT` while dragging               | Only straight across or down             |
+| `CTRL` while dragging                | No snapping                              |
+| Arrows, `SHIFT` + arrows             | Nudge by 1, by 10                        |
+| `CTRL` + `D`                         | Duplicate                                |
+| `CTRL` + `C`, `CTRL` + `V`           | Copy, paste at the mouse                 |
+| `CTRL` + `]`, `CTRL` + `[`           | Bring to front, send to back             |
+| `DEL`                                | Delete                                   |
+| `ENTER`, double click                | Open the object window                   |
+| `F2`                                 | Rename                                   |
+| `CTRL` + `Z`, `CTRL` + `SHIFT` + `Z` | Undo, redo                               |
+| **`CTRL` + `S`**                     | Save                                     |
+| `CTRL` + `K`                         | Search everything                        |
+| `ESC`                                | Back to Move, then select nothing        |
+
+A connection is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phone line**, each in its own colour, in right angles or straight. Right click it to change it.
+
+**Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
+
+## Objects In Objects
+
+Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
+
+## Groups
+
+Select a few objects on the map (a case, its monitor, its keyboard) and press **`CTRL` + `G`** (or right click > **Group**). They go into one **group** object where they stood; its picture is small copies of what is in it, and their connections now end at the group.
+
+**Double click the group**: a small box beside it lists what is inside. Double click one there: a PC goes one step deeper (its RAM, processor ...), anything else does what its own double click does. **`CTRL` + `SHIFT` + `G`** puts them back on the map where they were.
+
+## Photos
+
+Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. Drop a photo from Explorer on a selected object and it becomes its photo too.
+
+## Objects In And Out
+
+Right click objects > **Export as file**: each one becomes `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.
+
+**Drop such a file on the window** (or **Objects > Import objects**) and it comes into the project with new ids; its files come in too. SCOPE writes the same files.
+
+## Search
+
+**Objects** lists everything in the project. `CTRL` + `K` searches everything from anywhere.
+
+| Search         | Finds                                                       |
+| -------------- | ----------------------------------------------------------- |
+| `kevser mesut` | Every word somewhere: name, type, any field, notes          |
+| `type:printer` | A type, by its id, its name or its category                 |
+| `has:mikro`    | Objects with something inside them called Mikro             |
+| `ip:192.168.2` | One field: any field's key, then what it holds              |
+| `expires:60`   | A warranty, license or contract ending in 60 days, or ended |
+| `in:office`    | Standing on a map whose name has "office"                   |
+| `nomap:`       | On no map and inside nothing: in stock                      |
+
+**Save as CSV** writes the list as it is found now, for Excel.
+
+## Drawer
+
+Reports, manuals and notes, each one linked to the objects it is about. A file dropped on the window goes into the project, encrypted. Dropped while a PC is selected, it goes to that PC (a driver to its printer, a picture to its desk).
+
+## Locking
+
+The `.lock` and `.bak` files are hidden, so Explorer does not show them. They stay next to the project (not in `%TEMP%`) because the other PCs must see them.
+
+The lock button, and **`WIN` + `L`**, save what can be saved, close the project and forget its key. Opening it again tries the USB keys plugged in first; only when none opens it does it ask for the password (or the recovery code). Closing the window with changes not saved asks first.
+
+## Protection
+
+**Settings > Protection > Protect this project** asks for a password, encrypts every part of the file and shows a **recovery code once**: print it, keep it in the safe. The old backups were not encrypted, so they are deleted.
+
+| Way in            | How                                                                      |
+| ----------------- | ------------------------------------------------------------------------ |
+| A USB key         | Plugged in: the project opens by itself, nothing is asked                |
+| The password      | When no USB key is at hand                                               |
+| The recovery code | `XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, when the password is forgotten too      |
+
+Changing the password, a new recovery code, adding or removing a USB key: each one asks for proof first (the password, the recovery code, or a key of this project plugged in), so nobody at an unlocked PC can change them. **They are instant**: only the small `qpKy` chunk is written again, and the backups get it too.
+
+### Making A USB Key
+
+**Settings > Make a USB key** lists the USB sticks (never a disk Windows is on), asks whose key it is and wants `ERASE` typed. Windows asks for permission, then DiskPart **erases the stick**, gives it one big normal exFAT partition again and a small hidden `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. **One stick can open every project** you add it to. Reading it needs no administrator.
+
+> **Try it on a spare stick first.** It needs Windows 10 1703 or newer (sticks with more than one partition), and some cheap sticks refuse GPT.
+
+A hidden partition is out of sight, not a safe: anyone with the stick and Disk Management can copy the key. Keep the sticks like keys.
+
+## The Icon
+
+**Settings > This project > Icon**: any picture, cut to a square and made 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
+
+
+## Appearance
+
+**Settings > Appearance**: the language, the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window) and **Animations**.
+---
+
+# The Project File
+
+A real PNG. Explorer shows the project's icon as its picture; without one, the app's icon (or, when **Settings > Map as the file's picture** is on, a small picture of the first map). **Anyone sees that picture without the password.**
+
+The project is in PNG chunks of its own, which every picture viewer skips:
+
+* **`qpHd`** the head: the magic, the version, whether it is protected, and the project's random id.
+* **`qpKy`** only when protected: the project key, locked once for each way in (PBKDF2-SHA256, 600 000 rounds for a password or the recovery code, then AES-256-GCM).
+* **`qpSc`** one per part: the data (the maps and every object, as JSON) and every file put in it. Not protected, a part is kept as it is. Protected, **each one is encrypted on its own with AES-256-GCM** with the project key, with its own nonce, and checked together with the head and its own id: a part copied into another project does not open.
+
+Saving writes the data again and **copies the files as they are**, so a 500 MB driver is never encrypted twice. Turning protection on or off is the one time every part is written again. A file nobody uses any more is dropped at the next save. A file added goes in at once, where `IEND` was.
+
+Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map's last ten states, each one a project of its own with the same ways in.
+
+---
+
+# Types
+
+The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** writes one out, **Import .svg types** reads one back into the project (it travels inside the file).
+
+**A plain picture works too** (a FontAwesome icon, anything from a drawing program): import it and pick what it is for, **the picture of a type that is there** (its fields stay) or **a new type** named after the file. Black icons take the theme's colour.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "switch",
+ "name": {"en": "Switch", "tr": "Switch"},
+ "category": "network",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5">...</g>
+</svg>
+```
+
+* **Field types:** `text`, `ip`, `mac`, `number`, `date`, `select` (with `options`), `textarea`, `person`, `object` and `secret` (in the vault). A date with `"expiry": true` shows up under **Ending soon**.
+* **`children`** are the type ids that can go inside it. **`placeable: false`** keeps a part (a RAM stick) off the maps.
+* **Draw with `currentColor`**, so the picture follows the theme. `style="fill: var(--qp_accent, #F5B731)"` is the amber.
+* **What goes into the page is cleaned first**: no scripts, no event attributes, no `<style>`, no links out of the file.
+
+## Actions
+
+`"{hostname|ip}"` is the hostname, or the IP when there is none. `"{web_url|https://{ip}}"` a whole text with a field in it. `"{parent.hostname}"` a field of the object it is inside. `"dblclick"` names the action a double click runs (`"window"` opens the object window).
+
+| `run`     | What it starts                                  | Fields it uses               |
+| --------- | ----------------------------------------------- | ---------------------------- |
+| `command` | A program with its arguments                    | `program`, `args`            |
+| `inway`   | `INWAY.exe -c NAME`: they click Accept          | `target`, the object's `via` |
+| `rdp`     | Windows' Remote Desktop                         | `target`                     |
+| `url`     | The default browser, http:// and https:// only  | `url`                        |
+| `folder`  | A shared folder in Explorer, \\\\PC\\share only | `path`                       |
+
+Every object has an **Actions** card: its type's actions, and **its own**. **New action** makes one (a command such as `INWAY.exe` `-c OFIS-PC {hostname}`, a web page, a folder ...), and the star picks what a double click runs.
+
+**A command runs a program, and a project can come from someone else**, so the first time a command runs, the whole line is shown and asked: **Only now**, or **Always** (kept on this PC). A program named without a folder is looked for next to Quantum Plan first (`INWAY` where INWAY is found), then where Windows looks.
+
+An object in another factory gets **Reach through (INWAY)**: the Tailscale address of a PC there. The double click becomes `INWAY.exe -c 100.80.120.66 OFIS-PC`, INWAY's own "through another PC".
+
+---
+
+# SCOPE
+
+**`QUANTUM_PLAN_SCOPE.exe` goes to a PC on a stick.** It installs nothing and needs no administrator. It looks at the PC and lists what it found:
+
+| What                       | How it is found                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                            |
+| Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs     |
+| Monitors                   | Maker, model, serial, size, year and cable, from the monitor itself (EDID); a laptop's own screen is left out        |
+| Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**            |
+| Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers |
+
+Each line has a check box (all checked). **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
+
+---
+
+# What Comes Next
+
+* **The vault**: every `secret` field of the project in one list, and **force connect** with the INWAY code. The window leaves screen captures (INWAY too) while a password is on it, and a copied password stays out of clipboard history (`MODULES\CLIPBOARD.H` is already in).
+* **NAS**: the project on the NAS, as on the SMB share.
+* **More types from photos of the real setups.**
+* **The type editor**: drawing a type's picture and its fields here, instead of in another program.
+
+---
+
+# Files
+
+| File                     | What it is                                                           |
+| ------------------------ | -------------------------------------------------------------------- |
+| `main.c`                 | The window, the bindings, Explorer drop, Win+L, the updater at start |
+| `MODULES/COMMANDS.H`     | The list of commands the page can call                               |
+| `MODULES/PROJECT.H`      | The project file: PNG chunks, protection, key slots, lock, backups   |
+| `MODULES/USBKEY.H`       | USB keys: finding them, making one with DiskPart                     |
+| `MODULES/CRYPTO.H`       | BCrypt: PBKDF2-SHA256 key, AES-256-GCM, random bytes                 |
+| `MODULES/LAUNCH.H`       | Commands, INWAY, Remote Desktop, web pages, shared folders           |
+| `MODULES/CLIPBOARD.H`    | Copying a secret, kept out of clipboard history, cleared in 30 s     |
+| `MODULES/DISK.H`         | CSV and .svg out, a type file in                                     |
+| `MODULES/ANSWER.H`       | The {ok, code, error, data} answers                                  |
+| `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
+| `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
+| `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
+| `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |
+| `SCOPE/main.c`           | SCOPE's window and its calls                                         |
+| `SCOPE/MODULES/SCAN.H`   | What is in the PC: WMI, the registry, USB names                      |
+| `SCOPE/MODULES/WMI.H`    | Asking Windows (WMI) from C                                          |
+| `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |
+| `SCOPE/frontend/`        | SCOPE's page (it uses Quantum Plan's style.css)                      |
+| `TYPES/`                 | The built-in types, one .svg each                                    |
+| `frontend/index.html`    | The page, with markers main.c fills                                  |
+| `frontend/style.css`     | The look: dark glass and amber                                       |
+| `frontend/lang.js`       | Every text, English and Turkish                                      |
+| `frontend/app/`          | bridge, core, ui, editor, inspector, views, project, script          |
+| `frontend/js/JS.js`      | My JS framework                                                      |
+| `TOOLS/html2c.c`         | Turns the page's files into C strings                                |
+| `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array                               |
+| `RESOURCES/`             | Icon, manifest, version details, the WebView2 loader                 |
+| `WEBVIEW/`               | webview-c, as USRMNGR uses it                                        |
+| `MAKE.bat`, `MAKE32.bat` | Build the 64-bit and the 32-bit exe                                  |
+
+---
+
+# Licenses
+
+**QUANTUM_PLAN is MIT licensed.** The parts it carries keep their own licenses:
+
+| Part                         | Where                                      | License                                              |
+| ---------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| webview-c                    | `WEBVIEW/`                                 | MIT (`WEBVIEW/LICENSE`)                              |
+| MemoryModule (Joachim Bauch) | `WEBVIEW/MemoryModule.c`, `MEMORYMODULE.H` | MPL 2.0                                              |
+| WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
+| Auto updater (Teoman Deniz)  | `MODULES/updater.c`, `UPDATER.H`           | GPL-3.0, as written in its files                     |
+
+> **`QUANTUM_PLAN.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
+>
+> Copyright (C) Microsoft Corporation. All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions in `WEBVIEW/ms.webview2/LICENSE` are met. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+
+---
+
+# Extras
+
+`bin\`, `bin32\` and `FRONTEND.H` are not in the repository: `MAKE.bat` and `MAKE32.bat` make them.
+
+If something is wrong, open an issue: **[Issues][__ISSUES__]**
+
+© 2026 Teoman Deniz
+
+[__ISSUES__]: https://github.com/Maximum-Tension/QUANTUM_PLAN/issues

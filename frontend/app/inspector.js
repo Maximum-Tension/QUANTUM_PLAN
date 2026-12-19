@@ -1,0 +1,1637 @@
+/******************************************************************************\
+# JS - inspector                                 #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** THE CARDS ON THE RIGHT OF THE MAP, AND THE OBJECT WINDOW A DOUBLE CLICK
+** OPENS: THE OBJECT, WHAT IT CAN DO (ITS TYPE'S ACTIONS), ITS FIELDS, WHAT
+** IS INSIDE IT (EACH ONE OPENS THE SAME WAY: OBJECTS IN OBJECTS), ITS
+** LINKS, NOTES, FILES AND HISTORY.
+*/
+
+const	inspector_box = DOM.GET.ID("inspector");
+
+/* ****************************** ACTIONS ******************************* */
+
+/*
+** RUNS ONE ACTION OF A TYPE ON AN OBJECT. ITS TEXTS ARE FILLED FROM THE
+** OBJECT'S FIELDS ("{hostname|ip}"); AN EMPTY ONE SAYS WHICH FIELD IS MISSING.
+*/
+async function
+	action_run(object, action)
+{
+	var		answer = null;
+
+	if (action.run === "inway")
+	{
+		const	target = fill_template(action.target || "{hostname|ip}", object);
+		const	args = {exe: app.page.inway || "", target: target};
+
+		if (!target)
+		{
+			toast(t(810), "error");
+			return ;
+		}
+
+		if (object.fields.via)
+			args.via = String(object.fields.via).split(/[\s,]+/).filter(function(host) { return (host); }).map(function(host) { return ({host: host}); });
+
+		answer = await call("launch.inway", args);
+	}
+	else if (action.run === "rdp")
+	{
+		const	target = fill_template(action.target || "{ip|hostname}", object);
+
+		if (!target)
+		{
+			toast(t(810), "error");
+			return ;
+		}
+
+		answer = await call("launch.rdp", {target: target});
+	}
+	else if (action.run === "url")
+	{
+		const	url = fill_template(action.url || "https://{ip}", object);
+
+		if (!url)
+		{
+			toast(t(811), "error");
+			return ;
+		}
+
+		answer = await call("launch.url", {url: url});
+	}
+	else if (action.run === "folder")
+	{
+		const	path = fill_template(action.path || "\\\\{hostname|ip}", object);
+
+		if (!path)
+		{
+			toast(t(810), "error");
+			return ;
+		}
+
+		answer = await call("launch.folder", {path: path});
+	}
+	else if (action.run === "command")
+	{
+		const	program = fill_template(action.program || "", object);
+		const	line = fill_template(action.args || "", object);
+
+		if (!program || (action.args && !line))
+		{
+			toast(t(1110), "error");
+			return ;
+		}
+
+		if (!(await command_trusted(action, program, line)))
+			return ;
+
+		answer = await call("launch.command", {program: program, args: line});
+	}
+	else
+	{
+		toast(t(812, action.run), "error");
+		return ;
+	}
+
+	if (answer && !answer.ok)
+		toast_answer(answer);
+}
+
+/*
+** A COMMAND RUNS A PROGRAM, AND A PROJECT FILE CAN COME FROM SOMEONE ELSE:
+** BEFORE THE FIRST RUN OF A COMMAND THE WHOLE LINE IS SHOWN. "ALWAYS" IS
+** KEPT ON THIS PC (THE PAGE'S SETTINGS) FOR THAT PROGRAM AND ITS TEMPLATE.
+*/
+async function
+	command_trusted(action, program, line)
+{
+	const	key = (action.program || "") + "\n" + (action.args || "");
+	const	trusted = app.page.trusted_commands || [];
+
+	if (trusted.indexOf(key) >= 0)
+		return (true);
+
+	const	choice = await ask(
+		t(1111),
+		t(1112, program + (line ? " " + line : "")),
+		[
+			{text: t(901), value: null},
+			{text: t(1113), value: "once"},
+			{text: t(1114), value: "always", kind: "primary"}
+		]
+	);
+
+	if (choice === "always")
+	{
+		app.page.trusted_commands = trusted.concat([key]).slice(-200);
+		page_save();
+	}
+
+	return (choice !== null);
+}
+
+/* THE TYPE'S ACTIONS, THEN THE OBJECT'S OWN */
+function
+	object_actions(object)
+{
+	if (!object)
+		return ([]);
+
+	return (type_of(object.type).meta.actions.concat(object.actions || []));
+}
+
+/* THE ID OF WHAT A DOUBLE CLICK RUNS: THE OBJECT'S CHOICE, ELSE THE TYPE'S */
+function
+	object_dblclick_id(object)
+{
+	if (object.dblclick)
+		return (object.dblclick);
+
+	return (type_of(object.type).meta.dblclick);
+}
+
+/* THE ACTIONS OF AN OBJECT AS MENU ITEMS */
+function
+	action_menu_items(object)
+{
+	if (!object)
+		return ([]);
+
+	return (
+		object_actions(object).map(
+			function(action)
+			{
+				return ({
+					label: local(action.label),
+					icon: action.icon || "open",
+					run: function() { action_run(object, action); }
+				});
+			}
+		)
+	);
+}
+
+/*
+** WHAT A DOUBLE CLICK DOES: THE CHOSEN ACTION, A GROUP'S SMALL BOX, OR THE
+** WINDOW. AT IS WHERE IT WAS CLICKED (THE BOX OPENS THERE).
+*/
+function
+	object_double_click(object, at)
+{
+	if (!object)
+		return ;
+
+	const	wanted = object_dblclick_id(object);
+	const	action = object_actions(object).find(function(one) { return (one.id === wanted); });
+
+	if (action)
+		action_run(object, action);
+	else if (wanted === "group" || type_of(object.type).meta.group)
+		group_box_open(object, at);
+	else
+		object_window(object.id);
+}
+
+/* ***************************** GROUP BOX ****************************** */
+
+const	group_box = {node: null, stack: []};
+
+function
+	group_box_close()
+{
+	if (group_box.node)
+		group_box.node.remove();
+
+	group_box.node = null;
+	group_box.stack = [];
+}
+
+/*
+** A SMALL BOX BESIDE A GROUP: WHAT IS INSIDE IT. A DOUBLE CLICK ON ONE GOES
+** DEEPER WHEN IT HOLDS THINGS ITSELF (A PC: ITS RAM, CPU ...), OR DOES WHAT
+** ITS OWN DOUBLE CLICK DOES.
+*/
+function
+	group_box_open(object, at)
+{
+	group_box_close();
+	group_box.node = el("div", "group_box");
+	group_box.stack = [object.id];
+	document.body.appendChild(group_box.node);
+
+	const	x = at ? at.x : window.innerWidth / 2 - 160;
+	const	y = at ? at.y : window.innerHeight / 2 - 120;
+
+	group_box.node.style.left = Math.max(12, Math.min(x + 12, window.innerWidth - 340)) + "px";
+	group_box.node.style.top = Math.max(60, Math.min(y - 20, window.innerHeight - 380)) + "px";
+	group_box_draw();
+	setTimeout(
+		function()
+		{
+			document.addEventListener(
+				"mousedown",
+				function outside(event)
+				{
+					if (group_box.node && group_box.node.contains(event.target))
+						return ;
+
+					document.removeEventListener("mousedown", outside, true);
+
+					if (!modal_is_open())
+						group_box_close();
+				},
+				true
+			);
+		},
+		0
+	);
+}
+
+function
+	group_box_draw()
+{
+	const	box = group_box.node;
+	const	object = object_of(group_box.stack[group_box.stack.length - 1]);
+	const	head = el("div", "group_head");
+	const	list = el("div", "group_list");
+
+	if (!box || !object)
+	{
+		group_box_close();
+		return ;
+	}
+
+	box.innerHTML = "";
+
+	if (group_box.stack.length > 1)
+		head.appendChild(button("icon_button small back", "chevron", null, function() { group_box.stack.pop(); group_box_draw(); }));
+
+	head.appendChild(el("b", null, object_label(object)));
+	head.appendChild(button("icon_button small", "open", null, function() { const id = object.id; group_box_close(); object_window(id); }));
+	head.appendChild(button("icon_button small", "close", null, group_box_close));
+	box.appendChild(head);
+
+	const	children = object_children(object.id);
+
+	if (!children.length)
+		list.appendChild(el("p", "muted", t(1152)));
+
+	children.forEach(
+		function(child)
+		{
+			const	row = el("div", "group_row");
+			const	text = el("div");
+			const	deeper = object_children(child.id).length > 0 || type_of(child.type).meta.group;
+
+			row.innerHTML = object_icon(child);
+			text.appendChild(el("b", null, object_label(child)));
+			text.appendChild(el("small", null, object_sub(child) || child.fields.model || local(type_of(child.type).meta.name)));
+			row.appendChild(text);
+
+			if (deeper)
+				row.insertAdjacentHTML("beforeend", icon("chevron"));
+
+			row.title = t(827);
+			row.draggable = true;
+			row.addEventListener("dragstart", function(event) { event.dataTransfer.setData("qp/object", child.id); });
+			row.addEventListener(
+				"dblclick",
+				function(event)
+				{
+					if (deeper)
+					{
+						group_box.stack.push(child.id);
+						group_box_draw();
+						return ;
+					}
+
+					group_box_close();
+					object_double_click(child, {x: event.clientX, y: event.clientY});
+				}
+			);
+			row.addEventListener(
+				"contextmenu",
+				function(event)
+				{
+					event.preventDefault();
+					menu_open(event.clientX, event.clientY, action_menu_items(child).concat(["-", {label: t(800), icon: "open", run: function() { group_box_close(); object_window(child.id); }}]));
+				}
+			);
+			list.appendChild(row);
+		}
+	);
+	box.appendChild(list);
+}
+
+/* ******************************* FIELDS ******************************* */
+
+/* AN INPUT FOR ONE FIELD OF A TYPE, ALREADY WIRED TO THE OBJECT */
+function
+	field_input(object, field)
+{
+	const	value = object.fields[field.key];
+	var		input;
+
+	function
+		save(new_value)
+	{
+		if ((object.fields[field.key] || "") === new_value)
+			return ;
+
+		change(
+			function()
+			{
+				if (new_value === "")
+					delete object.fields[field.key];
+				else
+					object.fields[field.key] = new_value;
+			}
+		);
+	}
+
+	if (field.type === "secret")
+	{
+		input = el("div", "field_secret");
+		input.innerHTML = icon("lock") + "<span>" + escape_html(t(813)) + "</span>";
+		return (input);
+	}
+
+	if (field.type === "select")
+	{
+		input = el("select", "input");
+		input.appendChild(el("option", null, "—")).value = "";
+		(field.options || []).forEach(
+			function(option)
+			{
+				const	node = el("option", null, local(option));
+
+				node.value = typeof(option) === "string" ? option : option.en;
+				input.appendChild(node);
+			}
+		);
+		input.value = value || "";
+	}
+	else if (field.type === "person" || field.type === "object")
+	{
+		input = el("select", "input");
+		input.appendChild(el("option", null, "—")).value = "";
+		Object.keys(app.doc.objects)
+			.map(function(id) { return (app.doc.objects[id]); })
+			.filter(function(other) { return (other.id !== object.id && (field.type !== "person" || other.type === "person")); })
+			.sort(function(a, b) { return (object_label(a).localeCompare(object_label(b))); })
+			.forEach(
+				function(other)
+				{
+					const	node = el("option", null, object_label(other));
+
+					node.value = other.id;
+					input.appendChild(node);
+				}
+			);
+		input.value = value || "";
+	}
+	else if (field.type === "textarea")
+	{
+		input = el("textarea", "input");
+		input.value = value || "";
+	}
+	else
+	{
+		input = el("input", "input");
+		input.type = field.type === "date" ? "date" : (field.type === "number" ? "number" : "text");
+		input.value = value || "";
+
+		if (field.type === "ip")
+			input.placeholder = "192.168.1.10";
+		else if (field.type === "mac")
+			input.placeholder = "AA-BB-CC-DD-EE-FF";
+		else if (field.hint)
+			input.placeholder = local(field.hint);
+	}
+
+	input.disabled = app.readonly;
+	input.addEventListener("change", function() { save(input.value.trim()); });
+	return (input);
+}
+
+/* THE FIELDS OF AN OBJECT AS LABEL / INPUT ROWS */
+function
+	fields_grid(object)
+{
+	const	grid = el("div", "fields");
+	const	meta = type_of(object.type).meta;
+	const	name = el("input", "input");
+
+	grid.appendChild(el("label", null, t(820)));
+	name.value = object.name || "";
+	name.disabled = app.readonly;
+	name.addEventListener(
+		"change",
+		function()
+		{
+			change(function() { object.name = name.value.trim(); });
+		}
+	);
+	grid.appendChild(name);
+	meta.fields.forEach(
+		function(field)
+		{
+			const	label = el("label", null, local(field.label) || field.key);
+			const	input = field_input(object, field);
+
+			label.title = local(field.label);
+
+			if (field.type === "textarea")
+			{
+				label.className = "wide";
+				input.classList.add("wide");
+			}
+
+			if (field.expiry && object.fields[field.key])
+			{
+				const	days = days_until(object.fields[field.key]);
+
+				if (days !== null && days <= 60)
+					label.innerHTML = escape_html(local(field.label)) + " <span class=\"pill warn\">" + escape_html(days < 0 ? t(821) : t(822, days)) + "</span>";
+			}
+
+			grid.appendChild(label);
+			grid.appendChild(input);
+		}
+	);
+	return (grid);
+}
+
+/* ******************************* CARDS ******************************** */
+
+function
+	card(title, class_name)
+{
+	const	node = el("div", "card " + (class_name || "plain"));
+
+	if (title)
+		node.appendChild(el("h3", "card_title", title));
+
+	return (node);
+}
+
+/* THE HEAD CARD OF AN OBJECT: PICTURE, NAME, TYPE, FACTS AND ITS ACTIONS */
+function
+	object_card(object, in_window)
+{
+	const	type = type_of(object.type);
+	const	box = card(null, "");
+	const	head = el("div", "object_head");
+	const	badge = el("div", "object_badge");
+	const	names = el("div", "object_names");
+	const	facts = el("div", "object_facts");
+	const	actions = el("div", "object_actions");
+	const	maps = object_maps(object.id);
+	const	parent = object_of(object.parent);
+
+	badge.innerHTML = object_icon(object);
+	names.appendChild(el("div", "object_name", object_label(object)));
+	names.appendChild(el("div", "object_type", local(type.meta.name)));
+	head.appendChild(badge);
+	head.appendChild(names);
+
+	if (parent)
+		head.appendChild(el("span", "pill quiet", t(823)));
+	else if (!maps.length)
+		head.appendChild(el("span", "pill", t(824)));
+
+	box.appendChild(head);
+	[
+		["web", object.fields.ip],
+		["inway", object.fields.hostname],
+		["list", object.fields.number || object.fields.extension],
+		["map", maps.map(function(map) { return (map.name); }).join(", ")],
+		["folder", parent ? t(825, object_label(parent)) : ""]
+	].forEach(
+		function(fact)
+		{
+			if (!fact[1])
+				return ;
+
+			const	row = el("div", "fact");
+
+			row.innerHTML = icon(fact[0]);
+			row.appendChild(el("span", null, fact[1]));
+			facts.appendChild(row);
+		}
+	);
+
+	if (facts.children.length)
+		box.appendChild(facts);
+
+	object_actions(object).forEach(
+		function(action, index)
+		{
+			const	node = button("round_button" + (index === 0 ? " primary" : ""), action.icon || "open", null, function() { action_run(object, action); });
+
+			node.title = local(action.label);
+			actions.appendChild(node);
+		}
+	);
+
+	if (!in_window)
+	{
+		const	open = button("round_button", "open", null, function() { object_window(object.id); });
+
+		open.title = t(800);
+		actions.appendChild(open);
+	}
+
+	if (actions.children.length)
+		box.appendChild(actions);
+
+	return (box);
+}
+
+/* WHAT AN ACTION DOES, IN ONE LINE: "INWAY.exe -c {hostname|ip}" */
+function
+	action_summary(action)
+{
+	if (action.run === "command")
+		return ((action.program || "") + " " + (action.args || ""));
+
+	if (action.run === "url")
+		return (action.url || "https://{ip}");
+
+	if (action.run === "folder")
+		return (action.path || "\\\\{hostname|ip}");
+
+	if (action.run === "rdp")
+		return ("mstsc /v:" + (action.target || "{ip|hostname}"));
+
+	if (action.run === "inway")
+		return ("INWAY -c " + (action.target || "{hostname|ip}"));
+
+	return (action.run);
+}
+
+/*
+** THE ACTIONS CARD: THE TYPE'S ACTIONS (THE SAME FOR EVERY OBJECT OF IT)
+** AND THIS OBJECT'S OWN, WHICH CAN BE CHANGED. THE STAR PICKS WHAT A
+** DOUBLE CLICK RUNS (NONE: THE OBJECT'S WINDOW OPENS).
+*/
+function
+	actions_card(object)
+{
+	const	box = card(t(1100));
+	const	list = el("div", "stack");
+	const	wanted = object_dblclick_id(object);
+
+	object_actions(object).forEach(
+		function(action)
+		{
+			const	own = (object.actions || []).indexOf(action) >= 0;
+			const	row = el("div", "action_row");
+			const	text = el("div");
+			const	star = button("icon_button small" + (wanted === action.id ? " active" : ""), "star", null, function()
+			{
+				change(function() { object.dblclick = wanted === action.id ? "window" : action.id; });
+			});
+
+			star.title = t(1101);
+			star.disabled = app.readonly;
+			row.innerHTML = icon(action.icon || "open");
+			text.appendChild(el("b", null, local(action.label) + (own ? "" : " · " + t(1102))));
+			text.appendChild(el("small", null, action_summary(action)));
+			row.appendChild(text);
+			row.appendChild(star);
+			row.appendChild(button("icon_button small", "chevron", null, function() { action_run(object, action); }));
+
+			if (own && !app.readonly)
+			{
+				row.appendChild(button("icon_button small", "edit", null, function() { action_edit(object, action); }));
+				row.appendChild(button("icon_button small", "trash", null, function()
+				{
+					change(
+						function()
+						{
+							object.actions = object.actions.filter(function(one) { return (one !== action); });
+
+							if (object.dblclick === action.id)
+								delete object.dblclick;
+						}
+					);
+				}));
+			}
+
+			list.appendChild(row);
+		}
+	);
+
+	if (!list.children.length)
+		list.appendChild(el("p", "muted", t(1103)));
+
+	box.appendChild(list);
+
+	if (!app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button", "plus", t(1104), function() { action_edit(object, null); }));
+
+	return (box);
+}
+
+/* A NEW ACTION OF THE OBJECT'S OWN (ACTION NULL), OR ONE CHANGED */
+function
+	action_edit(object, action)
+{
+	const	body = el("div", "stack");
+	const	label = el("input", "input");
+	const	kind = el("select", "input");
+	const	program = el("input", "input");
+	const	what = el("input", "input");
+	const	what_label = el("label", "muted");
+	const	program_row = el("div", "stack");
+	const	double = el("label", "check_row");
+	const	double_box = el("input");
+	const	error = el("div", "form_error");
+	const	kinds = [["command", 1105], ["inway", 1106], ["rdp", 1107], ["url", 1108], ["folder", 1109]];
+	const	start = action || {run: "command", program: "", args: ""};
+	const	back = modal_layer.querySelector(".object_modal") ? object_window.stack : null;
+
+	kinds.forEach(
+		function(pair)
+		{
+			const	option = el("option", null, t(pair[1]));
+
+			option.value = pair[0];
+			kind.appendChild(option);
+		}
+	);
+	kind.value = start.run;
+	label.value = action ? local(action.label) : "";
+	label.placeholder = t(1115);
+	program.value = start.program || "";
+	program.placeholder = "INWAY.exe";
+	double_box.type = "checkbox";
+	double_box.checked = !!action && object.dblclick === action.id;
+	double.appendChild(double_box);
+	double.appendChild(el("span", null, t(1101)));
+
+	/* THE ONE TEXT EACH KIND NEEDS, UNDER THE NAME ITS TYPE FILE USES */
+	const	what_key = {command: "args", inway: "target", rdp: "target", url: "url", folder: "path"};
+	const	what_hint = {command: "-c {hostname|ip}", inway: "{hostname|ip}", rdp: "{ip|hostname}", url: "https://{ip}", folder: "\\\\{hostname|ip}\\share"};
+
+	function
+		kind_show()
+	{
+		program_row.hidden = kind.value !== "command";
+		what_label.textContent = kind.value === "command" ? t(1117) : t(1118);
+		what.placeholder = what_hint[kind.value];
+	}
+
+	what.value = start[what_key[start.run]] || "";
+	kind.addEventListener("change", kind_show);
+	program_row.appendChild(el("label", "muted", t(1116)));
+	program_row.appendChild(program);
+	[el("label", "muted", t(1119)), label, el("label", "muted", t(845)), kind, program_row, what_label, what, el("p", "muted small", t(1120)), double, error].forEach(function(node) { body.appendChild(node); });
+	kind_show();
+	modal_open({
+		title: action ? t(1121) : t(1104),
+		body: body,
+		on_close: function()
+		{
+			/* OPENED FROM AN OBJECT'S WINDOW: BACK TO IT */
+			if (back)
+				setTimeout(function() { object_window_show(back); }, 0);
+		},
+		buttons: [
+			{text: t(901), run: function() { modal_close(); }},
+			{
+				text: t(731),
+				kind: "primary",
+				run: function()
+				{
+					if (!label.value.trim())
+					{
+						error.textContent = t(1119);
+						return ;
+					}
+
+					if (kind.value === "command" && !program.value.trim())
+					{
+						error.textContent = t(1116);
+						return ;
+					}
+
+					const	made = {id: action ? action.id : "own_" + Date.now().toString(36), label: {en: label.value.trim(), tr: label.value.trim()}, run: kind.value, icon: kind.value === "command" ? "rdp" : (kind.value === "url" ? "web" : kind.value)};
+
+					if (kind.value === "command")
+						made.program = program.value.trim();
+
+					made[what_key[kind.value]] = what.value.trim();
+					modal_close();
+					change(
+						function()
+						{
+							object.actions = (object.actions || []).filter(function(one) { return (one !== action); }).concat([made]);
+
+							if (double_box.checked)
+								object.dblclick = made.id;
+							else if (object.dblclick === made.id)
+								delete object.dblclick;
+						}
+					);
+				}
+			}
+		]
+	});
+	setTimeout(function() { label.focus(); }, 30);
+}
+
+/* WHAT IS INSIDE AN OBJECT, AS TILES; "+" ADDS ONE OF WHAT ITS TYPE ALLOWS */
+function
+	children_card(object, on_open)
+{
+	const	meta = type_of(object.type).meta;
+	const	children = object_children(object.id);
+	const	box = card(t(826));
+	const	tiles = el("div", "tiles");
+
+	if (!meta.children.length && !children.length)
+		return (null);
+
+	children.forEach(
+		function(child)
+		{
+			const	tile = el("div", "tile");
+			const	child_meta = type_of(child.type).meta;
+			const	detail = child.fields.capacity || child.fields.model || child.fields.version || local(child_meta.name);
+
+			tile.innerHTML = object_icon(child);
+			tile.appendChild(el("b", null, object_label(child)));
+			tile.appendChild(el("small", null, detail));
+			tile.title = t(827);
+			tile.addEventListener("dblclick", function() { on_open(child.id); });
+			tile.addEventListener(
+				"contextmenu",
+				function(event)
+				{
+					event.preventDefault();
+					menu_open(
+						event.clientX,
+						event.clientY,
+						[
+							{label: t(800), icon: "open", run: function() { on_open(child.id); }},
+							"-",
+							{label: t(828), icon: "trash", danger: true, run: function() { change(function() { object_delete(child.id); }); }}
+						]
+					);
+				}
+			);
+			tiles.appendChild(tile);
+		}
+	);
+
+	if (!app.readonly && meta.children.length)
+	{
+		const	add = el("div", "tile add");
+
+		add.innerHTML = icon("plus");
+		add.appendChild(el("small", null, t(829)));
+		add.addEventListener(
+			"click",
+			function(event)
+			{
+				menu_open(
+					event.clientX,
+					event.clientY,
+					meta.children.map(
+						function(type_id)
+						{
+							return ({
+								label: local(type_of(type_id).meta.name),
+								icon: "plus",
+								run: function()
+								{
+									change(
+										function()
+										{
+											const	child = object_new(type_id, object.id);
+
+											object_note_history(object, "added:" + child.type);
+										}
+									);
+								}
+							});
+						}
+					)
+				);
+			}
+		);
+		tiles.appendChild(add);
+	}
+
+	box.appendChild(tiles);
+	return (box);
+}
+
+/* THE LINKS OF AN OBJECT ON THE CURRENT MAP */
+function
+	links_card(item)
+{
+	const	map = current_map();
+	const	links = map.links.filter(function(link) { return (link.from === item.id || link.to === item.id); });
+	const	box = card(t(830));
+	const	list = el("div", "stack");
+
+	if (!links.length)
+		return (null);
+
+	links.forEach(
+		function(link)
+		{
+			const	other = item_of(link.from === item.id ? link.to : link.from);
+			const	row = el("div", "file_row");
+			const	kind = el("select", "input");
+
+			row.innerHTML = icon("link");
+			row.appendChild(el("span", null, other ? object_label(object_of(other.object)) : "?"));
+			kind.style.width = "120px";
+			LINK_KINDS.forEach(
+				function(name, index)
+				{
+					const	option = el("option", null, t(140 + index));
+
+					option.value = name;
+					kind.appendChild(option);
+				}
+			);
+			kind.value = link.kind || "ethernet";
+			kind.disabled = app.readonly;
+			kind.addEventListener("change", function() { change(function() { link.kind = kind.value; }); });
+			row.appendChild(kind);
+			list.appendChild(row);
+		}
+	);
+	box.appendChild(list);
+	return (box);
+}
+
+/* NOTES OF AN OBJECT */
+function
+	notes_card(object)
+{
+	const	box = card(t(831));
+	const	area = el("textarea", "input");
+
+	area.value = object.note || "";
+	area.placeholder = t(832);
+	area.disabled = app.readonly;
+	area.addEventListener("change", function() { change(function() { object.note = area.value; }); });
+	box.appendChild(area);
+	return (box);
+}
+
+/* ****************************** PHOTOS ******************************** */
+
+const	PHOTO_SIDE = 1600; /* THE LONGEST SIDE OF A PHOTO KEPT IN THE PROJECT */
+const	PHOTO_QUALITY = 0.82; /* JPEG */
+const	photo_cache = {}; /* FILE ID -> A data: URL, READ ONCE */
+
+/* A PICTURE (BASE64) MADE SMALLER: A JPEG, PHOTO_SIDE AT MOST. BASE64 */
+function
+	photo_shrink(base64, mime)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	picture = new Image();
+
+			picture.onload = function()
+			{
+				try
+				{
+					const	scale = Math.min(1, PHOTO_SIDE / Math.max(picture.naturalWidth, picture.naturalHeight));
+					const	canvas = document.createElement("canvas");
+					const	context = canvas.getContext("2d");
+
+					canvas.width = Math.round(picture.naturalWidth * scale);
+					canvas.height = Math.round(picture.naturalHeight * scale);
+					context.fillStyle = "#FFF";
+					context.fillRect(0, 0, canvas.width, canvas.height);
+					context.imageSmoothingQuality = "high";
+					context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+					resolve(canvas.toDataURL("image/jpeg", PHOTO_QUALITY).split(",")[1]);
+				}
+				catch (error)
+				{
+					resolve(null);
+				}
+			};
+			picture.onerror = function() { resolve(null); };
+			picture.src = "data:" + mime + ";base64," + base64;
+		}
+	));
+}
+
+/* ASKS FOR PHOTOS, MAKES EACH ONE SMALLER AND PUTS IT IN THE OBJECT */
+async function
+	photo_add(object)
+{
+	const	path = await window.qp.browse("open", t(1161));
+	const	types = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp"};
+
+	if (!path)
+		return ;
+
+	await photo_add_path(object, path, types[path.split(".").pop().toLowerCase()] || "image/jpeg");
+}
+
+async function
+	photo_add_path(object, path, mime)
+{
+	const	read = await call("disk.read_picture", {path: path});
+
+	if (!read.ok)
+	{
+		toast_answer(read);
+		return ;
+	}
+
+	const	small = await photo_shrink(read.data, mime);
+
+	if (!small)
+	{
+		toast(t(1132), "error");
+		return ;
+	}
+
+	const	name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") + ".jpg";
+	const	answer = await call("file.add_data", {name: name, data: small});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	photo_cache[answer.data.id] = "data:image/jpeg;base64," + small;
+	change(
+		function()
+		{
+			app.doc.files[answer.data.id] = {id: answer.data.id, name: name, size: answer.data.size, added: now_text()};
+			object.photos = (object.photos || []).concat([answer.data.id]);
+			object_note_history(object, "photo:" + name);
+		}
+	);
+	toast(t(1162, size_text(read.data.length * 3 / 4), size_text(answer.data.size)), "good");
+}
+
+/* A PHOTO'S data: URL, FROM THE CACHE OR READ FROM THE PROJECT */
+async function
+	photo_url(file_id)
+{
+	if (photo_cache[file_id])
+		return (photo_cache[file_id]);
+
+	const	answer = await call("file.read", {id: file_id});
+
+	if (!answer.ok)
+		return (null);
+
+	photo_cache[file_id] = "data:image/jpeg;base64," + answer.data;
+	return (photo_cache[file_id]);
+}
+
+/* ONE PHOTO, BIG */
+async function
+	photo_show(object, file_id)
+{
+	const	body = el("div", "photo_big");
+	const	picture = el("img");
+	const	back = modal_layer.querySelector(".object_modal") ? object_window.stack : null;
+
+	picture.alt = "";
+	body.appendChild(picture);
+	photo_url(file_id).then(function(url) { if (url) picture.src = url; });
+	modal_open({
+		title: (app.doc.files[file_id] || {}).name || "",
+		big: true,
+		body: body,
+		on_close: function()
+		{
+			if (back)
+				setTimeout(function() { object_window_show(back); }, 0);
+		},
+		buttons: [
+			{text: t(1163), icon: "down", run: function() { file_save_out(file_id); }}
+		].concat(app.readonly ? [] : [{
+			text: t(828),
+			icon: "trash",
+			kind: "danger",
+			run: function()
+			{
+				modal_close();
+				change(function() { object.photos = (object.photos || []).filter(function(id) { return (id !== file_id); }); });
+			}
+		}])
+	});
+}
+
+/* THE PHOTOS OF THE DEVICE ITSELF, AS THUMBNAILS */
+function
+	photos_card(object)
+{
+	const	box = card(t(1160));
+	const	grid = el("div", "photo_grid");
+
+	(object.photos || []).forEach(
+		function(file_id)
+		{
+			const	thumb = el("button", "photo_thumb");
+			const	picture = el("img");
+
+			thumb.type = "button";
+			picture.alt = "";
+			thumb.appendChild(picture);
+			photo_url(file_id).then(function(url) { if (url) picture.src = url; });
+			thumb.addEventListener("click", function() { photo_show(object, file_id); });
+			grid.appendChild(thumb);
+		}
+	);
+
+	if (!app.readonly)
+	{
+		const	add = button("photo_thumb add", "image", null, function() { photo_add(object); });
+
+		add.title = t(1161);
+		grid.appendChild(add);
+	}
+
+	box.appendChild(grid);
+	return (box);
+}
+
+/* FILES PUT IN THE PROJECT FOR THIS OBJECT: DRIVERS, PICTURES, MANUALS */
+function
+	files_card(object)
+{
+	const	box = card(t(833));
+	const	list = el("div", "stack");
+
+	(object.files || []).forEach(
+		function(file_id)
+		{
+			const	file = app.doc.files[file_id];
+			const	row = el("div", "file_row");
+
+			if (!file)
+				return ;
+
+			row.innerHTML = icon("file");
+			row.appendChild(el("span", null, file.name));
+			row.appendChild(el("small", null, size_text(file.size)));
+			row.appendChild(button("icon_button small", "down", null, function() { file_save_out(file_id); }));
+
+			if (!app.readonly)
+				row.appendChild(button("icon_button small", "trash", null, function() { change(function() { object.files = object.files.filter(function(id) { return (id !== file_id); }); }); }));
+
+			list.appendChild(row);
+		}
+	);
+
+	if (!app.readonly)
+		list.appendChild(button("button wide", "plus", t(834), function() { file_add_to(object); }));
+
+	box.appendChild(list);
+	return (box);
+}
+
+/* THE OBJECT'S HISTORY AS A TIMELINE, NEWEST FIRST (THE LIVE TRACKING CARD) */
+function
+	history_card(object)
+{
+	const	box = card(t(835), "");
+	const	line = el("div", "timeline");
+	const	history = (object.history || []).slice(-6).reverse();
+
+	if (!history.length)
+		return (null);
+
+	history.forEach(
+		function(entry, index)
+		{
+			const	row = el("div", "timeline_row" + (index > 0 ? " old" : ""));
+			var		text = entry.text;
+
+			if (text === "created")
+				text = t(836);
+			else if (text.indexOf("added:") === 0)
+				text = t(837, local(type_of(text.slice(6)).meta.name));
+			else if (text.indexOf("file:") === 0)
+				text = t(838, text.slice(5));
+
+			row.appendChild(el("b", null, text));
+			row.appendChild(el("small", null, date_text(entry.at) + " " + new Date(entry.at).toLocaleTimeString(app.lang === "tr" ? "tr-TR" : "en-GB", {hour: "2-digit", minute: "2-digit"})));
+			line.appendChild(row);
+		}
+	);
+	box.appendChild(line);
+	return (box);
+}
+
+/* X, Y, W, H OF AN ITEM, AS FIGMA'S DESIGN PANEL */
+function
+	position_card(item)
+{
+	const	box = card(t(839));
+	const	grid = el("div", "xywh");
+
+	["x", "y", "w", "h"].forEach(
+		function(key)
+		{
+			const	wrap = el("label", "num");
+			const	input = el("input", "input");
+
+			wrap.appendChild(el("span", null, key.toUpperCase()));
+			input.type = "number";
+			input.value = Math.round(item[key]);
+			input.disabled = app.readonly || (item.kind === "text" && (key === "w" || key === "h"));
+			input.addEventListener(
+				"change",
+				function()
+				{
+					const	value = Number(input.value);
+
+					if (!isNaN(value))
+						change(function() { item[key] = key === "w" || key === "h" ? Math.max(16, value) : value; });
+				}
+			);
+			wrap.appendChild(input);
+			grid.appendChild(wrap);
+		}
+	);
+	box.appendChild(grid);
+	return (box);
+}
+
+/* ***************************** THE PANEL ****************************** */
+
+function
+	inspector_draw()
+{
+	inspector_box.innerHTML = "";
+
+	if (!app.doc)
+		return ;
+
+	const	items = selected_items();
+	const	map = current_map();
+
+	if (ed.link && link_of(ed.link))
+	{
+		inspector_link(link_of(ed.link));
+		return ;
+	}
+
+	if (items.length > 1)
+	{
+		const	box = card(t(840, items.length));
+		const	row = el("div", "align_row");
+
+		[["left", "al_left"], ["center", "al_center"], ["right", "al_right"], ["top", "al_top"], ["middle", "al_middle"], ["bottom", "al_bottom"], ["h", "dist_h"], ["v", "dist_v"]].forEach(
+			function(pair)
+			{
+				const	node = button("icon_button", pair[1], null, function() { align_selection(pair[0]); });
+
+				node.title = t(150 + ["left", "center", "right", "top", "middle", "bottom", "h", "v"].indexOf(pair[0]));
+				row.appendChild(node);
+			}
+		);
+		box.appendChild(row);
+		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+		inspector_box.appendChild(box);
+		return ;
+	}
+
+	if (items.length === 1)
+	{
+		const	item = items[0];
+
+		if (item.kind === "object" && object_of(item.object))
+		{
+			const	object = object_of(item.object);
+
+			inspector_box.appendChild(object_card(object, false));
+
+			const	fields = card(t(841));
+
+			fields.appendChild(fields_grid(object));
+			inspector_box.appendChild(fields);
+			[children_card(object, object_window), photos_card(object), actions_card(object), links_card(item), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
+				function(node)
+				{
+					if (node)
+						inspector_box.appendChild(node);
+				}
+			);
+			return ;
+		}
+
+		inspector_room_or_text(item);
+		return ;
+	}
+
+	inspector_map(map);
+}
+
+function
+	inspector_link(link)
+{
+	const	box = card(t(842));
+	const	grid = el("div", "fields");
+	const	kind = el("select", "input");
+	const	style = el("select", "input");
+	const	a = item_of(link.from);
+	const	b = item_of(link.to);
+
+	grid.appendChild(el("label", null, t(843)));
+	grid.appendChild(el("span", null, a ? object_label(object_of(a.object)) : "?"));
+	grid.appendChild(el("label", null, t(844)));
+	grid.appendChild(el("span", null, b ? object_label(object_of(b.object)) : "?"));
+	LINK_KINDS.forEach(
+		function(name, index)
+		{
+			const	option = el("option", null, t(140 + index));
+
+			option.value = name;
+			kind.appendChild(option);
+		}
+	);
+	kind.value = link.kind || "ethernet";
+	kind.disabled = app.readonly;
+	kind.addEventListener("change", function() { change(function() { link.kind = kind.value; }); });
+	grid.appendChild(el("label", null, t(845)));
+	grid.appendChild(kind);
+	[["elbow", 846], ["straight", 847]].forEach(
+		function(pair)
+		{
+			const	option = el("option", null, t(pair[1]));
+
+			option.value = pair[0];
+			style.appendChild(option);
+		}
+	);
+	style.value = link.style || "elbow";
+	style.disabled = app.readonly;
+	style.addEventListener("change", function() { change(function() { link.style = style.value; }); });
+	grid.appendChild(el("label", null, t(848)));
+	grid.appendChild(style);
+	box.appendChild(grid);
+
+	if (!app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+
+	inspector_box.appendChild(box);
+}
+
+function
+	inspector_room_or_text(item)
+{
+	const	box = card(item.kind === "room" ? t(849) : t(850));
+	const	grid = el("div", "fields");
+	const	name = el("input", "input");
+	const	swatches = el("div", "swatches");
+
+	name.value = item.label || "";
+	name.disabled = app.readonly;
+	name.addEventListener("change", function() { change(function() { item.label = name.value; }); });
+	grid.appendChild(el("label", null, t(820)));
+	grid.appendChild(name);
+
+	if (item.kind === "text")
+	{
+		const	size = el("input", "input");
+
+		size.type = "number";
+		size.value = item.font || 16;
+		size.disabled = app.readonly;
+		size.addEventListener("change", function() { change(function() { item.font = clamp(Number(size.value) || 16, 8, 200); }); });
+		grid.appendChild(el("label", null, t(851)));
+		grid.appendChild(size);
+	}
+
+	ROOM_COLORS.forEach(
+		function(color)
+		{
+			const	swatch = el("button", "swatch" + ((item.color || ROOM_COLORS[0]) === color ? " active" : ""));
+
+			swatch.type = "button";
+			swatch.style.background = color;
+			swatch.disabled = app.readonly;
+			swatch.addEventListener("click", function() { change(function() { item.color = color; }); });
+			swatches.appendChild(swatch);
+		}
+	);
+	grid.appendChild(el("label", null, t(852)));
+	grid.appendChild(swatches);
+	box.appendChild(grid);
+	inspector_box.appendChild(box);
+
+	if (item.kind === "room")
+	{
+		const	inside = current_map().items.filter(
+			function(other)
+			{
+				return (other.kind === "object" && other.x >= item.x && other.y >= item.y && other.x + other.w <= item.x + item.w && other.y + other.h <= item.y + item.h);
+			}
+		);
+		const	stats = card(t(853));
+
+		stats.appendChild(el("p", "muted", t(854, inside.length)));
+		inspector_box.appendChild(stats);
+	}
+
+	inspector_box.appendChild(position_card(item));
+}
+
+/* NOTHING SELECTED: THE MAP ITSELF, AND HOW MANY OF WHAT STAND ON IT */
+function
+	inspector_map(map)
+{
+	const	box = card(t(855), "");
+	const	grid = el("div", "fields");
+	const	name = el("input", "input");
+	const	kind = el("select", "input");
+	const	counts = {};
+	const	stats = el("div", "stat_row");
+
+	name.value = map.name;
+	name.disabled = app.readonly;
+	name.addEventListener("change", function() { change(function() { map.name = name.value.trim() || map.name; }); });
+	grid.appendChild(el("label", null, t(820)));
+	grid.appendChild(name);
+	[["network", 160], ["floor", 161], ["site", 162], ["rack", 163]].forEach(
+		function(pair)
+		{
+			const	option = el("option", null, t(pair[1]));
+
+			option.value = pair[0];
+			kind.appendChild(option);
+		}
+	);
+	kind.value = map.kind || "network";
+	kind.disabled = app.readonly;
+	kind.addEventListener("change", function() { change(function() { map.kind = kind.value; }); });
+	grid.appendChild(el("label", null, t(845)));
+	grid.appendChild(kind);
+	box.appendChild(grid);
+	map.items.forEach(
+		function(item)
+		{
+			if (item.kind !== "object" || !object_of(item.object))
+				return ;
+
+			const	category = type_of(object_of(item.object).type).meta.category;
+
+			counts[category] = (counts[category] || 0) + 1;
+		}
+	);
+	[["computers", "inway"], ["network", "web"], ["devices", "list"]].forEach(
+		function(pair)
+		{
+			const	node = el("div", "stat");
+
+			node.innerHTML = icon(pair[1]);
+			node.appendChild(el("span", null, (counts[pair[0]] || 0) + " " + category_name(pair[0])));
+			stats.appendChild(node);
+		}
+	);
+	box.appendChild(stats);
+	inspector_box.appendChild(box);
+
+	const	expiring = expiring_objects(60);
+	const	soon = card(t(856));
+
+	if (expiring.length)
+	{
+		const	line = el("div", "timeline");
+
+		expiring.slice(0, 6).forEach(
+			function(entry)
+			{
+				const	row = el("div", "timeline_row" + (entry.days >= 0 ? "" : ""));
+
+				row.appendChild(el("b", null, object_label(entry.object) + " · " + local(entry.field.label)));
+				row.appendChild(el("small", null, date_text(entry.value) + " — " + (entry.days < 0 ? t(821) : t(822, entry.days))));
+				row.style.cursor = "pointer";
+				row.addEventListener("click", function() { object_window(entry.object.id); });
+				line.appendChild(row);
+			}
+		);
+		soon.appendChild(line);
+	}
+	else
+		soon.appendChild(el("p", "muted", t(857)));
+
+	inspector_box.appendChild(soon);
+
+	const	help = card(t(858));
+
+	help.appendChild(el("p", "muted", t(859)));
+	inspector_box.appendChild(help);
+}
+
+/* EVERY DATE FIELD MARKED "expiry" THAT ENDS WITHIN DAYS (OR HAS ENDED) */
+function
+	expiring_objects(days)
+{
+	const	found = [];
+
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			const	object = app.doc.objects[id];
+
+			type_of(object.type).meta.fields.forEach(
+				function(field)
+				{
+					if (!field.expiry || !object.fields[field.key])
+						return ;
+
+					const	left = days_until(object.fields[field.key]);
+
+					if (left !== null && left <= days)
+						found.push({object: object, field: field, value: object.fields[field.key], days: left});
+				}
+			);
+		}
+	);
+	return (found.sort(function(a, b) { return (a.days - b.days); }));
+}
+
+/* ************************** THE OBJECT WINDOW ************************* */
+
+/*
+** A BIG WINDOW FOR ONE OBJECT. A DOUBLE CLICK ON A TILE INSIDE IT OPENS THAT
+** ONE IN THE SAME WINDOW; THE PATH AT THE TOP GOES BACK (PC > RAM).
+*/
+function
+	object_window(id)
+{
+	const	stack = [];
+	var		object = object_of(id);
+
+	if (!object)
+		return ;
+
+	while (object)
+	{
+		stack.unshift(object.id);
+		object = object_of(object.parent);
+	}
+
+	object_window_show(stack);
+}
+
+function
+	object_window_show(stack)
+{
+	const	object = object_of(stack[stack.length - 1]);
+	const	crumbs = el("div", "crumbs");
+	const	body = el("div", "window_grid");
+	const	left = el("div");
+	const	right = el("div");
+
+	if (!object)
+	{
+		modal_close();
+		return ;
+	}
+
+	stack.forEach(
+		function(id, index)
+		{
+			if (index > 0)
+				crumbs.insertAdjacentHTML("beforeend", icon("chevron"));
+
+			crumbs.appendChild(button(null, null, object_label(object_of(id)), function() { object_window_show(stack.slice(0, index + 1)); }));
+		}
+	);
+	left.appendChild(object_card(object, true));
+	left.appendChild(actions_card(object));
+
+	[history_card(object)].forEach(function(node) { if (node) left.appendChild(node); });
+
+	const	fields = card(t(841));
+
+	fields.appendChild(fields_grid(object));
+	right.appendChild(fields);
+	[
+		children_card(object, function(child_id) { object_window_show(stack.concat([child_id])); }),
+		photos_card(object),
+		notes_card(object),
+		files_card(object)
+	].forEach(
+		function(node)
+		{
+			if (node)
+				right.appendChild(node);
+		}
+	);
+	body.appendChild(left);
+	body.appendChild(right);
+	object_window.stack = stack;
+
+	if (modal_is_open() && modal_layer.querySelector(".modal.big.object_modal"))
+	{
+		const	box = modal_layer.querySelector(".modal.big.object_modal");
+
+		box.querySelector(".modal_head").replaceChild(crumbs, box.querySelector(".modal_head").firstChild);
+		box.querySelector(".modal_body").innerHTML = "";
+		box.querySelector(".modal_body").appendChild(body);
+		return ;
+	}
+
+	modal_open({head: crumbs, body: body, big: true, class_name: "object_modal", on_close: function() { object_window.stack = null; }});
+}
+
+/* AFTER A CHANGE WHILE THE WINDOW IS OPEN: DRAW IT AGAIN, SAME PLACE */
+function
+	object_window_refresh()
+{
+	if (object_window.stack && modal_layer.querySelector(".object_modal"))
+	{
+		const	scroll = modal_layer.querySelector(".modal_body").scrollTop;
+
+		object_window_show(object_window.stack.filter(function(id) { return (object_of(id)); }));
+
+		if (modal_layer.querySelector(".modal_body"))
+			modal_layer.querySelector(".modal_body").scrollTop = scroll;
+	}
+}
+
+/* ******************************* FILES ******************************** */
+
+/* PICKS A FILE AND PUTS IT IN THE PROJECT FOR AN OBJECT */
+async function
+	file_add_to(object)
+{
+	const	path = await window.qp.browse("open", t(834));
+
+	if (path)
+		file_add_path_to(object, path);
+}
+
+async function
+	file_add_path_to(object, path)
+{
+	const	answer = await call("file.add", {path: path});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return (null);
+	}
+
+	change(
+		function()
+		{
+			app.doc.files[answer.data.id] = {id: answer.data.id, name: answer.data.name, size: answer.data.size, added: now_text()};
+
+			if (object)
+			{
+				object.files = object.files || [];
+				object.files.push(answer.data.id);
+				object_note_history(object, "file:" + answer.data.name);
+			}
+		}
+	);
+	toast(t(860, answer.data.name), "good");
+	return (answer.data);
+}
+
+/* WRITES A FILE OF THE PROJECT OUT, DECRYPTED, WHERE THE PERSON PICKS */
+async function
+	file_save_out(file_id)
+{
+	const	file = app.doc.files[file_id];
+	const	path = await window.qp.browse("save", file ? file.name : "file");
+
+	if (!path)
+		return ;
+
+	const	answer = await call("file.extract", {id: file_id, path: path});
+
+	if (!answer.ok)
+		toast_answer(answer);
+	else
+		toast(t(861), "good");
+}

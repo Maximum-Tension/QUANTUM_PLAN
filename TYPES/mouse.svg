@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "mouse",
+ "name": {"en": "Mouse", "tr": "Fare"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "connection", "label": {"en": "Connection", "tr": "Bağlantı"}, "type": "select", "options": ["USB", "Wireless", "Bluetooth"]},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "receiver", "label": {"en": "Receiver / port", "tr": "Alıcı / port"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="18" y="6" width="28" height="52" rx="14"/>
+  <path d="M32 6v18M18 24h28"/>
+  <rect x="30" y="12" width="4" height="7" rx="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

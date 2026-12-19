@@ -1,0 +1,3640 @@
+/******************************************************************************\
+# H - PROJECT                                    #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+/******************************************************************************\
+|* __________________________________________________________________________ *|
+|*|                             THE PROJECT FILE                             |*|
+|*|__________________________________________________________________________|*|
+|*|             ________                                                     |*|
+|*| ONE FILE HOLDS A WHOLE PROJECT: THE MAP AND EVERY OBJECT (THE PAGE'S     |*|
+|*| JSON, "DATA") AND EVERY FILE PUT IN IT (DRIVERS, PICTURES, REPORTS:      |*|
+|*| "FILES"). SAVING WRITES THE DATA AGAIN AND ONLY COPIES THE FILES.        |*|
+|*|                                                                          |*|
+|*| THE FILE IS A REAL PNG PICTURE (NAME.qplan.png): EXPLORER SHOWS ITS      |*|
+|*| PICTURE AS THE FILE'S ICON, AND THE PROJECT IS IN PNG CHUNKS OF ITS OWN  |*|
+|*| THAT EVERY PICTURE VIEWER SKIPS ("qpHd", "qpKy", "qpSc").                |*|
+|*|                                                                          |*|
+|*| A NEW PROJECT IS NOT PROTECTED: ITS PARTS ARE KEPT AS THEY ARE. ONCE IT  |*|
+|*| IS PROTECTED (THE PROJECT'S SETTINGS), EVERY PART IS ENCRYPTED WITH ONE  |*|
+|*| RANDOM PROJECT KEY, AND "qpKy" HOLDS THAT KEY LOCKED ONCE FOR EACH WAY   |*|
+|*| IN: THE PASSWORD, EVERY USB KEY, THE RECOVERY CODE. ANY ONE OF THEM      |*|
+|*| OPENS IT, AND CHANGING ONE ONLY WRITES "qpKy" AGAIN.                     |*|
+|*|                                                                          |*|
+|*| A HIDDEN FILE NEXT TO IT, .lock, SAYS WHO HAS IT OPEN, SO A SECOND       |*|
+|*| PERSON OPENS IT READ-ONLY (IT IS NOT IN %TEMP%: THE OTHER PCS MUST SEE   |*|
+|*| IT). EVERY SAVE KEEPS THE DATA OF THE ONE BEFORE IN .bak1 (UP TO .bak10, |*|
+|*| HIDDEN TOO): THE MAP'S LAST TEN STATES.                                  |*|
+|*|__________________________________________________________________________|*|
+|*'..........................................................................'*|
+|* :                                                                        : *|
+|* :  v [THE FILE: PNG CHUNKS, BIG ENDIAN LENGTHS, AS PNG WANTS]            : *|
+|* : 1|                                                                     : *|
+|* : 2| PNG SIGNATURE, THEN THE PICTURE'S OWN CHUNKS (IHDR, IDAT ...)       : *|
+|* : 3| "qpHd"  32 BYTES: THE HEAD                                          : *|
+|* : 4|         0  8  "QPLAN" 0 0 2   THE MAGIC                             : *|
+|* : 5|         8  4  VERSION         2 (LITTLE ENDIAN, AS THE REST)        : *|
+|* : 6|         12 4  FLAGS           1 = PROTECTED                         : *|
+|* : 7|         16 16 PROJECT ID      RANDOM, MADE ONCE                     : *|
+|* : 8| "qpKy"  ONLY WHEN PROTECTED: 128 BYTES FOR EACH WAY IN              : *|
+|* : 9|         0  4  KIND            1 PASSWORD, 2 USB KEY, 3 RECOVERY     : *|
+|* :10|         4  4  ITERATIONS      PBKDF2 ROUNDS                         : *|
+|* :11|         8  16 ID              A USB KEY'S OWN ID (OR RANDOM)        : *|
+|* :12|         24 16 SALT                                                  : *|
+|* :13|         40 12 NONCE                                                 : *|
+|* :14|         52 16 TAG             AES-GCM                               : *|
+|* :15|         68 32 PROJECT KEY     ENCRYPTED                             : *|
+|* :16|         100 28 LABEL          A USB KEY'S OWNER, UTF-8              : *|
+|* :17| "qpSc"  ONE PER SECTION:                                            : *|
+|* :18|         0  4  KIND            1 = DATA, 2 = FILE                    : *|
+|* :19|         4  16 ID              A FILE'S ID (ZERO FOR DATA)           : *|
+|* :20|         20 12 NONCE           ZERO WHEN NOT PROTECTED               : *|
+|* :21|         32 16 TAG             ZERO WHEN NOT PROTECTED               : *|
+|* :22|         48 .. THE PART        ENCRYPTED WHEN PROTECTED              : *|
+|* :23| "IEND"                                                              : *|
+|* :24|                                                                     : *|
+|* : THE HEAD, THE KIND AND THE ID ARE CHECKED WITH EACH PART (GCM'S EXTRA  : *|
+|* : DATA): A PART MOVED TO ANOTHER PROJECT OR ID DOES NOT OPEN. A SLOT IS  : *|
+|* : CHECKED WITH THE HEAD AND ITS FIRST 24 BYTES.                          : *|
+|* :                                                                        : *|
+|* '........................................................................' *|
+\******************************************************************************/
+
+#ifndef PROJECT_H
+#define PROJECT_H 202612 /* VERSION */
+
+/* **************************** [v] INCLUDES [v] **************************** */
+#include "ANSWER.H"
+/******* "^^^^^^^^"
+ * static char	*ANSWER_FAIL(const char *, const char *);
+ * static char	*ANSWER_FAIL_WINDOWS(const char *, const char *, DWORD);
+ * static char	*ANSWER_OK_RAW(const char *);
+ * static char	*ANSWER_OK_JSON(S_JSON *);
+ */
+#include "CRYPTO.H"
+/******* "^^^^^^^^^"
+ * #define CRYPTO_KEY
+ * #define CRYPTO_SALT
+ * #define CRYPTO_NONCE
+ * #define CRYPTO_TAG
+ * #define CRYPTO_ITERATIONS
+ * static void	CRYPTO_WIPE(void *, size_t);
+ * static int	CRYPTO_RANDOM(unsigned char *, ULONG);
+ * static int	CRYPTO_DERIVE(
+ * 	const char *, const unsigned char *, ULONG, unsigned char *
+ * );
+ * static int	CRYPTO_SEAL(
+ * 	const unsigned char *, const unsigned char *, const unsigned char *,
+ * 	ULONG, const unsigned char *, ULONG, unsigned char *, unsigned char *
+ * );
+ * static int	CRYPTO_OPEN(
+ * 	const unsigned char *, const unsigned char *, const unsigned char *,
+ * 	ULONG, const unsigned char *, ULONG, unsigned char *,
+ * 	const unsigned char *
+ * );
+ */
+#include "../SHARED/OBJFILE.H"
+/******* "^^^^^^^^^^^^^^^^^^^^"
+ * #define OBJFILE_ID
+ * typedef	T_OBJFILE_EACH;
+ * static unsigned char	*OBJFILE_BASE64(const char *, size_t, DWORD *);
+ * static unsigned char	*OBJFILE_PICTURE(const char *, DWORD *);
+ * static HANDLE			OBJFILE_BEGIN(
+ * 	const WCHAR *, const unsigned char *, DWORD, const char *
+ * );
+ * static int				OBJFILE_ADD(
+ * 	HANDLE, const unsigned char *, const unsigned char *, unsigned long long
+ * );
+ * static int				OBJFILE_END(HANDLE, const WCHAR *, int);
+ * static char			*OBJFILE_READ(
+ * 	const WCHAR *, T_OBJFILE_EACH, void *, int *
+ * );
+ */
+#include <ctype.h>
+/******* "^^^^^^^^^"
+ * int	toupper(int);
+ */
+#include "USBKEY.H"
+/******* "^^^^^^^^^"
+ * #define USBKEY_ID
+ * #define USBKEY_SECRET
+ * #define USBKEY_LABEL
+ * #define USBKEY_MAX
+ * struct S_USBKEY;
+ * static int	USBKEY_PLUGGED(S_USBKEY *, int);
+ */
+/* **************************** [^] INCLUDES [^] **************************** */
+
+/* ***************************** [v] STATE [v] ****************************** */
+#define PROJECT_VERSION 2
+#define PROJECT_HEAD 32 /* THE "qpHd" CHUNK: EVERY SECTION IS CHECKED WITH IT */
+#define PROJECT_SECTION 48 /* A "qpSc" CHUNK'S OWN HEADER */
+#define PROJECT_CHUNK 12 /* LENGTH, TYPE, ..., CRC: WHAT PNG ADDS TO A CHUNK */
+#define PROJECT_ID 16
+#define PROJECT_KIND_DATA 1
+#define PROJECT_KIND_FILE 2
+#define PROJECT_PROTECTED 1 /* THE HEAD'S FLAG */
+#define PROJECT_SLOT 128 /* ONE WAY IN, IN "qpKy" */
+#define PROJECT_SLOT_AAD 24 /* KIND, ITERATIONS, ID: CHECKED WITH THE KEY */
+#define PROJECT_SLOT_LABEL 28
+#define PROJECT_MAX_SLOTS 32
+#define PROJECT_SLOT_PASSWORD 1
+#define PROJECT_SLOT_USB 2
+#define PROJECT_SLOT_RECOVERY 3
+#define PROJECT_USB_ROUNDS 1000 /* A USB KEY'S SECRET IS ALREADY RANDOM */
+#define PROJECT_RECOVERY 25 /* SYMBOLS IN A RECOVERY CODE: 125 BITS */
+#define PROJECT_BACKUPS 10
+#define PROJECT_MAX_SECTIONS 100000
+#define PROJECT_MAX_PREVIEW 0X400000 /* 4 MB: THE PICTURE EXPLORER SHOWS */
+#define PROJECT_MAX_FILE 0X20000000 /* 512 MB: ONE FILE PUT IN THE PROJECT */
+#define PROJECT_MAX_PICTURE 0X1000000 /* 16 MB: SHOWN IN THE PAGE */
+#define PROJECT_COPY_CHUNK 0X100000 /* COPYING FILES: 1 MB AT A TIME */
+
+static const unsigned char	G_PROJECT_MAGIC[8] = {
+	'Q', 'P', 'L', 'A', 'N', 0, 0, 2
+};
+static const unsigned char	G_PNG_SIGNATURE[8] = {
+	0X89, 'P', 'N', 'G', 0X0D, 0X0A, 0X1A, 0X0A
+};
+static const char			G_PROJECT_SYMBOLS[] =
+	"0123456789ABCDEFGHJKMNPQRSTVWXYZ"; /* CROCKFORD: NO I L O U */
+
+typedef struct S_SECTION
+{
+	DWORD				KIND;
+	unsigned char		ID[PROJECT_ID];
+	unsigned long long	SIZE;
+	unsigned char		NONCE[CRYPTO_NONCE];
+	unsigned char		TAG[CRYPTO_TAG];
+	unsigned long long	OFFSET; /* WHERE THE PART ITSELF STARTS */
+	unsigned long long	CHUNK; /* WHERE ITS PNG CHUNK STARTS */
+}	S_SECTION;
+
+/* WHAT LOCALFUNCTION__INDEX FINDS IN A FILE */
+typedef struct S_INDEX
+{
+	unsigned char		HEAD[PROJECT_HEAD];
+	unsigned char		SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	DWORD				SLOT_COUNT;
+	S_SECTION			*LIST; /* free() IT */
+	DWORD				COUNT;
+	unsigned long long	START; /* WHERE "qpHd" STARTS: THE PICTURE ENDS */
+	unsigned long long	END; /* WHERE "IEND" STARTS: NEW CHUNKS GO THERE */
+}	S_INDEX;
+
+typedef struct S_PROJECT
+{
+	CRITICAL_SECTION	LOCK; /* EVERY CALL RUNS ON ITS OWN THREAD */
+	int					OPEN;
+	int					READONLY;
+	int					LOCKED; /* THE .lock FILE IS OURS */
+	WCHAR				PATH[1024];
+	unsigned char		HEAD[PROJECT_HEAD]; /* MAGIC, VERSION, FLAGS, ID */
+	unsigned char		KEY[CRYPTO_KEY]; /* THE PROJECT KEY, WHEN PROTECTED */
+	unsigned char		SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	DWORD				SLOT_COUNT;
+	const char			*UNLOCKED_BY; /* "plain", "password", "usb" ... */
+}	S_PROJECT;
+
+static S_PROJECT	G_PROJECT;
+/* ***************************** [^] STATE [^] ****************************** */
+
+/* *************************** [v] SMALL HELPERS [v] ************************ */
+static void
+	LOCALFUNCTION__PUT32(unsigned char *AT, DWORD VALUE)
+{
+	AT[0] = (unsigned char)(VALUE & 0XFF);
+	AT[1] = (unsigned char)((VALUE >> 8) & 0XFF);
+	AT[2] = (unsigned char)((VALUE >> 16) & 0XFF);
+	AT[3] = (unsigned char)((VALUE >> 24) & 0XFF);
+}
+
+static DWORD
+	LOCALFUNCTION__GET32(const unsigned char *AT)
+{
+	return (
+		(DWORD)AT[0] |
+		((DWORD)AT[1] << 8) |
+		((DWORD)AT[2] << 16) |
+		((DWORD)AT[3] << 24)
+	);
+}
+
+static void
+	LOCALFUNCTION__PUT64(unsigned char *AT, unsigned long long VALUE)
+{
+	LOCALFUNCTION__PUT32(AT, (DWORD)(VALUE & 0XFFFFFFFF));
+	LOCALFUNCTION__PUT32(AT + 4, (DWORD)(VALUE >> 32));
+}
+
+static unsigned long long
+	LOCALFUNCTION__GET64(const unsigned char *AT)
+{
+	return (
+		(unsigned long long)LOCALFUNCTION__GET32(AT) |
+		((unsigned long long)LOCALFUNCTION__GET32(AT + 4) << 32)
+	);
+}
+
+/* PNG'S CHUNK LENGTHS ARE BIG ENDIAN */
+static void
+	LOCALFUNCTION__PUT32_BE(unsigned char *AT, DWORD VALUE)
+{
+	AT[0] = (unsigned char)((VALUE >> 24) & 0XFF);
+	AT[1] = (unsigned char)((VALUE >> 16) & 0XFF);
+	AT[2] = (unsigned char)((VALUE >> 8) & 0XFF);
+	AT[3] = (unsigned char)(VALUE & 0XFF);
+}
+
+static DWORD
+	LOCALFUNCTION__GET32_BE(const unsigned char *AT)
+{
+	return (
+		((DWORD)AT[0] << 24) |
+		((DWORD)AT[1] << 16) |
+		((DWORD)AT[2] << 8) |
+		(DWORD)AT[3]
+	);
+}
+
+/*
+ * PNG'S CRC-32 OF A CHUNK (OVER ITS TYPE AND DATA), GIVEN IN PIECES: START
+ * WITH 0XFFFFFFFF, FEED EVERY PIECE, THEN XOR WITH 0XFFFFFFFF
+ */
+static DWORD
+	LOCALFUNCTION__CRC(DWORD CRC, const unsigned char *DATA, size_t SIZE)
+{
+	static DWORD	TABLE[256];
+	static int		READY;
+	DWORD			VALUE;
+	int				INDEX;
+	int				BIT;
+
+	if (!READY)
+	{
+		for (INDEX = 0; INDEX < 256; INDEX++)
+		{
+			VALUE = (DWORD)INDEX;
+
+			for (BIT = 0; BIT < 8; BIT++)
+			{
+				if (VALUE & 1)
+					VALUE = 0XEDB88320 ^ (VALUE >> 1);
+				else
+					VALUE >>= 1;
+			}
+
+			TABLE[INDEX] = VALUE;
+		}
+
+		READY = 1;
+	}
+
+	while (SIZE-- > 0)
+		CRC = TABLE[(CRC ^ *DATA++) & 0XFF] ^ (CRC >> 8);
+
+	return (CRC);
+}
+
+/* "0F3A..." (32 CHARACTERS AND A ZERO) FROM AN ID */
+static void
+	LOCALFUNCTION__ID_TEXT(const unsigned char *ID, char *TEXT)
+{
+	static const char	HEX[] = "0123456789abcdef";
+	int					INDEX;
+
+	for (INDEX = 0; INDEX < PROJECT_ID; INDEX++)
+	{
+		TEXT[INDEX * 2] = HEX[ID[INDEX] >> 4];
+		TEXT[INDEX * 2 + 1] = HEX[ID[INDEX] & 0XF];
+	}
+
+	TEXT[PROJECT_ID * 2] = '\0';
+}
+
+/* 1 = THE TEXT (32 HEX CHARACTERS) IS THIS ID */
+static int
+	LOCALFUNCTION__ID_IS(const unsigned char *ID, const char *TEXT)
+{
+	char	MINE[PROJECT_ID * 2 + 1];
+
+	if (TEXT == NULL)
+		return (0);
+
+	LOCALFUNCTION__ID_TEXT(ID, MINE);
+	return (lstrcmpiA(MINE, TEXT) == 0);
+}
+
+/* READS OR WRITES EXACTLY SIZE BYTES, IN PIECES WINDOWS CAN TAKE */
+static int
+	LOCALFUNCTION__READ_ALL(HANDLE FILE, void *BUFFER, unsigned long long SIZE)
+{
+	unsigned char	*AT;
+	DWORD			PIECE;
+	DWORD			DONE;
+
+	AT = (unsigned char *)BUFFER;
+
+	while (SIZE > 0)
+	{
+		PIECE = PROJECT_COPY_CHUNK * 64;
+
+		if (SIZE < PIECE)
+			PIECE = (DWORD)SIZE;
+
+		if (!ReadFile(FILE, AT, PIECE, &DONE, NULL) || (DONE != PIECE))
+			return (0);
+
+		AT += PIECE;
+		SIZE -= PIECE;
+	}
+
+	return (1);
+}
+
+static int
+	LOCALFUNCTION__WRITE_ALL(
+		HANDLE FILE,
+		const void *BUFFER,
+		unsigned long long SIZE
+	)
+{
+	const unsigned char	*AT;
+	DWORD				PIECE;
+	DWORD				DONE;
+
+	AT = (const unsigned char *)BUFFER;
+
+	while (SIZE > 0)
+	{
+		PIECE = PROJECT_COPY_CHUNK * 64;
+
+		if (SIZE < PIECE)
+			PIECE = (DWORD)SIZE;
+
+		if (!WriteFile(FILE, AT, PIECE, &DONE, NULL) || (DONE != PIECE))
+			return (0);
+
+		AT += PIECE;
+		SIZE -= PIECE;
+	}
+
+	return (1);
+}
+
+static int
+	LOCALFUNCTION__SEEK(HANDLE FILE, unsigned long long OFFSET)
+{
+	LARGE_INTEGER	AT;
+
+	AT.QuadPart = (LONGLONG)OFFSET;
+	return (SetFilePointerEx(FILE, AT, NULL, FILE_BEGIN) != FALSE);
+}
+
+/* A NEW PATH: THE PROJECT'S PATH WITH TEXT AFTER IT (".lock", ".bak3") */
+static WCHAR *
+	LOCALFUNCTION__PATH_PLUS(const WCHAR *PATH, const WCHAR *TEXT)
+{
+	WCHAR	*RESULT;
+	size_t	SIZE;
+
+	SIZE = wcslen(PATH) + wcslen(TEXT) + 1;
+	RESULT = (WCHAR *)malloc(SIZE * sizeof(WCHAR));
+
+	if (RESULT != NULL)
+		swprintf(RESULT, SIZE, L"%ls%ls", PATH, TEXT);
+
+	return (RESULT);
+}
+
+/* THE ENCRYPTED EXTRA DATA OF A SECTION: HEAD, KIND, ID (52 BYTES) */
+static void
+	LOCALFUNCTION__AAD(
+		const unsigned char *HEAD,
+		DWORD KIND,
+		const unsigned char *ID,
+		unsigned char *AAD
+	)
+{
+	memcpy(AAD, HEAD, PROJECT_HEAD);
+	LOCALFUNCTION__PUT32(AAD + PROJECT_HEAD, KIND);
+	memcpy(AAD + PROJECT_HEAD + 4, ID, PROJECT_ID);
+}
+
+#define LOCALMACRO__AAD (PROJECT_HEAD + 4 + PROJECT_ID)
+
+static void
+	LOCALFUNCTION__BASE64(S_JSON *JSON, const unsigned char *DATA, size_t SIZE)
+{
+	static const char	TABLE[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char				*TEXT;
+	size_t				INDEX;
+	size_t				AT;
+	DWORD				BITS;
+
+	TEXT = (char *)malloc(((SIZE + 2) / 3) * 4 + 1);
+
+	if (TEXT == NULL)
+	{
+		JSON->FAILED = 1;
+		return ;
+	}
+
+	AT = 0;
+
+	for (INDEX = 0; INDEX < SIZE; INDEX += 3)
+	{
+		BITS = (DWORD)DATA[INDEX] << 16;
+
+		if (INDEX + 1 < SIZE)
+			BITS |= (DWORD)DATA[INDEX + 1] << 8;
+
+		if (INDEX + 2 < SIZE)
+			BITS |= DATA[INDEX + 2];
+
+		TEXT[AT++] = TABLE[(BITS >> 18) & 63];
+		TEXT[AT++] = TABLE[(BITS >> 12) & 63];
+		TEXT[AT++] = '=';
+		TEXT[AT++] = '=';
+
+		if (INDEX + 1 < SIZE)
+			TEXT[AT - 2] = TABLE[(BITS >> 6) & 63];
+
+		if (INDEX + 2 < SIZE)
+			TEXT[AT - 1] = TABLE[BITS & 63];
+	}
+
+	TEXT[AT] = '\0';
+	JSON_STRING(JSON, TEXT);
+	free(TEXT);
+}
+/* *************************** [^] SMALL HELPERS [^] ************************ */
+
+
+/* ***************************** [v] INDEX [v] ****************************** */
+static int
+	LOCALFUNCTION__IS_PROTECTED(const unsigned char *HEAD)
+{
+	return ((LOCALFUNCTION__GET32(HEAD + 12) & PROJECT_PROTECTED) != 0);
+}
+
+/*
+ * WALKS THE PNG'S CHUNKS: THE HEAD FROM "qpHd", THE SLOTS FROM "qpKy" AND
+ * THE HEADER OF EVERY "qpSc" (SKIPPING THE PARTS THEMSELVES). INDEX->LIST
+ * IS A NEW ARRAY: free() IT. A CHUNK CUT SHORT AT THE END (A CRASH WHILE
+ * ADDING) IS NOT COUNTED. 1 = A QUANTUM PLAN FILE.
+ */
+static int
+	LOCALFUNCTION__INDEX(HANDLE FILE, S_INDEX *INDEX)
+{
+	unsigned char		CHUNK[8];
+	unsigned char		ONE[PROJECT_SECTION];
+	LARGE_INTEGER		FILE_SIZE;
+	unsigned long long	AT;
+	unsigned long long	SIZE;
+	S_SECTION			*SECTIONS;
+	S_SECTION			*GROWN;
+	DWORD				LIMIT;
+	DWORD				LENGTH;
+	int					HAS_HEAD;
+
+	memset(INDEX, 0, sizeof(*INDEX));
+
+	if (
+		!GetFileSizeEx(FILE, &FILE_SIZE) ||
+		!LOCALFUNCTION__SEEK(FILE, 0) ||
+		!LOCALFUNCTION__READ_ALL(FILE, CHUNK, 8) ||
+		(memcmp(CHUNK, G_PNG_SIGNATURE, 8) != 0)
+	)
+		return (0);
+
+	SIZE = (unsigned long long)FILE_SIZE.QuadPart;
+	LIMIT = 16;
+	SECTIONS = (S_SECTION *)calloc(LIMIT, sizeof(S_SECTION));
+	HAS_HEAD = 0;
+	AT = 8;
+
+	while ((SECTIONS != NULL) && (AT + PROJECT_CHUNK <= SIZE))
+	{
+		if (
+			!LOCALFUNCTION__SEEK(FILE, AT) ||
+			!LOCALFUNCTION__READ_ALL(FILE, CHUNK, 8)
+		)
+			break ;
+
+		LENGTH = LOCALFUNCTION__GET32_BE(CHUNK);
+
+		if (
+			(memcmp(CHUNK + 4, "IEND", 4) == 0) ||
+			(AT + PROJECT_CHUNK + LENGTH > SIZE)
+		)
+			break ;
+
+		if ((memcmp(CHUNK + 4, "qpHd", 4) == 0) && (LENGTH == PROJECT_HEAD))
+		{
+			HAS_HEAD = LOCALFUNCTION__READ_ALL(FILE, INDEX->HEAD, PROJECT_HEAD);
+			INDEX->START = AT;
+		}
+		else if (
+			(memcmp(CHUNK + 4, "qpKy", 4) == 0) &&
+			(LENGTH % PROJECT_SLOT == 0) &&
+			(LENGTH <= sizeof(INDEX->SLOTS)) &&
+			LOCALFUNCTION__READ_ALL(FILE, INDEX->SLOTS, LENGTH)
+		)
+			INDEX->SLOT_COUNT = LENGTH / PROJECT_SLOT;
+		else if (
+			(memcmp(CHUNK + 4, "qpSc", 4) == 0) &&
+			(LENGTH >= PROJECT_SECTION) &&
+			LOCALFUNCTION__READ_ALL(FILE, ONE, PROJECT_SECTION)
+		)
+		{
+			if (INDEX->COUNT + 1 >= LIMIT)
+			{
+				LIMIT *= 2;
+				GROWN = (S_SECTION *)realloc(
+					SECTIONS,
+					LIMIT * sizeof(S_SECTION)
+				);
+
+				if ((GROWN == NULL) || (LIMIT > PROJECT_MAX_SECTIONS))
+				{
+					free(GROWN);
+					SECTIONS = NULL;
+					break ;
+				}
+
+				SECTIONS = GROWN;
+			}
+
+			SECTIONS[INDEX->COUNT].KIND = LOCALFUNCTION__GET32(ONE);
+			memcpy(SECTIONS[INDEX->COUNT].ID, ONE + 4, PROJECT_ID);
+			memcpy(SECTIONS[INDEX->COUNT].NONCE, ONE + 20, CRYPTO_NONCE);
+			memcpy(SECTIONS[INDEX->COUNT].TAG, ONE + 32, CRYPTO_TAG);
+			SECTIONS[INDEX->COUNT].SIZE = LENGTH - PROJECT_SECTION;
+			SECTIONS[INDEX->COUNT].CHUNK = AT;
+			SECTIONS[INDEX->COUNT].OFFSET = AT + 8 + PROJECT_SECTION;
+			INDEX->COUNT++;
+		}
+
+		AT += PROJECT_CHUNK + LENGTH;
+	}
+
+	INDEX->END = AT;
+
+	if (
+		(SECTIONS == NULL) ||
+		!HAS_HEAD ||
+		(memcmp(INDEX->HEAD, G_PROJECT_MAGIC, 8) != 0) ||
+		(LOCALFUNCTION__GET32(INDEX->HEAD + 8) != PROJECT_VERSION) ||
+		(LOCALFUNCTION__IS_PROTECTED(INDEX->HEAD) && !INDEX->SLOT_COUNT)
+	)
+	{
+		free(SECTIONS);
+		INDEX->COUNT = 0;
+		return (0);
+	}
+
+	INDEX->LIST = SECTIONS;
+	return (1);
+}
+
+/* THE DATA SECTION OF AN INDEX, OR NULL */
+static const S_SECTION *
+	LOCALFUNCTION__DATA_OF(const S_INDEX *INDEX)
+{
+	DWORD	AT;
+
+	for (AT = 0; AT < INDEX->COUNT; AT++)
+		if (INDEX->LIST[AT].KIND == PROJECT_KIND_DATA)
+			return (&INDEX->LIST[AT]);
+
+	return (NULL);
+}
+
+/*
+ * READS ONE SECTION INTO A NEW BUFFER WITH A ZERO AFTER IT (free() IT),
+ * DECRYPTED WHEN THE HEAD SAYS PROTECTED. NULL: A WRONG KEY, CHANGED BYTES
+ * OR NO MEMORY.
+ */
+static unsigned char *
+	LOCALFUNCTION__SECTION_OPEN(
+		HANDLE FILE,
+		const unsigned char *HEAD,
+		const unsigned char *KEY,
+		const S_SECTION *SECTION
+	)
+{
+	unsigned char	AAD[LOCALMACRO__AAD];
+	unsigned char	*SEALED;
+	unsigned char	*PLAIN;
+
+	if (SECTION->SIZE > PROJECT_MAX_FILE)
+		return (NULL);
+
+	SEALED = (unsigned char *)malloc((size_t)SECTION->SIZE + 1);
+
+	if (
+		(SEALED == NULL) ||
+		!LOCALFUNCTION__SEEK(FILE, SECTION->OFFSET) ||
+		!LOCALFUNCTION__READ_ALL(FILE, SEALED, SECTION->SIZE)
+	)
+	{
+		free(SEALED);
+		return (NULL);
+	}
+
+	SEALED[SECTION->SIZE] = '\0';
+
+	if (!LOCALFUNCTION__IS_PROTECTED(HEAD))
+		return (SEALED);
+
+	PLAIN = (unsigned char *)malloc((size_t)SECTION->SIZE + 1);
+	LOCALFUNCTION__AAD(HEAD, SECTION->KIND, SECTION->ID, AAD);
+
+	if (
+		(PLAIN == NULL) ||
+		(
+			(SECTION->SIZE > 0) &&
+			!CRYPTO_OPEN(
+				KEY,
+				SECTION->NONCE,
+				AAD,
+				LOCALMACRO__AAD,
+				SEALED,
+				(ULONG)SECTION->SIZE,
+				PLAIN,
+				SECTION->TAG
+			)
+		)
+	)
+	{
+		free(SEALED);
+		free(PLAIN);
+		return (NULL);
+	}
+
+	free(SEALED);
+	PLAIN[SECTION->SIZE] = '\0';
+	return (PLAIN);
+}
+/* ***************************** [^] INDEX [^] ****************************** */
+
+/* ***************************** [v] SLOTS [v] ****************************** */
+/* THE TEXT A SLOT'S KEY IS MADE FROM: A USB KEY'S SECRET IN HEX */
+static void
+	LOCALFUNCTION__SECRET_TEXT(const unsigned char *SECRET, char *TEXT)
+{
+	int	AT;
+
+	for (AT = 0; AT < USBKEY_SECRET; AT++)
+		snprintf(TEXT + AT * 2, 3, "%02x", SECRET[AT]);
+}
+
+/*
+ * A RECOVERY CODE AS TYPED ("k7q2m-0abcd ...") TO ITS 25 SYMBOLS: CAPITALS,
+ * NO DASHES OR SPACES, O IS 0, I AND L ARE 1. 0 = NOT A RECOVERY CODE.
+ */
+static int
+	LOCALFUNCTION__RECOVERY_CLEAN(const char *TYPED, char *CLEAN)
+{
+	int		COUNT;
+	char	ONE;
+
+	COUNT = 0;
+
+	for (; (TYPED != NULL) && (*TYPED != '\0'); TYPED++)
+	{
+		ONE = (char)toupper((unsigned char)*TYPED);
+
+		if ((ONE == '-') || (ONE == ' '))
+			continue ;
+
+		if (ONE == 'O')
+			ONE = '0';
+
+		if ((ONE == 'I') || (ONE == 'L'))
+			ONE = '1';
+
+		if ((strchr(G_PROJECT_SYMBOLS, ONE) == NULL) || (COUNT >= 25))
+			return (0);
+
+		CLEAN[COUNT++] = ONE;
+	}
+
+	CLEAN[COUNT] = '\0';
+	return (COUNT == PROJECT_RECOVERY);
+}
+
+/* A NEW RECOVERY CODE: XXXXX-XXXXX-XXXXX-XXXXX-XXXXX (30 CHARACTERS) */
+static int
+	LOCALFUNCTION__RECOVERY_NEW(char *CODE)
+{
+	unsigned char	RANDOM[PROJECT_RECOVERY];
+	int				AT;
+	int				OUT_AT;
+
+	if (!CRYPTO_RANDOM(RANDOM, PROJECT_RECOVERY))
+		return (0);
+
+	OUT_AT = 0;
+
+	for (AT = 0; AT < PROJECT_RECOVERY; AT++)
+	{
+		if ((AT > 0) && (AT % 5 == 0))
+			CODE[OUT_AT++] = '-';
+
+		CODE[OUT_AT++] = G_PROJECT_SYMBOLS[RANDOM[AT] & 31];
+	}
+
+	CODE[OUT_AT] = '\0';
+	CRYPTO_WIPE(RANDOM, sizeof(RANDOM));
+	return (1);
+}
+
+/*
+ * FILLS ONE SLOT: THE PROJECT KEY LOCKED WITH SECRET (A PASSWORD, A USB
+ * KEY'S SECRET IN HEX OR A CLEAN RECOVERY CODE). ID NULL: A RANDOM ONE.
+ */
+static int
+	LOCALFUNCTION__SLOT_MAKE(
+		unsigned char *SLOT,
+		DWORD KIND,
+		const unsigned char *ID,
+		const char *SECRET,
+		const char *LABEL,
+		const unsigned char *HEAD,
+		const unsigned char *KEY
+	)
+{
+	unsigned char	AAD[PROJECT_HEAD + PROJECT_SLOT_AAD];
+	unsigned char	LOCK[CRYPTO_KEY];
+	DWORD			ROUNDS;
+	int				OK;
+
+	ROUNDS = CRYPTO_ITERATIONS;
+
+	if (KIND == PROJECT_SLOT_USB)
+		ROUNDS = PROJECT_USB_ROUNDS;
+
+	memset(SLOT, 0, PROJECT_SLOT);
+	LOCALFUNCTION__PUT32(SLOT, KIND);
+	LOCALFUNCTION__PUT32(SLOT + 4, ROUNDS);
+
+	if (ID != NULL)
+		memcpy(SLOT + 8, ID, PROJECT_ID);
+	else if (!CRYPTO_RANDOM(SLOT + 8, PROJECT_ID))
+		return (0);
+
+	if (LABEL != NULL)
+		strncpy((char *)SLOT + 100, LABEL, PROJECT_SLOT_LABEL - 1);
+
+	memcpy(AAD, HEAD, PROJECT_HEAD);
+	memcpy(AAD + PROJECT_HEAD, SLOT, PROJECT_SLOT_AAD);
+	OK = CRYPTO_RANDOM(SLOT + 24, CRYPTO_SALT + CRYPTO_NONCE) &&
+		CRYPTO_DERIVE(SECRET, SLOT + 24, ROUNDS, LOCK) &&
+		CRYPTO_SEAL(
+			LOCK,
+			SLOT + 40,
+			AAD,
+			sizeof(AAD),
+			KEY,
+			CRYPTO_KEY,
+			SLOT + 68,
+			SLOT + 52
+		);
+	CRYPTO_WIPE(LOCK, sizeof(LOCK));
+	return (OK);
+}
+
+/* 1 = SECRET OPENS THE SLOT; KEY GETS THE PROJECT KEY */
+static int
+	LOCALFUNCTION__SLOT_TRY(
+		const unsigned char *SLOT,
+		const char *SECRET,
+		const unsigned char *HEAD,
+		unsigned char *KEY
+	)
+{
+	unsigned char	AAD[PROJECT_HEAD + PROJECT_SLOT_AAD];
+	unsigned char	LOCK[CRYPTO_KEY];
+	DWORD			ROUNDS;
+	int				OK;
+
+	ROUNDS = LOCALFUNCTION__GET32(SLOT + 4);
+
+	if ((ROUNDS == 0) || (ROUNDS > 10000000))
+		return (0);
+
+	memcpy(AAD, HEAD, PROJECT_HEAD);
+	memcpy(AAD + PROJECT_HEAD, SLOT, PROJECT_SLOT_AAD);
+	OK = CRYPTO_DERIVE(SECRET, SLOT + 24, ROUNDS, LOCK) &&
+		CRYPTO_OPEN(
+			LOCK,
+			SLOT + 40,
+			AAD,
+			sizeof(AAD),
+			SLOT + 68,
+			CRYPTO_KEY,
+			KEY,
+			SLOT + 52
+		);
+	CRYPTO_WIPE(LOCK, sizeof(LOCK));
+	return (OK);
+}
+
+/*
+ * TRIES EVERY WAY IN THAT WAS GIVEN: THE USB KEYS PLUGGED IN FIRST, THEN
+ * PASSWORD, THEN RECOVERY (EITHER MAY BE NULL). *BY SAYS WHICH ONE WORKED.
+ * 1 = KEY HOLDS THE PROJECT KEY.
+ */
+static int
+	LOCALFUNCTION__UNLOCK(
+		const unsigned char *HEAD,
+		const unsigned char *SLOTS,
+		DWORD SLOT_COUNT,
+		const char *PASSWORD,
+		const char *RECOVERY,
+		unsigned char *KEY,
+		const char **BY
+	)
+{
+	S_USBKEY	PLUGGED[USBKEY_MAX];
+	char		TEXT[USBKEY_SECRET * 2 + 1];
+	char		CLEAN[PROJECT_RECOVERY + 1];
+	const char	*SECRET;
+	const char	*NAME;
+	DWORD		KIND;
+	DWORD		AT;
+	int			COUNT;
+	int			ONE;
+	int			ROUND;
+	int			OK;
+
+	COUNT = USBKEY_PLUGGED(PLUGGED, USBKEY_MAX);
+	OK = 0;
+
+	for (AT = 0; !OK && (AT < SLOT_COUNT); AT++)
+	{
+		if (LOCALFUNCTION__GET32(SLOTS + AT * PROJECT_SLOT) != PROJECT_SLOT_USB)
+			continue ;
+
+		for (ONE = 0; !OK && (ONE < COUNT); ONE++)
+		{
+			if (
+				memcmp(
+					SLOTS + AT * PROJECT_SLOT + 8,
+					PLUGGED[ONE].ID,
+					USBKEY_ID
+				) != 0
+			)
+				continue ;
+
+			LOCALFUNCTION__SECRET_TEXT(PLUGGED[ONE].SECRET, TEXT);
+			OK = LOCALFUNCTION__SLOT_TRY(
+				SLOTS + AT * PROJECT_SLOT,
+				TEXT,
+				HEAD,
+				KEY
+			);
+			*BY = "usb";
+		}
+	}
+
+	CRYPTO_WIPE(PLUGGED, sizeof(PLUGGED));
+	CRYPTO_WIPE(TEXT, sizeof(TEXT));
+
+	/* ROUND 0: THE PASSWORD SLOTS, ROUND 1: THE RECOVERY SLOT */
+	for (ROUND = 0; !OK && (ROUND < 2); ROUND++)
+	{
+		KIND = PROJECT_SLOT_PASSWORD;
+		SECRET = PASSWORD;
+		NAME = "password";
+
+		if (ROUND == 1)
+		{
+			KIND = PROJECT_SLOT_RECOVERY;
+			SECRET = NULL;
+			NAME = "recovery";
+
+			if (LOCALFUNCTION__RECOVERY_CLEAN(RECOVERY, CLEAN))
+				SECRET = CLEAN;
+		}
+
+		if ((SECRET == NULL) || (SECRET[0] == '\0'))
+			continue ;
+
+		for (AT = 0; !OK && (AT < SLOT_COUNT); AT++)
+		{
+			if (LOCALFUNCTION__GET32(SLOTS + AT * PROJECT_SLOT) != KIND)
+				continue ;
+
+			OK = LOCALFUNCTION__SLOT_TRY(
+				SLOTS + AT * PROJECT_SLOT,
+				SECRET,
+				HEAD,
+				KEY
+			);
+			*BY = NAME;
+		}
+	}
+
+	CRYPTO_WIPE(CLEAN, sizeof(CLEAN));
+
+	if (!OK)
+		CRYPTO_WIPE(KEY, CRYPTO_KEY);
+
+	return (OK);
+}
+
+/* THE SLOTS WITHOUT THE ONES OF KIND (AND ID, WHEN ID IS NOT NULL) */
+static void
+	LOCALFUNCTION__SLOTS_DROP(
+		unsigned char *SLOTS,
+		DWORD *COUNT,
+		DWORD KIND,
+		const unsigned char *ID
+	)
+{
+	DWORD	AT;
+	DWORD	KEPT;
+
+	KEPT = 0;
+
+	for (AT = 0; AT < *COUNT; AT++)
+	{
+		if (
+			(LOCALFUNCTION__GET32(SLOTS + AT * PROJECT_SLOT) == KIND) &&
+			(
+				(ID == NULL) ||
+				(memcmp(SLOTS + AT * PROJECT_SLOT + 8, ID, PROJECT_ID) == 0)
+			)
+		)
+			continue ;
+
+		if (KEPT != AT)
+			memcpy(
+				SLOTS + KEPT * PROJECT_SLOT,
+				SLOTS + AT * PROJECT_SLOT,
+				PROJECT_SLOT
+			);
+
+		KEPT++;
+	}
+
+	*COUNT = KEPT;
+}
+/* ***************************** [^] SLOTS [^] ****************************** */
+
+/* ***************************** [v] WRITING [v] **************************** */
+/* ONE WHOLE PNG CHUNK: LENGTH, TYPE, DATA (IN TWO PIECES) AND ITS CRC */
+static int
+	LOCALFUNCTION__CHUNK_WRITE(
+		HANDLE FILE,
+		const char *TYPE,
+		const unsigned char *FIRST,
+		DWORD FIRST_SIZE,
+		const unsigned char *SECOND,
+		unsigned long long SECOND_SIZE
+	)
+{
+	unsigned char	BYTES[8];
+	DWORD			CRC;
+
+	if (FIRST_SIZE + SECOND_SIZE > 0X7FFFFFFF)
+		return (0);
+
+	LOCALFUNCTION__PUT32_BE(BYTES, (DWORD)(FIRST_SIZE + SECOND_SIZE));
+	memcpy(BYTES + 4, TYPE, 4);
+	CRC = LOCALFUNCTION__CRC(0XFFFFFFFF, BYTES + 4, 4);
+	CRC = LOCALFUNCTION__CRC(CRC, FIRST, FIRST_SIZE);
+
+	if (SECOND_SIZE > 0)
+		CRC = LOCALFUNCTION__CRC(CRC, SECOND, (size_t)SECOND_SIZE);
+
+	if (
+		!LOCALFUNCTION__WRITE_ALL(FILE, BYTES, 8) ||
+		!LOCALFUNCTION__WRITE_ALL(FILE, FIRST, FIRST_SIZE) ||
+		!LOCALFUNCTION__WRITE_ALL(FILE, SECOND, SECOND_SIZE)
+	)
+		return (0);
+
+	LOCALFUNCTION__PUT32_BE(BYTES, CRC ^ 0XFFFFFFFF);
+	return (LOCALFUNCTION__WRITE_ALL(FILE, BYTES, 4));
+}
+
+static int
+	LOCALFUNCTION__IEND_WRITE(HANDLE FILE)
+{
+	return (LOCALFUNCTION__CHUNK_WRITE(FILE, "IEND", NULL, 0, NULL, 0));
+}
+
+/* WRITES PLAIN AS ONE "qpSc" CHUNK AT THE FILE'S POSITION (ENCRYPTED IF SO) */
+static int
+	LOCALFUNCTION__SECTION_WRITE(
+		HANDLE FILE,
+		const unsigned char *HEAD,
+		const unsigned char *KEY,
+		DWORD KIND,
+		const unsigned char *ID,
+		const unsigned char *PLAIN,
+		unsigned long long SIZE
+	)
+{
+	unsigned char	ONE[PROJECT_SECTION];
+	unsigned char	AAD[LOCALMACRO__AAD];
+	unsigned char	*SEALED;
+	int				OK;
+
+	memset(ONE, 0, sizeof(ONE));
+	LOCALFUNCTION__PUT32(ONE, KIND);
+	memcpy(ONE + 4, ID, PROJECT_ID);
+
+	/* NOT PROTECTED: THE PART AS IT IS, NONCE AND TAG STAY ZERO */
+	if (!LOCALFUNCTION__IS_PROTECTED(HEAD))
+		return (
+			LOCALFUNCTION__CHUNK_WRITE(
+				FILE,
+				"qpSc",
+				ONE,
+				PROJECT_SECTION,
+				PLAIN,
+				SIZE
+			)
+		);
+
+	if (!CRYPTO_RANDOM(ONE + 20, CRYPTO_NONCE))
+		return (0);
+
+	SEALED = (unsigned char *)malloc((size_t)SIZE + 1);
+
+	if (SEALED == NULL)
+		return (0);
+
+	LOCALFUNCTION__AAD(HEAD, KIND, ID, AAD);
+	OK = 1;
+
+	if (SIZE > 0)
+		OK = CRYPTO_SEAL(
+			KEY,
+			ONE + 20,
+			AAD,
+			LOCALMACRO__AAD,
+			PLAIN,
+			(ULONG)SIZE,
+			SEALED,
+			ONE + 32
+		);
+
+	OK = OK && LOCALFUNCTION__CHUNK_WRITE(
+		FILE,
+		"qpSc",
+		ONE,
+		PROJECT_SECTION,
+		SEALED,
+		SIZE
+	);
+	free(SEALED);
+	return (OK);
+}
+
+/* COPIES SIZE BYTES OF FROM AT OFFSET TO THE POSITION OF TO, AS THEY ARE */
+static int
+	LOCALFUNCTION__RANGE_COPY(
+		HANDLE FROM,
+		HANDLE TO,
+		unsigned long long OFFSET,
+		unsigned long long SIZE,
+		unsigned char *BUFFER
+	)
+{
+	DWORD	PIECE;
+
+	if (!LOCALFUNCTION__SEEK(FROM, OFFSET))
+		return (0);
+
+	while (SIZE > 0)
+	{
+		PIECE = PROJECT_COPY_CHUNK;
+
+		if (SIZE < PIECE)
+			PIECE = (DWORD)SIZE;
+
+		if (
+			!LOCALFUNCTION__READ_ALL(FROM, BUFFER, PIECE) ||
+			!LOCALFUNCTION__WRITE_ALL(TO, BUFFER, PIECE)
+		)
+			return (0);
+
+		SIZE -= PIECE;
+	}
+
+	return (1);
+}
+
+/* COPIES A SECTION'S WHOLE CHUNK TO THE OTHER FILE AS IT IS: NOT DECRYPTED */
+static int
+	LOCALFUNCTION__SECTION_COPY(
+		HANDLE FROM,
+		HANDLE TO,
+		const S_SECTION *SECTION,
+		unsigned char *BUFFER
+	)
+{
+	return (
+		LOCALFUNCTION__RANGE_COPY(
+			FROM,
+			TO,
+			SECTION->CHUNK,
+			PROJECT_CHUNK + PROJECT_SECTION + SECTION->SIZE,
+			BUFFER
+		)
+	);
+}
+
+/*
+ * THE PICTURE THE FILE SHOWS: PNG BYTES FROM THE PAGE (BASE64, A PICTURE OF
+ * THE MAP), OR THE PROJECT PICTURE BUILT INTO THE EXE (PROJECT_PNG). *SIZE IS
+ * ITS LENGTH WITHOUT ITS "IEND" CHUNK. A NEW BUFFER (free() IT), OR NULL.
+ */
+static unsigned char *
+	LOCALFUNCTION__PREVIEW(const char *BASE64, DWORD *SIZE)
+{
+	static const char	TABLE[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	unsigned char		*PICTURE;
+	const char			*FOUND;
+	HRSRC				RESOURCE;
+	HGLOBAL				LOADED;
+	DWORD				BITS;
+	DWORD				AT;
+	DWORD				LENGTH;
+	int					HAVE;
+
+	PICTURE = NULL;
+	*SIZE = 0;
+
+	if ((BASE64 != NULL) && (strlen(BASE64) / 4 * 3 < PROJECT_MAX_PREVIEW))
+	{
+		PICTURE = (unsigned char *)malloc(strlen(BASE64) / 4 * 3 + 3);
+		BITS = 0;
+		HAVE = 0;
+
+		for (; (PICTURE != NULL) && (*BASE64 != '\0'); BASE64++)
+		{
+			FOUND = strchr(TABLE, *BASE64);
+
+			if ((FOUND == NULL) || (*BASE64 == '='))
+				continue ;
+
+			BITS = (BITS << 6) | (DWORD)(FOUND - TABLE);
+			HAVE += 6;
+
+			if (HAVE >= 8)
+			{
+				HAVE -= 8;
+				PICTURE[(*SIZE)++] = (unsigned char)((BITS >> HAVE) & 0XFF);
+			}
+		}
+	}
+	else
+	{
+		RESOURCE = FindResourceW(NULL, L"PROJECT_PNG", (LPCWSTR)RT_RCDATA);
+		LOADED = NULL;
+
+		if (RESOURCE != NULL)
+			LOADED = LoadResource(NULL, RESOURCE);
+
+		if (LOADED != NULL)
+		{
+			*SIZE = SizeofResource(NULL, RESOURCE);
+			PICTURE = (unsigned char *)malloc(*SIZE + 1);
+
+			if (PICTURE != NULL)
+				memcpy(PICTURE, LockResource(LOADED), *SIZE);
+		}
+	}
+
+	if (
+		(PICTURE == NULL) ||
+		(*SIZE < 8 + PROJECT_CHUNK) ||
+		(memcmp(PICTURE, G_PNG_SIGNATURE, 8) != 0)
+	)
+	{
+		free(PICTURE);
+		*SIZE = 0;
+		return (NULL);
+	}
+
+	/* UP TO ITS "IEND": OUR CHUNKS GO BEFORE THE END */
+	AT = 8;
+
+	while (AT + PROJECT_CHUNK <= *SIZE)
+	{
+		LENGTH = LOCALFUNCTION__GET32_BE(PICTURE + AT);
+
+		if (
+			(memcmp(PICTURE + AT + 4, "IEND", 4) == 0) ||
+			(AT + PROJECT_CHUNK + LENGTH > *SIZE)
+		)
+			break ;
+
+		AT += PROJECT_CHUNK + LENGTH;
+	}
+
+	*SIZE = AT;
+	return (PICTURE);
+}
+
+/* 1 = THE ID IS IN THE PAGE'S LIST OF FILES IT STILL USES (NULL: ALL) */
+static int
+	LOCALFUNCTION__KEPT(wv_value *KEEP, const unsigned char *ID)
+{
+	int	INDEX;
+
+	if (KEEP == NULL)
+		return (1);
+
+	for (INDEX = 0; INDEX < wv_count(KEEP); INDEX++)
+		if (LOCALFUNCTION__ID_IS(ID, wv_string(wv_at(KEEP, INDEX))))
+			return (1);
+
+	return (0);
+}
+
+
+/*
+ * HOW A NEW FILE IS WRITTEN: THE HEAD, THE SLOTS (THEY GO OUT WHEN THE
+ * HEAD IS PROTECTED) AND THE PROJECT KEY. OLD_HEAD AND OLD_KEY ARE SET
+ * WHEN PROTECTION IS TURNED ON OR OFF: EVERY FILE IS THEN READ WITH THE OLD
+ * ONES AND WRITTEN AGAIN WITH THE NEW ONES, INSTEAD OF BEING COPIED.
+ */
+typedef struct S_WRITE
+{
+	const unsigned char	*HEAD;
+	const unsigned char	*KEY;
+	const unsigned char	*SLOTS;
+	DWORD				SLOT_COUNT;
+	const unsigned char	*OLD_HEAD;
+	const unsigned char	*OLD_KEY;
+}	S_WRITE;
+
+/* THE HEAD AND, WHEN IT IS PROTECTED, ITS "qpKy" CHUNK */
+static int
+	LOCALFUNCTION__HEAD_WRITE(HANDLE FILE, const S_WRITE *HOW)
+{
+	if (
+		!LOCALFUNCTION__CHUNK_WRITE(
+			FILE, "qpHd", HOW->HEAD, PROJECT_HEAD, NULL, 0
+		)
+	)
+		return (0);
+
+	if (!LOCALFUNCTION__IS_PROTECTED(HOW->HEAD))
+		return (1);
+
+	return (
+		LOCALFUNCTION__CHUNK_WRITE(
+			FILE,
+			"qpKy",
+			HOW->SLOTS,
+			HOW->SLOT_COUNT * PROJECT_SLOT,
+			NULL,
+			0
+		)
+	);
+}
+
+/* ONE FILE OF SOURCE, READ WITH THE OLD HEAD AND WRITTEN WITH THE NEW ONE */
+static int
+	LOCALFUNCTION__SECTION_RECODE(
+		HANDLE SOURCE,
+		HANDLE TO,
+		const S_WRITE *HOW,
+		const S_SECTION *SECTION
+	)
+{
+	unsigned char	*PLAIN;
+	int				OK;
+
+	PLAIN = LOCALFUNCTION__SECTION_OPEN(
+		SOURCE,
+		HOW->OLD_HEAD,
+		HOW->OLD_KEY,
+		SECTION
+	);
+
+	if (PLAIN == NULL)
+		return (0);
+
+	OK = LOCALFUNCTION__SECTION_WRITE(
+		TO,
+		HOW->HEAD,
+		HOW->KEY,
+		SECTION->KIND,
+		SECTION->ID,
+		PLAIN,
+		SECTION->SIZE
+	);
+	CRYPTO_WIPE(PLAIN, (size_t)SECTION->SIZE);
+	free(PLAIN);
+	return (OK);
+}
+
+/*
+ * A WHOLE NEW FILE AT TARGET: THE PICTURE, THE HEAD, THE DATA (DOC), THEN
+ * THE FILES OF SOURCE THAT KEEP NAMES (SOURCE NULL: NONE), THEN "IEND".
+ * 0 = IT COULD NOT BE WRITTEN, AND IT IS DELETED AGAIN.
+ */
+static int
+	LOCALFUNCTION__WRITE_FILE(
+		const WCHAR *TARGET,
+		const S_WRITE *HOW,
+		const char *DOC,
+		const char *PREVIEW,
+		HANDLE SOURCE,
+		const S_INDEX *INDEX,
+		wv_value *KEEP
+	)
+{
+	unsigned char	ZERO[PROJECT_ID];
+	unsigned char	*BUFFER;
+	unsigned char	*PICTURE;
+	DWORD			PICTURE_SIZE;
+	HANDLE			FILE;
+	DWORD			AT;
+	int				OK;
+
+	PICTURE = LOCALFUNCTION__PREVIEW(PREVIEW, &PICTURE_SIZE);
+
+	if ((PICTURE == NULL) && (PREVIEW != NULL))
+		PICTURE = LOCALFUNCTION__PREVIEW(NULL, &PICTURE_SIZE);
+
+	if (PICTURE == NULL)
+	{
+		SetLastError(ERROR_RESOURCE_DATA_NOT_FOUND);
+		return (0);
+	}
+
+	FILE = CreateFileW(
+		TARGET,
+		GENERIC_WRITE,
+		0,
+		NULL,
+		CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+	{
+		free(PICTURE);
+		return (0);
+	}
+
+	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
+	memset(ZERO, 0, sizeof(ZERO));
+	OK = (BUFFER != NULL) &&
+		LOCALFUNCTION__WRITE_ALL(FILE, PICTURE, PICTURE_SIZE) &&
+		LOCALFUNCTION__HEAD_WRITE(FILE, HOW) &&
+		LOCALFUNCTION__SECTION_WRITE(
+			FILE,
+			HOW->HEAD,
+			HOW->KEY,
+			PROJECT_KIND_DATA,
+			ZERO,
+			(const unsigned char *)DOC,
+			strlen(DOC)
+		);
+
+	for (AT = 0; OK && (SOURCE != NULL) && (AT < INDEX->COUNT); AT++)
+	{
+		if (
+			(INDEX->LIST[AT].KIND != PROJECT_KIND_FILE) ||
+			!LOCALFUNCTION__KEPT(KEEP, INDEX->LIST[AT].ID)
+		)
+			continue ;
+
+		if (HOW->OLD_HEAD != NULL)
+			OK = LOCALFUNCTION__SECTION_RECODE(
+				SOURCE,
+				FILE,
+				HOW,
+				&INDEX->LIST[AT]
+			);
+		else
+			OK = LOCALFUNCTION__SECTION_COPY(
+				SOURCE,
+				FILE,
+				&INDEX->LIST[AT],
+				BUFFER
+			);
+	}
+
+	OK = OK && LOCALFUNCTION__IEND_WRITE(FILE) && FlushFileBuffers(FILE);
+	CloseHandle(FILE);
+	free(BUFFER);
+	free(PICTURE);
+
+	if (!OK)
+		DeleteFileW(TARGET);
+
+	return (OK);
+}
+
+/*
+ * THE SAME FILE WITH NEW SLOTS: THE PICTURE, THE NEW "qpKy" AND EVERY PART
+ * ARE COPIED AS THEY ARE (THE PROJECT KEY DOES NOT CHANGE). A FILE OF
+ * ANOTHER HEAD (AN OLD BACKUP) IS LEFT ALONE. 1 = DONE OR LEFT ALONE.
+ */
+static int
+	LOCALFUNCTION__RESLOT(const WCHAR *PATH, const S_WRITE *HOW)
+{
+	S_INDEX			INDEX;
+	WCHAR			*TEMP;
+	unsigned char	*BUFFER;
+	HANDLE			SOURCE;
+	HANDLE			FILE;
+	DWORD			ATTRIBUTES;
+	DWORD			AT;
+	int				OK;
+
+	SOURCE = CreateFileW(
+		PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (SOURCE == INVALID_HANDLE_VALUE)
+		return (GetLastError() == ERROR_FILE_NOT_FOUND);
+
+	if (
+		!LOCALFUNCTION__INDEX(SOURCE, &INDEX) ||
+		(memcmp(INDEX.HEAD, HOW->HEAD, PROJECT_HEAD) != 0) ||
+		(INDEX.START > PROJECT_MAX_PREVIEW + 1024)
+	)
+	{
+		free(INDEX.LIST);
+		CloseHandle(SOURCE);
+		return (1);
+	}
+
+	TEMP = LOCALFUNCTION__PATH_PLUS(PATH, L".saving");
+	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
+	FILE = INVALID_HANDLE_VALUE;
+
+	/* A BACKUP IS HIDDEN: THE NEW ONE TOO */
+	ATTRIBUTES = GetFileAttributesW(PATH);
+
+	if (ATTRIBUTES == INVALID_FILE_ATTRIBUTES)
+		ATTRIBUTES = FILE_ATTRIBUTE_NORMAL;
+
+	ATTRIBUTES &= FILE_ATTRIBUTE_HIDDEN;
+
+	if (ATTRIBUTES == 0)
+		ATTRIBUTES = FILE_ATTRIBUTE_NORMAL;
+
+	if ((TEMP != NULL) && (BUFFER != NULL))
+		FILE = CreateFileW(
+			TEMP,
+			GENERIC_WRITE,
+			0,
+			NULL,
+			CREATE_ALWAYS,
+			ATTRIBUTES,
+			NULL
+		);
+
+	/* THE PICTURE: EVERYTHING BEFORE "qpHd" */
+	OK = (FILE != INVALID_HANDLE_VALUE) &&
+		LOCALFUNCTION__RANGE_COPY(SOURCE, FILE, 0, INDEX.START, BUFFER) &&
+		LOCALFUNCTION__HEAD_WRITE(FILE, HOW);
+
+	for (AT = 0; OK && (AT < INDEX.COUNT); AT++)
+		OK = LOCALFUNCTION__SECTION_COPY(
+			SOURCE,
+			FILE,
+			&INDEX.LIST[AT],
+			BUFFER
+		);
+
+	OK = OK && LOCALFUNCTION__IEND_WRITE(FILE) && FlushFileBuffers(FILE);
+	CloseHandle(SOURCE);
+
+	if (FILE != INVALID_HANDLE_VALUE)
+		CloseHandle(FILE);
+
+	OK = OK && MoveFileExW(
+		TEMP,
+		PATH,
+		MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+	);
+
+	if (!OK && (TEMP != NULL))
+		DeleteFileW(TEMP);
+
+	free(INDEX.LIST);
+	free(TEMP);
+	free(BUFFER);
+	return (OK);
+}
+/* ***************************** [^] WRITING [^] **************************** */
+
+/* ****************************** [v] LOCK [v] ****************************** */
+/* {"user","host","pid","time"} OF THIS PROGRAM, AS THE .lock FILE HOLDS IT */
+static char *
+	LOCALFUNCTION__LOCK_TEXT(void)
+{
+	WCHAR		USER[256];
+	WCHAR		HOST[256];
+	DWORD		SIZE;
+	SYSTEMTIME	NOW;
+	char		TIME[32];
+	S_JSON		JSON;
+	char		*TEXT;
+
+	SIZE = 256;
+
+	if (!GetUserNameW(USER, &SIZE))
+		wcscpy(USER, L"?");
+
+	SIZE = 256;
+
+	if (!GetComputerNameW(HOST, &SIZE))
+		wcscpy(HOST, L"?");
+
+	GetLocalTime(&NOW);
+	snprintf(
+		TIME,
+		sizeof(TIME),
+		"%04u/%02u/%02u %02u:%02u",
+		NOW.wYear,
+		NOW.wMonth,
+		NOW.wDay,
+		NOW.wHour,
+		NOW.wMinute
+	);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "user");
+	JSON_WSTRING(&JSON, USER);
+	JSON_KEY(&JSON, "host");
+	JSON_WSTRING(&JSON, HOST);
+	JSON_KEY(&JSON, "pid");
+	JSON_INT(&JSON, (long long)GetCurrentProcessId());
+	JSON_KEY(&JSON, "time");
+	JSON_STRING(&JSON, TIME);
+	JSON_OBJECT_END(&JSON);
+	TEXT = _strdup(JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	return (TEXT);
+}
+
+/* THE .lock FILE'S TEXT (free() IT), OR NULL WHEN THERE IS NONE */
+static char *
+	LOCALFUNCTION__LOCK_READ(const WCHAR *LOCK)
+{
+	HANDLE	FILE;
+	DWORD	SIZE;
+	DWORD	DONE;
+	char	*TEXT;
+
+	FILE = CreateFileW(
+		LOCK,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (NULL);
+
+	SIZE = GetFileSize(FILE, NULL);
+
+	if (SIZE > 4096)
+		SIZE = 4096;
+
+	TEXT = (char *)malloc(SIZE + 1);
+
+	if ((TEXT != NULL) && ReadFile(FILE, TEXT, SIZE, &DONE, NULL))
+		TEXT[DONE] = '\0';
+	else if (TEXT != NULL)
+		TEXT[0] = '\0';
+
+	CloseHandle(FILE);
+	return (TEXT);
+}
+
+/*
+ * 1 = THE LOCK WAS LEFT BY THIS SAME PROGRAM, OR BY ONE ON THIS COMPUTER
+ * THAT IS NOT RUNNING ANY MORE (IT CLOSED WITHOUT TIDYING UP)
+ */
+static int
+	LOCALFUNCTION__LOCK_MINE_OR_STALE(const char *TEXT)
+{
+	wv_value	*LOCK;
+	WCHAR		HOST[256];
+	DWORD		SIZE;
+	char		*MY_HOST;
+	DWORD		PID;
+	DWORD		CODE;
+	HANDLE		PROCESS;
+	int			RESULT;
+
+	LOCK = wv_parse(TEXT);
+	SIZE = 256;
+	RESULT = 0;
+
+	if ((LOCK == NULL) || !GetComputerNameW(HOST, &SIZE))
+	{
+		wv_free(LOCK);
+		return (LOCK == NULL); /* A BROKEN LOCK FILE PROTECTS NOTHING */
+	}
+
+	MY_HOST = WIDE_TO_UTF8(HOST);
+	PID = (DWORD)ARG_INT(LOCK, "pid", 0);
+
+	if (
+		(MY_HOST != NULL) &&
+		(lstrcmpiA(TEXT_OR(ARG_STRING(LOCK, "host"), ""), MY_HOST) == 0)
+	)
+	{
+		if (PID == GetCurrentProcessId())
+			RESULT = 1;
+		else
+		{
+			PROCESS = OpenProcess(
+				PROCESS_QUERY_LIMITED_INFORMATION,
+				FALSE,
+				PID
+			);
+
+			if (PROCESS == NULL)
+				RESULT = 1;
+			else
+			{
+				CODE = 0;
+
+				if (
+					!GetExitCodeProcess(PROCESS, &CODE) ||
+					(CODE != STILL_ACTIVE)
+				)
+					RESULT = 1;
+
+				CloseHandle(PROCESS);
+			}
+		}
+	}
+
+	free(MY_HOST);
+	wv_free(LOCK);
+	return (RESULT);
+}
+
+/*
+ * TAKES THE .lock FILE. 1 = OURS NOW. 0 = SOMEONE ELSE HAS IT: *HOLDER IS
+ * THEIR LOCK TEXT (free() IT). TAKEOVER 1 TAKES IT ANYWAY.
+ */
+static int
+	LOCALFUNCTION__LOCK_TAKE(const WCHAR *PATH, int TAKEOVER, char **HOLDER)
+{
+	WCHAR	*LOCK;
+	char	*MINE;
+	char	*THEIRS;
+	HANDLE	FILE;
+	DWORD	DONE;
+	int		OK;
+
+	*HOLDER = NULL;
+	LOCK = LOCALFUNCTION__PATH_PLUS(PATH, L".lock");
+	MINE = LOCALFUNCTION__LOCK_TEXT();
+
+	if ((LOCK == NULL) || (MINE == NULL))
+	{
+		free(LOCK);
+		free(MINE);
+		return (0);
+	}
+
+	THEIRS = LOCALFUNCTION__LOCK_READ(LOCK);
+
+	if (
+		(THEIRS != NULL) &&
+		!TAKEOVER &&
+		!LOCALFUNCTION__LOCK_MINE_OR_STALE(THEIRS)
+	)
+	{
+		*HOLDER = THEIRS;
+		free(LOCK);
+		free(MINE);
+		return (0);
+	}
+
+	free(THEIRS);
+	FILE = CreateFileW(
+		LOCK,
+		GENERIC_WRITE,
+		FILE_SHARE_READ,
+		NULL,
+		CREATE_ALWAYS,
+		FILE_ATTRIBUTE_HIDDEN,
+		NULL
+	);
+	OK = (FILE != INVALID_HANDLE_VALUE);
+
+	if (OK)
+	{
+		OK = WriteFile(FILE, MINE, (DWORD)strlen(MINE), &DONE, NULL);
+		CloseHandle(FILE);
+	}
+
+	free(LOCK);
+	free(MINE);
+	return (OK);
+}
+
+/* DELETES THE .lock FILE WHEN IT IS STILL OURS (NOT TAKEN OVER SINCE) */
+static void
+	LOCALFUNCTION__LOCK_FREE(const WCHAR *PATH)
+{
+	WCHAR	*LOCK;
+	char	*THEIRS;
+	char	PID[32];
+
+	LOCK = LOCALFUNCTION__PATH_PLUS(PATH, L".lock");
+
+	if (LOCK == NULL)
+		return ;
+
+	THEIRS = LOCALFUNCTION__LOCK_READ(LOCK);
+	snprintf(PID, sizeof(PID), "\"pid\":%lu,", GetCurrentProcessId());
+
+	if (
+		(THEIRS != NULL) &&
+		(strstr(THEIRS, PID) != NULL) &&
+		LOCALFUNCTION__LOCK_MINE_OR_STALE(THEIRS)
+	)
+		DeleteFileW(LOCK);
+
+	free(THEIRS);
+	free(LOCK);
+}
+/* ****************************** [^] LOCK [^] ****************************** */
+
+
+/* ***************************** [v] BACKUPS [v] **************************** */
+/*
+ * .bak9 -> .bak10, ... .bak1 -> .bak2, THEN THE SAVED FILE'S PICTURE, HEAD
+ * AND DATA (NOT ITS FILES: THEY STAY IN THE PROJECT) -> .bak1. A BACKUP IS A
+ * PROJECT FILE OF ITS OWN, WITH THE SAME WAYS IN.
+ */
+static void
+	LOCALFUNCTION__BACKUP(
+		const WCHAR *PATH,
+		HANDLE SOURCE,
+		const S_INDEX *INDEX
+	)
+{
+	const S_SECTION	*DATA;
+	WCHAR			NAME[32];
+	WCHAR			*FROM;
+	WCHAR			*TO;
+	unsigned char	*BUFFER;
+	HANDLE			FILE;
+	DWORD			AT;
+	int				OK;
+
+	for (AT = PROJECT_BACKUPS; AT > 1; AT--)
+	{
+		swprintf(NAME, 32, L".bak%lu", AT - 1);
+		FROM = LOCALFUNCTION__PATH_PLUS(PATH, NAME);
+		swprintf(NAME, 32, L".bak%lu", AT);
+		TO = LOCALFUNCTION__PATH_PLUS(PATH, NAME);
+
+		/* BACKUPS FROM BEFORE THEY WERE HIDDEN GET HIDDEN ON THE WAY */
+		if (
+			(FROM != NULL) &&
+			(TO != NULL) &&
+			MoveFileExW(FROM, TO, MOVEFILE_REPLACE_EXISTING)
+		)
+			SetFileAttributesW(TO, FILE_ATTRIBUTE_HIDDEN);
+
+		free(FROM);
+		free(TO);
+	}
+
+	DATA = LOCALFUNCTION__DATA_OF(INDEX);
+	TO = LOCALFUNCTION__PATH_PLUS(PATH, L".bak1");
+	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
+
+	if ((DATA == NULL) || (TO == NULL) || (BUFFER == NULL))
+	{
+		free(TO);
+		free(BUFFER);
+		return ;
+	}
+
+	FILE = CreateFileW(
+		TO,
+		GENERIC_WRITE,
+		0,
+		NULL,
+		CREATE_ALWAYS,
+		FILE_ATTRIBUTE_HIDDEN,
+		NULL
+	);
+
+	if (FILE != INVALID_HANDLE_VALUE)
+	{
+		/* EVERYTHING BEFORE THE FIRST SECTION: PICTURE, HEAD AND SLOTS */
+		OK = LOCALFUNCTION__RANGE_COPY(
+			SOURCE,
+			FILE,
+			0,
+			INDEX->LIST[0].CHUNK,
+			BUFFER
+		) &&
+			LOCALFUNCTION__SECTION_COPY(SOURCE, FILE, DATA, BUFFER) &&
+			LOCALFUNCTION__IEND_WRITE(FILE);
+		CloseHandle(FILE);
+
+		if (!OK)
+			DeleteFileW(TO);
+	}
+
+	free(TO);
+	free(BUFFER);
+}
+/* ***************************** [^] BACKUPS [^] **************************** */
+
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                  THE COMMANDS OF THE PAGE                |  \\//  */
+/*   \/   #==========================================================#   \/   */
+static void
+	PROJECT_INIT(void)
+{
+	memset(&G_PROJECT, 0, sizeof(G_PROJECT));
+	InitializeCriticalSection(&G_PROJECT.LOCK);
+}
+
+/* FORGETS THE KEY AND GIVES THE LOCK BACK. THE CALLER HOLDS G_PROJECT.LOCK */
+static void
+	LOCALFUNCTION__FORGET(void)
+{
+	if (G_PROJECT.OPEN && G_PROJECT.LOCKED)
+		LOCALFUNCTION__LOCK_FREE(G_PROJECT.PATH);
+
+	CRYPTO_WIPE(G_PROJECT.KEY, sizeof(G_PROJECT.KEY));
+	CRYPTO_WIPE(G_PROJECT.SLOTS, sizeof(G_PROJECT.SLOTS));
+	G_PROJECT.SLOT_COUNT = 0;
+	G_PROJECT.OPEN = 0;
+	G_PROJECT.READONLY = 0;
+	G_PROJECT.LOCKED = 0;
+	G_PROJECT.UNLOCKED_BY = NULL;
+	G_PROJECT.PATH[0] = L'\0';
+}
+
+/* {open, path, readonly, protected, unlocked_by} */
+static void
+	LOCALFUNCTION__STATE(S_JSON *JSON)
+{
+	JSON_OBJECT_BEGIN(JSON);
+	JSON_KEY(JSON, "open");
+	JSON_BOOL(JSON, G_PROJECT.OPEN);
+	JSON_KEY(JSON, "path");
+
+	if (G_PROJECT.OPEN)
+		JSON_WSTRING(JSON, G_PROJECT.PATH);
+	else
+		JSON_NULL(JSON);
+
+	JSON_KEY(JSON, "readonly");
+	JSON_BOOL(JSON, G_PROJECT.READONLY);
+	JSON_KEY(JSON, "protected");
+	JSON_BOOL(
+		JSON,
+		G_PROJECT.OPEN && LOCALFUNCTION__IS_PROTECTED(G_PROJECT.HEAD)
+	);
+	JSON_KEY(JSON, "unlocked_by");
+	JSON_STRING(JSON, TEXT_OR(G_PROJECT.UNLOCKED_BY, ""));
+	JSON_OBJECT_END(JSON);
+}
+
+/* THE WAY THE OPEN PROJECT IS WRITTEN NOW */
+static void
+	LOCALFUNCTION__HOW_NOW(S_WRITE *HOW)
+{
+	memset(HOW, 0, sizeof(*HOW));
+	HOW->HEAD = G_PROJECT.HEAD;
+	HOW->KEY = G_PROJECT.KEY;
+	HOW->SLOTS = G_PROJECT.SLOTS;
+	HOW->SLOT_COUNT = G_PROJECT.SLOT_COUNT;
+}
+
+/* project.create {path, doc, preview}: A NEW FILE, NOT PROTECTED, OPEN */
+static char *
+	PROJECT_CREATE(wv_value *ARGS)
+{
+	const char	*DOC;
+	WCHAR		*PATH;
+	char		*HOLDER;
+	S_WRITE		HOW;
+	S_JSON		JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+	DOC = ARG_STRING(ARGS, "doc");
+
+	if ((PATH == NULL) || (wcslen(PATH) >= 1000) || (DOC == NULL))
+	{
+		free(PATH);
+		return (ANSWER_FAIL("args", "A path and the data are needed"));
+	}
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	LOCALFUNCTION__FORGET();
+	memcpy(G_PROJECT.HEAD, G_PROJECT_MAGIC, 8);
+	LOCALFUNCTION__PUT32(G_PROJECT.HEAD + 8, PROJECT_VERSION);
+	LOCALFUNCTION__PUT32(G_PROJECT.HEAD + 12, 0);
+
+	if (!CRYPTO_RANDOM(G_PROJECT.HEAD + 16, PROJECT_ID))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		free(PATH);
+		return (ANSWER_FAIL("crypto", "Windows' cryptography did not work"));
+	}
+
+	LOCALFUNCTION__HOW_NOW(&HOW);
+
+	if (
+		!LOCALFUNCTION__WRITE_FILE(
+			PATH,
+			&HOW,
+			DOC,
+			ARG_STRING(ARGS, "preview"),
+			NULL,
+			NULL,
+			NULL
+		)
+	)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		free(PATH);
+		return (ANSWER_FAIL_WINDOWS("write", "Create", GetLastError()));
+	}
+
+	wcscpy(G_PROJECT.PATH, PATH);
+	G_PROJECT.OPEN = 1;
+	G_PROJECT.UNLOCKED_BY = "plain";
+	G_PROJECT.LOCKED = LOCALFUNCTION__LOCK_TAKE(PATH, 1, &HOLDER);
+	free(HOLDER);
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__STATE(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	free(PATH);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* {ok: false, code: "locked", error, holder}: SOMEONE ELSE HAS IT OPEN */
+static char *
+	LOCALFUNCTION__ANSWER_LOCKED(const char *HOLDER)
+{
+	char	*ANSWER;
+	S_JSON	JSON;
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "ok");
+	JSON_BOOL(&JSON, 0);
+	JSON_KEY(&JSON, "code");
+	JSON_STRING(&JSON, "locked");
+	JSON_KEY(&JSON, "error");
+	JSON_STRING(&JSON, "Someone else has this project open");
+	JSON_KEY(&JSON, "holder");
+	JSON_RAW(&JSON, TEXT_OR(HOLDER, "null"));
+	JSON_OBJECT_END(&JSON);
+	ANSWER = _strdup(JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	return (ANSWER);
+}
+
+/*
+ * project.open {path, password, recovery, mode}: MODE "normal", "readonly"
+ * (NO LOCK, NO SAVING) OR "takeover" (TAKES SOMEONE ELSE'S LOCK). A
+ * PROTECTED PROJECT OPENS WITH A USB KEY PLUGGED IN, THE PASSWORD OR THE
+ * RECOVERY CODE. ANSWERS {state, doc}, OR code "protected" (NOTHING THAT
+ * OPENS IT WAS GIVEN), "password" (WHAT WAS GIVEN IS WRONG) OR "locked"
+ * WITH THE HOLDER IN "holder".
+ */
+static char *
+	PROJECT_OPEN(wv_value *ARGS)
+{
+	const char		*PASSWORD;
+	const char		*RECOVERY;
+	const char		*MODE;
+	const char		*BY;
+	const S_SECTION	*DATA;
+	WCHAR			*PATH;
+	HANDLE			FILE;
+	S_INDEX			INDEX;
+	unsigned char	KEY[CRYPTO_KEY];
+	unsigned char	*DOC;
+	char			*HOLDER;
+	char			*ANSWER;
+	int				READONLY;
+	int				OPENED;
+	S_JSON			JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+	PASSWORD = ARG_STRING(ARGS, "password");
+	RECOVERY = ARG_STRING(ARGS, "recovery");
+	MODE = TEXT_OR(ARG_STRING(ARGS, "mode"), "normal");
+	READONLY = (strcmp(MODE, "readonly") == 0);
+
+	if ((PATH == NULL) || (wcslen(PATH) >= 1000))
+	{
+		free(PATH);
+		return (ANSWER_FAIL("args", "Which file?"));
+	}
+
+	FILE = CreateFileW(
+		PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+	{
+		ANSWER = ANSWER_FAIL_WINDOWS("read", "Open", GetLastError());
+		free(PATH);
+		return (ANSWER);
+	}
+
+	if (
+		!LOCALFUNCTION__INDEX(FILE, &INDEX) ||
+		((DATA = LOCALFUNCTION__DATA_OF(&INDEX)) == NULL)
+	)
+	{
+		free(INDEX.LIST);
+		CloseHandle(FILE);
+		free(PATH);
+		return (ANSWER_FAIL("format", "This is not a Quantum Plan project, "
+			"or the file is damaged"));
+	}
+
+	memset(KEY, 0, sizeof(KEY));
+	BY = "plain";
+	OPENED = !LOCALFUNCTION__IS_PROTECTED(INDEX.HEAD) ||
+		LOCALFUNCTION__UNLOCK(
+			INDEX.HEAD,
+			INDEX.SLOTS,
+			INDEX.SLOT_COUNT,
+			PASSWORD,
+			RECOVERY,
+			KEY,
+			&BY
+		);
+	DOC = NULL;
+
+	if (OPENED)
+		DOC = LOCALFUNCTION__SECTION_OPEN(FILE, INDEX.HEAD, KEY, DATA);
+
+	CloseHandle(FILE);
+	free(INDEX.LIST);
+
+	if (DOC == NULL)
+	{
+		CRYPTO_WIPE(KEY, sizeof(KEY));
+		CRYPTO_WIPE(INDEX.SLOTS, sizeof(INDEX.SLOTS));
+		free(PATH);
+
+		if (OPENED)
+			return (ANSWER_FAIL("format", "The project's data is damaged"));
+
+		if (
+			(TEXT_OR(PASSWORD, "")[0] == '\0') &&
+			(TEXT_OR(RECOVERY, "")[0] == '\0')
+		)
+			return (ANSWER_FAIL("protected", "The project is protected"));
+
+		return (ANSWER_FAIL("password", "Wrong password"));
+	}
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	LOCALFUNCTION__FORGET();
+	HOLDER = NULL;
+
+	if (
+		!READONLY &&
+		!LOCALFUNCTION__LOCK_TAKE(
+			PATH,
+			strcmp(MODE, "takeover") == 0,
+			&HOLDER
+		)
+	)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		CRYPTO_WIPE(KEY, sizeof(KEY));
+		CRYPTO_WIPE(INDEX.SLOTS, sizeof(INDEX.SLOTS));
+		CRYPTO_WIPE(DOC, strlen((char *)DOC));
+		free(DOC);
+		free(PATH);
+		ANSWER = LOCALFUNCTION__ANSWER_LOCKED(HOLDER);
+		free(HOLDER);
+		return (ANSWER);
+	}
+
+	wcscpy(G_PROJECT.PATH, PATH);
+	memcpy(G_PROJECT.HEAD, INDEX.HEAD, PROJECT_HEAD);
+	memcpy(G_PROJECT.KEY, KEY, CRYPTO_KEY);
+	memcpy(G_PROJECT.SLOTS, INDEX.SLOTS, sizeof(G_PROJECT.SLOTS));
+	G_PROJECT.SLOT_COUNT = INDEX.SLOT_COUNT;
+	CRYPTO_WIPE(KEY, sizeof(KEY));
+	CRYPTO_WIPE(INDEX.SLOTS, sizeof(INDEX.SLOTS));
+	G_PROJECT.OPEN = 1;
+	G_PROJECT.READONLY = READONLY;
+	G_PROJECT.LOCKED = !READONLY;
+	G_PROJECT.UNLOCKED_BY = BY;
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "state");
+	LOCALFUNCTION__STATE(&JSON);
+	JSON_KEY(&JSON, "doc");
+	JSON_STRING(&JSON, (const char *)DOC);
+	JSON_OBJECT_END(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(DOC, strlen((char *)DOC));
+	free(DOC);
+	free(PATH);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * SAVES {doc, files, preview} WRITTEN THE WAY HOW SAYS: A NEW FILE NEXT TO
+ * IT, THEN THE OLD DATA AS .bak1 (NOT WHEN BACKUPS IS 0) AND THEN THE NEW
+ * FILE IN ITS PLACE. THE CALLER HOLDS G_PROJECT.LOCK. NULL = DONE, ELSE
+ * THE ANSWER TO GIVE.
+ */
+static char *
+	LOCALFUNCTION__SAVE(wv_value *ARGS, const S_WRITE *HOW, int BACKUPS)
+{
+	const char	*DOC;
+	WCHAR		*TEMP;
+	HANDLE		SOURCE;
+	S_INDEX		INDEX;
+	DWORD		ERROR_CODE;
+	char		*ANSWER;
+
+	DOC = ARG_STRING(ARGS, "doc");
+
+	if (DOC == NULL)
+		return (ANSWER_FAIL("args", "Nothing to save"));
+
+	if (!G_PROJECT.OPEN || G_PROJECT.READONLY)
+		return (ANSWER_FAIL("readonly", "This project is open read-only"));
+
+	TEMP = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, L".saving");
+	SOURCE = CreateFileW(
+		G_PROJECT.PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+	memset(&INDEX, 0, sizeof(INDEX));
+
+	if (
+		(TEMP == NULL) ||
+		(SOURCE == INVALID_HANDLE_VALUE) ||
+		!LOCALFUNCTION__INDEX(SOURCE, &INDEX) ||
+		(memcmp(INDEX.HEAD, G_PROJECT.HEAD, PROJECT_HEAD) != 0) ||
+		!LOCALFUNCTION__WRITE_FILE(
+			TEMP,
+			HOW,
+			DOC,
+			ARG_STRING(ARGS, "preview"),
+			SOURCE,
+			&INDEX,
+			wv_get(ARGS, "files")
+		)
+	)
+	{
+		ERROR_CODE = GetLastError();
+
+		if (SOURCE != INVALID_HANDLE_VALUE)
+			CloseHandle(SOURCE);
+
+		free(INDEX.LIST);
+		free(TEMP);
+		return (ANSWER_FAIL_WINDOWS("write", "Save", ERROR_CODE));
+	}
+
+	if (BACKUPS)
+		LOCALFUNCTION__BACKUP(G_PROJECT.PATH, SOURCE, &INDEX);
+
+	CloseHandle(SOURCE);
+	free(INDEX.LIST);
+
+	if (
+		!MoveFileExW(
+			TEMP,
+			G_PROJECT.PATH,
+			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+		)
+	)
+	{
+		ANSWER = ANSWER_FAIL_WINDOWS("write", "Save", GetLastError());
+		DeleteFileW(TEMP);
+		free(TEMP);
+		return (ANSWER);
+	}
+
+	free(TEMP);
+	return (NULL);
+}
+
+/*
+ * project.save {doc, files, preview}: FILES IS THE LIST OF FILE IDS THE DOC
+ * STILL USES; THE OTHERS ARE DROPPED. PREVIEW IS A PNG (BASE64) FOR THE
+ * FILE'S PICTURE; WITHOUT IT THE APP'S ICON.
+ */
+static char *
+	PROJECT_SAVE(wv_value *ARGS)
+{
+	char	*ANSWER;
+	S_WRITE	HOW;
+	S_JSON	JSON;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	LOCALFUNCTION__HOW_NOW(&HOW);
+	ANSWER = LOCALFUNCTION__SAVE(ARGS, &HOW, 1);
+
+	if (ANSWER != NULL)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER);
+	}
+
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__STATE(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* project.close: THE KEY IS FORGOTTEN, THE LOCK GIVEN BACK */
+static char *
+	PROJECT_CLOSE(wv_value *ARGS)
+{
+	S_JSON	JSON;
+
+	(void)ARGS;
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	LOCALFUNCTION__FORGET();
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__STATE(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+static char *
+	PROJECT_STATE(wv_value *ARGS)
+{
+	S_JSON	JSON;
+
+	(void)ARGS;
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__STATE(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* THE PROGRAM IS CLOSING: THE SAME AS project.close */
+static void
+	PROJECT_END(void)
+{
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	LOCALFUNCTION__FORGET();
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                  THE COMMANDS OF THE PAGE                |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                     PROTECTION AND KEYS                  |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+ * WHO MAY CHANGE THE WAYS IN: THE PROJECT IS ALREADY OPEN, BUT SOMEONE AT
+ * AN UNLOCKED PC MUST NOT CHANGE THE PASSWORD. SO ONE OF THESE MUST BE
+ * GIVEN AGAIN: "old" (THE PASSWORD) OR "recovery", OR A USB KEY OF THIS
+ * PROJECT MUST BE PLUGGED IN. THE CALLER HOLDS G_PROJECT.LOCK. 1 = YES.
+ */
+static int
+	LOCALFUNCTION__AUTH(wv_value *ARGS)
+{
+	unsigned char	KEY[CRYPTO_KEY];
+	const char		*BY;
+	int				OK;
+
+	if (
+		!G_PROJECT.OPEN ||
+		G_PROJECT.READONLY ||
+		!LOCALFUNCTION__IS_PROTECTED(G_PROJECT.HEAD)
+	)
+		return (0);
+
+	OK = LOCALFUNCTION__UNLOCK(
+		G_PROJECT.HEAD,
+		G_PROJECT.SLOTS,
+		G_PROJECT.SLOT_COUNT,
+		ARG_STRING(ARGS, "old"),
+		ARG_STRING(ARGS, "recovery"),
+		KEY,
+		&BY
+	);
+	OK = OK && (memcmp(KEY, G_PROJECT.KEY, CRYPTO_KEY) == 0);
+	CRYPTO_WIPE(KEY, sizeof(KEY));
+	return (OK);
+}
+
+/* .bak1 ... .bak10 GET THE SAME SLOTS (THEY HAVE THE SAME PROJECT KEY) */
+static void
+	LOCALFUNCTION__RESLOT_BACKUPS(const S_WRITE *HOW)
+{
+	WCHAR	NAME[32];
+	WCHAR	*PATH;
+	DWORD	AT;
+
+	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
+	{
+		swprintf(NAME, 32, L".bak%lu", AT);
+		PATH = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, NAME);
+
+		if (PATH != NULL)
+			LOCALFUNCTION__RESLOT(PATH, HOW);
+
+		free(PATH);
+	}
+}
+
+/* .bak1 ... .bak10 ARE DELETED: THEY ARE NOT ENCRYPTED */
+static void
+	LOCALFUNCTION__BACKUPS_DROP(void)
+{
+	WCHAR	NAME[32];
+	WCHAR	*PATH;
+	DWORD	AT;
+
+	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
+	{
+		swprintf(NAME, 32, L".bak%lu", AT);
+		PATH = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, NAME);
+
+		if (PATH != NULL)
+			DeleteFileW(PATH);
+
+		free(PATH);
+	}
+}
+
+/*
+ * WRITES THE OPEN PROJECT AGAIN WITH NEW SLOTS (AND ITS BACKUPS TOO).
+ * THE CALLER HOLDS G_PROJECT.LOCK. NULL = DONE, ELSE THE ANSWER TO GIVE.
+ */
+static char *
+	LOCALFUNCTION__SLOTS_SET(const unsigned char *SLOTS, DWORD COUNT)
+{
+	S_WRITE	HOW;
+
+	LOCALFUNCTION__HOW_NOW(&HOW);
+	HOW.SLOTS = SLOTS;
+	HOW.SLOT_COUNT = COUNT;
+
+	if (!LOCALFUNCTION__RESLOT(G_PROJECT.PATH, &HOW))
+		return (ANSWER_FAIL_WINDOWS("write", "Save", GetLastError()));
+
+	LOCALFUNCTION__RESLOT_BACKUPS(&HOW);
+	memcpy(G_PROJECT.SLOTS, SLOTS, COUNT * PROJECT_SLOT);
+	G_PROJECT.SLOT_COUNT = COUNT;
+	return (NULL);
+}
+
+/* {state, recovery}: AFTER PROTECTING, OR A NEW RECOVERY CODE */
+static char *
+	LOCALFUNCTION__ANSWER_RECOVERY(const char *CODE)
+{
+	S_JSON	JSON;
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "state");
+	LOCALFUNCTION__STATE(&JSON);
+	JSON_KEY(&JSON, "recovery");
+
+	if (CODE != NULL)
+		JSON_STRING(&JSON, CODE);
+	else
+		JSON_NULL(&JSON);
+
+	JSON_OBJECT_END(&JSON);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * project.protect {password, doc, files, preview}: TURNS PROTECTION ON. A
+ * NEW PROJECT KEY, A PASSWORD SLOT AND A RECOVERY SLOT; EVERY PART IS
+ * ENCRYPTED. THE OLD BACKUPS ARE NOT, SO THEY ARE DELETED. ANSWERS
+ * {state, recovery}: THE RECOVERY CODE IS SHOWN ONLY THIS ONCE.
+ */
+static char *
+	PROJECT_PROTECT(wv_value *ARGS)
+{
+	const char		*PASSWORD;
+	unsigned char	HEAD[PROJECT_HEAD];
+	unsigned char	KEY[CRYPTO_KEY];
+	unsigned char	SLOTS[2 * PROJECT_SLOT];
+	char			CODE[PROJECT_RECOVERY + 8];
+	char			CLEAN[PROJECT_RECOVERY + 1];
+	char			*ANSWER;
+	S_WRITE			HOW;
+	int				OK;
+
+	PASSWORD = ARG_STRING(ARGS, "password");
+
+	if ((PASSWORD == NULL) || (strlen(PASSWORD) < 8))
+		return (ANSWER_FAIL("args", "A password of 8 or more characters"));
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (LOCALFUNCTION__IS_PROTECTED(G_PROJECT.HEAD))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("protected", "It is already protected"));
+	}
+
+	memcpy(HEAD, G_PROJECT.HEAD, PROJECT_HEAD);
+	LOCALFUNCTION__PUT32(HEAD + 12, PROJECT_PROTECTED);
+	OK = CRYPTO_RANDOM(KEY, CRYPTO_KEY) &&
+		LOCALFUNCTION__RECOVERY_NEW(CODE) &&
+		LOCALFUNCTION__RECOVERY_CLEAN(CODE, CLEAN) &&
+		LOCALFUNCTION__SLOT_MAKE(
+			SLOTS,
+			PROJECT_SLOT_PASSWORD,
+			NULL,
+			PASSWORD,
+			NULL,
+			HEAD,
+			KEY
+		) &&
+		LOCALFUNCTION__SLOT_MAKE(
+			SLOTS + PROJECT_SLOT,
+			PROJECT_SLOT_RECOVERY,
+			NULL,
+			CLEAN,
+			NULL,
+			HEAD,
+			KEY
+		);
+	CRYPTO_WIPE(CLEAN, sizeof(CLEAN));
+
+	if (!OK)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		CRYPTO_WIPE(KEY, sizeof(KEY));
+		return (ANSWER_FAIL("crypto", "Windows' cryptography did not work"));
+	}
+
+	memset(&HOW, 0, sizeof(HOW));
+	HOW.HEAD = HEAD;
+	HOW.KEY = KEY;
+	HOW.SLOTS = SLOTS;
+	HOW.SLOT_COUNT = 2;
+	HOW.OLD_HEAD = G_PROJECT.HEAD;
+	HOW.OLD_KEY = G_PROJECT.KEY;
+	ANSWER = LOCALFUNCTION__SAVE(ARGS, &HOW, 0);
+
+	if (ANSWER != NULL)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		CRYPTO_WIPE(KEY, sizeof(KEY));
+		CRYPTO_WIPE(CODE, sizeof(CODE));
+		return (ANSWER);
+	}
+
+	LOCALFUNCTION__BACKUPS_DROP();
+	memcpy(G_PROJECT.HEAD, HEAD, PROJECT_HEAD);
+	memcpy(G_PROJECT.KEY, KEY, CRYPTO_KEY);
+	memcpy(G_PROJECT.SLOTS, SLOTS, sizeof(SLOTS));
+	G_PROJECT.SLOT_COUNT = 2;
+	G_PROJECT.UNLOCKED_BY = "password";
+	CRYPTO_WIPE(KEY, sizeof(KEY));
+	ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(CODE);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(CODE, sizeof(CODE));
+	return (ANSWER);
+}
+
+/*
+ * project.unprotect {old | recovery, doc, files, preview}: TURNS
+ * PROTECTION OFF. EVERY PART IS WRITTEN AGAIN AS IT IS. THE BACKUPS STAY
+ * ENCRYPTED, AND OPEN WITH THE WAYS IN THEY HAD.
+ */
+static char *
+	PROJECT_UNPROTECT(wv_value *ARGS)
+{
+	unsigned char	HEAD[PROJECT_HEAD];
+	unsigned char	OLD_HEAD[PROJECT_HEAD];
+	unsigned char	OLD_KEY[CRYPTO_KEY];
+	char			*ANSWER;
+	S_WRITE			HOW;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__AUTH(ARGS))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("auth", "The password, the recovery code or "
+			"a USB key of this project is needed"));
+	}
+
+	memcpy(OLD_HEAD, G_PROJECT.HEAD, PROJECT_HEAD);
+	memcpy(OLD_KEY, G_PROJECT.KEY, CRYPTO_KEY);
+	memcpy(HEAD, G_PROJECT.HEAD, PROJECT_HEAD);
+	LOCALFUNCTION__PUT32(HEAD + 12, 0);
+	memset(&HOW, 0, sizeof(HOW));
+	HOW.HEAD = HEAD;
+	HOW.KEY = OLD_KEY;
+	HOW.OLD_HEAD = OLD_HEAD;
+	HOW.OLD_KEY = OLD_KEY;
+	ANSWER = LOCALFUNCTION__SAVE(ARGS, &HOW, 0);
+
+	if (ANSWER != NULL)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		CRYPTO_WIPE(OLD_KEY, sizeof(OLD_KEY));
+		return (ANSWER);
+	}
+
+	memcpy(G_PROJECT.HEAD, HEAD, PROJECT_HEAD);
+	CRYPTO_WIPE(G_PROJECT.KEY, sizeof(G_PROJECT.KEY));
+	CRYPTO_WIPE(G_PROJECT.SLOTS, sizeof(G_PROJECT.SLOTS));
+	CRYPTO_WIPE(OLD_KEY, sizeof(OLD_KEY));
+	G_PROJECT.SLOT_COUNT = 0;
+	G_PROJECT.UNLOCKED_BY = "plain";
+	ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(NULL);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER);
+}
+
+/* project.password {old | recovery | a USB key, password}: A NEW PASSWORD */
+static char *
+	PROJECT_PASSWORD(wv_value *ARGS)
+{
+	const char		*PASSWORD;
+	unsigned char	SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	DWORD			COUNT;
+	char			*ANSWER;
+
+	PASSWORD = ARG_STRING(ARGS, "password");
+
+	if ((PASSWORD == NULL) || (strlen(PASSWORD) < 8))
+		return (ANSWER_FAIL("args", "A password of 8 or more characters"));
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__AUTH(ARGS))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("auth", "The old password, the recovery code "
+			"or a USB key of this project is needed"));
+	}
+
+	memcpy(SLOTS, G_PROJECT.SLOTS, sizeof(SLOTS));
+	COUNT = G_PROJECT.SLOT_COUNT;
+	LOCALFUNCTION__SLOTS_DROP(SLOTS, &COUNT, PROJECT_SLOT_PASSWORD, NULL);
+
+	if (
+		!LOCALFUNCTION__SLOT_MAKE(
+			SLOTS + COUNT * PROJECT_SLOT,
+			PROJECT_SLOT_PASSWORD,
+			NULL,
+			PASSWORD,
+			NULL,
+			G_PROJECT.HEAD,
+			G_PROJECT.KEY
+		)
+	)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("crypto", "Windows' cryptography did not work"));
+	}
+
+	ANSWER = LOCALFUNCTION__SLOTS_SET(SLOTS, COUNT + 1);
+	CRYPTO_WIPE(SLOTS, sizeof(SLOTS));
+
+	if (ANSWER == NULL)
+		ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(NULL);
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER);
+}
+
+/* project.recovery {old | recovery | a USB key}: A NEW RECOVERY CODE */
+static char *
+	PROJECT_RECOVERY_NEW(wv_value *ARGS)
+{
+	unsigned char	SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	char			CODE[PROJECT_RECOVERY + 8];
+	char			CLEAN[PROJECT_RECOVERY + 1];
+	DWORD			COUNT;
+	char			*ANSWER;
+	int				OK;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__AUTH(ARGS))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("auth", "The password, the recovery code or "
+			"a USB key of this project is needed"));
+	}
+
+	memcpy(SLOTS, G_PROJECT.SLOTS, sizeof(SLOTS));
+	COUNT = G_PROJECT.SLOT_COUNT;
+	LOCALFUNCTION__SLOTS_DROP(SLOTS, &COUNT, PROJECT_SLOT_RECOVERY, NULL);
+	OK = LOCALFUNCTION__RECOVERY_NEW(CODE) &&
+		LOCALFUNCTION__RECOVERY_CLEAN(CODE, CLEAN) &&
+		LOCALFUNCTION__SLOT_MAKE(
+			SLOTS + COUNT * PROJECT_SLOT,
+			PROJECT_SLOT_RECOVERY,
+			NULL,
+			CLEAN,
+			NULL,
+			G_PROJECT.HEAD,
+			G_PROJECT.KEY
+		);
+	CRYPTO_WIPE(CLEAN, sizeof(CLEAN));
+	ANSWER = NULL;
+
+	if (!OK)
+		ANSWER = ANSWER_FAIL("crypto", "Windows' cryptography did not work");
+	else
+		ANSWER = LOCALFUNCTION__SLOTS_SET(SLOTS, COUNT + 1);
+
+	if (ANSWER == NULL)
+		ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(CODE);
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(SLOTS, sizeof(SLOTS));
+	CRYPTO_WIPE(CODE, sizeof(CODE));
+	return (ANSWER);
+}
+
+/* 32 HEX CHARACTERS TO 16 BYTES. 1 = IT WAS ONE */
+static int
+	LOCALFUNCTION__ID_PARSE(const char *TEXT, unsigned char *ID)
+{
+	unsigned int	BYTE;
+	int				AT;
+
+	if ((TEXT == NULL) || (strlen(TEXT) != PROJECT_ID * 2))
+		return (0);
+
+	for (AT = 0; AT < PROJECT_ID; AT++)
+	{
+		if (sscanf(TEXT + AT * 2, "%2x", &BYTE) != 1)
+			return (0);
+
+		ID[AT] = (unsigned char)BYTE;
+	}
+
+	return (1);
+}
+
+/*
+ * project.keys: {protected, slots: [{kind, id, label}], plugged: [{id,
+ * label, known}]}: THE WAYS IN, AND THE USB KEYS PLUGGED IN NOW (KNOWN: IT
+ * OPENS THIS PROJECT). NO SECRET EVER LEAVES THE EXE.
+ */
+static char *
+	PROJECT_KEYS(wv_value *ARGS)
+{
+	static const char	*KINDS[] = {"", "password", "usb", "recovery"};
+	S_USBKEY			PLUGGED[USBKEY_MAX];
+	const unsigned char	*SLOT;
+	char				TEXT[PROJECT_ID * 2 + 1];
+	char				LABEL[PROJECT_SLOT_LABEL + 1];
+	DWORD				KIND;
+	DWORD				AT;
+	int					COUNT;
+	int					ONE;
+	int					KNOWN;
+	S_JSON				JSON;
+
+	(void)ARGS;
+	COUNT = USBKEY_PLUGGED(PLUGGED, USBKEY_MAX);
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "state");
+	LOCALFUNCTION__STATE(&JSON);
+	JSON_KEY(&JSON, "slots");
+	JSON_ARRAY_BEGIN(&JSON);
+
+	for (AT = 0; G_PROJECT.OPEN && (AT < G_PROJECT.SLOT_COUNT); AT++)
+	{
+		SLOT = G_PROJECT.SLOTS + AT * PROJECT_SLOT;
+		KIND = LOCALFUNCTION__GET32(SLOT);
+
+		if (KIND > PROJECT_SLOT_RECOVERY)
+			continue ;
+
+		LOCALFUNCTION__ID_TEXT(SLOT + 8, TEXT);
+		memcpy(LABEL, SLOT + 100, PROJECT_SLOT_LABEL);
+		LABEL[PROJECT_SLOT_LABEL] = '\0';
+		JSON_OBJECT_BEGIN(&JSON);
+		JSON_KEY(&JSON, "kind");
+		JSON_STRING(&JSON, KINDS[KIND]);
+		JSON_KEY(&JSON, "id");
+		JSON_STRING(&JSON, TEXT);
+		JSON_KEY(&JSON, "label");
+		JSON_STRING(&JSON, LABEL);
+		JSON_OBJECT_END(&JSON);
+	}
+
+	JSON_ARRAY_END(&JSON);
+	JSON_KEY(&JSON, "plugged");
+	JSON_ARRAY_BEGIN(&JSON);
+
+	for (ONE = 0; ONE < COUNT; ONE++)
+	{
+		KNOWN = 0;
+
+		for (AT = 0; G_PROJECT.OPEN && (AT < G_PROJECT.SLOT_COUNT); AT++)
+		{
+			SLOT = G_PROJECT.SLOTS + AT * PROJECT_SLOT;
+
+			if (
+				(LOCALFUNCTION__GET32(SLOT) == PROJECT_SLOT_USB) &&
+				(memcmp(SLOT + 8, PLUGGED[ONE].ID, USBKEY_ID) == 0)
+			)
+				KNOWN = 1;
+		}
+
+		LOCALFUNCTION__ID_TEXT(PLUGGED[ONE].ID, TEXT);
+		JSON_OBJECT_BEGIN(&JSON);
+		JSON_KEY(&JSON, "id");
+		JSON_STRING(&JSON, TEXT);
+		JSON_KEY(&JSON, "label");
+		JSON_STRING(&JSON, PLUGGED[ONE].LABEL);
+		JSON_KEY(&JSON, "known");
+		JSON_BOOL(&JSON, KNOWN);
+		JSON_OBJECT_END(&JSON);
+	}
+
+	JSON_ARRAY_END(&JSON);
+	JSON_OBJECT_END(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(PLUGGED, sizeof(PLUGGED));
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * project.key_add {id, old | recovery}: A USB KEY PLUGGED IN NOW MAY OPEN
+ * THE PROJECT. A KEY OF THIS PROJECT PLUGGED IN COUNTS AS AUTH TOO.
+ */
+static char *
+	PROJECT_KEY_ADD(wv_value *ARGS)
+{
+	S_USBKEY		PLUGGED[USBKEY_MAX];
+	unsigned char	SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	unsigned char	ID[USBKEY_ID];
+	char			TEXT[USBKEY_SECRET * 2 + 1];
+	DWORD			COUNT;
+	char			*ANSWER;
+	int				FOUND;
+	int				ONE;
+	int				OK;
+
+	if (!LOCALFUNCTION__ID_PARSE(ARG_STRING(ARGS, "id"), ID))
+		return (ANSWER_FAIL("args", "Which key?"));
+
+	FOUND = USBKEY_PLUGGED(PLUGGED, USBKEY_MAX);
+
+	for (ONE = 0; ONE < FOUND; ONE++)
+		if (memcmp(PLUGGED[ONE].ID, ID, USBKEY_ID) == 0)
+			break ;
+
+	if (ONE >= FOUND)
+	{
+		CRYPTO_WIPE(PLUGGED, sizeof(PLUGGED));
+		return (ANSWER_FAIL("missing", "That USB key is not plugged in"));
+	}
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__AUTH(ARGS))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		CRYPTO_WIPE(PLUGGED, sizeof(PLUGGED));
+		return (ANSWER_FAIL("auth", "The password or the recovery code is "
+			"needed"));
+	}
+
+	memcpy(SLOTS, G_PROJECT.SLOTS, sizeof(SLOTS));
+	COUNT = G_PROJECT.SLOT_COUNT;
+	LOCALFUNCTION__SLOTS_DROP(SLOTS, &COUNT, PROJECT_SLOT_USB, ID);
+	LOCALFUNCTION__SECRET_TEXT(PLUGGED[ONE].SECRET, TEXT);
+	OK = (COUNT < PROJECT_MAX_SLOTS) &&
+		LOCALFUNCTION__SLOT_MAKE(
+			SLOTS + COUNT * PROJECT_SLOT,
+			PROJECT_SLOT_USB,
+			ID,
+			TEXT,
+			PLUGGED[ONE].LABEL,
+			G_PROJECT.HEAD,
+			G_PROJECT.KEY
+		);
+	CRYPTO_WIPE(PLUGGED, sizeof(PLUGGED));
+	CRYPTO_WIPE(TEXT, sizeof(TEXT));
+	ANSWER = NULL;
+
+	if (!OK)
+		ANSWER = ANSWER_FAIL("full", "No more keys can be added");
+	else
+		ANSWER = LOCALFUNCTION__SLOTS_SET(SLOTS, COUNT + 1);
+
+	if (ANSWER == NULL)
+		ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(NULL);
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(SLOTS, sizeof(SLOTS));
+	return (ANSWER);
+}
+
+/* project.key_remove {id, old | recovery | a USB key}: IT OPENS NO MORE */
+static char *
+	PROJECT_KEY_REMOVE(wv_value *ARGS)
+{
+	unsigned char	SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
+	unsigned char	ID[USBKEY_ID];
+	DWORD			COUNT;
+	char			*ANSWER;
+
+	if (!LOCALFUNCTION__ID_PARSE(ARG_STRING(ARGS, "id"), ID))
+		return (ANSWER_FAIL("args", "Which key?"));
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__AUTH(ARGS))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("auth", "The password, the recovery code or "
+			"a USB key of this project is needed"));
+	}
+
+	memcpy(SLOTS, G_PROJECT.SLOTS, sizeof(SLOTS));
+	COUNT = G_PROJECT.SLOT_COUNT;
+	LOCALFUNCTION__SLOTS_DROP(SLOTS, &COUNT, PROJECT_SLOT_USB, ID);
+	ANSWER = LOCALFUNCTION__SLOTS_SET(SLOTS, COUNT);
+
+	if (ANSWER == NULL)
+		ANSWER = LOCALFUNCTION__ANSWER_RECOVERY(NULL);
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(SLOTS, sizeof(SLOTS));
+	return (ANSWER);
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                     PROTECTION AND KEYS                  |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                  FILES INSIDE THE PROJECT                |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+ * PUTS BYTES INTO THE OPEN PROJECT AS A NEW FILE OF ID, AS A NEW CHUNK
+ * WHERE "IEND" WAS (A CRASH HALF WAY LEAVES A CUT CHUNK AT THE END, WHICH
+ * THE NEXT OPEN SKIPS AND THE NEXT SAVE DROPS). THE CALLER HOLDS
+ * G_PROJECT.LOCK. 1 = DONE.
+ */
+static int
+	LOCALFUNCTION__FILE_PUT(
+		const unsigned char *ID,
+		const unsigned char *PLAIN,
+		unsigned long long SIZE
+	)
+{
+	HANDLE	FILE;
+	S_INDEX	INDEX;
+	DWORD	ERROR_CODE;
+	int		OK;
+
+	if (!G_PROJECT.OPEN || G_PROJECT.READONLY)
+	{
+		SetLastError(ERROR_ACCESS_DENIED);
+		return (0);
+	}
+
+	FILE = CreateFileW(
+		G_PROJECT.PATH,
+		GENERIC_READ | GENERIC_WRITE,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+	memset(&INDEX, 0, sizeof(INDEX));
+	OK = (FILE != INVALID_HANDLE_VALUE) &&
+		LOCALFUNCTION__INDEX(FILE, &INDEX) &&
+		(memcmp(INDEX.HEAD, G_PROJECT.HEAD, PROJECT_HEAD) == 0);
+
+	/* OVER THE OLD "IEND": THE NEW CHUNK, THEN "IEND" AGAIN */
+	OK = OK &&
+		LOCALFUNCTION__SEEK(FILE, INDEX.END) &&
+		LOCALFUNCTION__SECTION_WRITE(
+			FILE,
+			G_PROJECT.HEAD,
+			G_PROJECT.KEY,
+			PROJECT_KIND_FILE,
+			ID,
+			PLAIN,
+			SIZE
+		) &&
+		LOCALFUNCTION__IEND_WRITE(FILE) &&
+		SetEndOfFile(FILE) &&
+		FlushFileBuffers(FILE);
+	ERROR_CODE = GetLastError();
+
+	if (FILE != INVALID_HANDLE_VALUE)
+		CloseHandle(FILE);
+
+	free(INDEX.LIST);
+	SetLastError(ERROR_CODE);
+	return (OK);
+}
+
+/*
+ * file.add {path}: PUTS A FILE INTO THE PROJECT AT ONCE (ENCRYPTED WHEN
+ * PROTECTED), AS A NEW CHUNK WHERE "IEND" WAS (A CRASH HALF WAY LEAVES A
+ * CUT CHUNK AT THE END, WHICH THE NEXT OPEN SKIPS AND THE NEXT SAVE
+ * DROPS). ANSWERS {id, name, size}.
+ * THE PAGE KEEPS THE ID IN ITS DATA; A FILE NO OBJECT USES ANY MORE IS
+ * DROPPED AT THE NEXT SAVE.
+ */
+static char *
+	PROJECT_FILE_ADD(wv_value *ARGS)
+{
+	WCHAR			*SOURCE_PATH;
+	const WCHAR		*NAME;
+	HANDLE			SOURCE;
+	LARGE_INTEGER	SIZE;
+	unsigned char	*PLAIN;
+	unsigned char	ID[PROJECT_ID];
+	char			ID_TEXT[PROJECT_ID * 2 + 1];
+	DWORD			ERROR_CODE;
+	int				OK;
+	S_JSON			JSON;
+
+	SOURCE_PATH = ARG_WIDE(ARGS, "path");
+
+	if (SOURCE_PATH == NULL)
+		return (ANSWER_FAIL("args", "Which file?"));
+
+	SOURCE = CreateFileW(
+		SOURCE_PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (SOURCE == INVALID_HANDLE_VALUE)
+	{
+		free(SOURCE_PATH);
+		return (ANSWER_FAIL_WINDOWS("read", "Add file", GetLastError()));
+	}
+
+	if (
+		!GetFileSizeEx(SOURCE, &SIZE) ||
+		(SIZE.QuadPart > PROJECT_MAX_FILE)
+	)
+	{
+		CloseHandle(SOURCE);
+		free(SOURCE_PATH);
+		return (ANSWER_FAIL("size", "Files over 512 MB can not be added"));
+	}
+
+	PLAIN = (unsigned char *)malloc((size_t)SIZE.QuadPart + 1);
+	OK = (PLAIN != NULL) &&
+		LOCALFUNCTION__READ_ALL(
+			SOURCE,
+			PLAIN,
+			(unsigned long long)SIZE.QuadPart
+		);
+	CloseHandle(SOURCE);
+
+	if (!OK || !CRYPTO_RANDOM(ID, PROJECT_ID))
+	{
+		free(PLAIN);
+		free(SOURCE_PATH);
+		return (ANSWER_FAIL("read", "The file could not be read"));
+	}
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	OK = LOCALFUNCTION__FILE_PUT(ID, PLAIN, (unsigned long long)SIZE.QuadPart);
+	ERROR_CODE = GetLastError();
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	CRYPTO_WIPE(PLAIN, (size_t)SIZE.QuadPart);
+	free(PLAIN);
+
+	if (!OK)
+	{
+		free(SOURCE_PATH);
+		return (ANSWER_FAIL_WINDOWS("write", "Add file", ERROR_CODE));
+	}
+
+	NAME = wcsrchr(SOURCE_PATH, L'\\');
+
+	if (NAME == NULL)
+		NAME = SOURCE_PATH;
+	else
+		NAME++;
+
+	LOCALFUNCTION__ID_TEXT(ID, ID_TEXT);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "id");
+	JSON_STRING(&JSON, ID_TEXT);
+	JSON_KEY(&JSON, "name");
+	JSON_WSTRING(&JSON, NAME);
+	JSON_KEY(&JSON, "size");
+	JSON_INT(&JSON, SIZE.QuadPart);
+	JSON_OBJECT_END(&JSON);
+	free(SOURCE_PATH);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * file.add_data {name, data}: PUTS BYTES THE PAGE MADE (A PHOTO MADE
+ * SMALLER, BASE64, 32 MB AT MOST) INTO THE PROJECT. ANSWERS {id, name,
+ * size}, AS file.add.
+ */
+static char *
+	PROJECT_FILE_ADD_DATA(wv_value *ARGS)
+{
+	unsigned char	*BYTES;
+	unsigned char	ID[PROJECT_ID];
+	char			ID_TEXT[PROJECT_ID * 2 + 1];
+	DWORD			SIZE;
+	DWORD			ERROR_CODE;
+	int				OK;
+	S_JSON			JSON;
+
+	BYTES = OBJFILE_BASE64(ARG_STRING(ARGS, "data"), 0X2000000, &SIZE);
+
+	if ((BYTES == NULL) || (SIZE == 0) || !CRYPTO_RANDOM(ID, PROJECT_ID))
+	{
+		free(BYTES);
+		return (ANSWER_FAIL("args", "Nothing to add"));
+	}
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	OK = LOCALFUNCTION__FILE_PUT(ID, BYTES, SIZE);
+	ERROR_CODE = GetLastError();
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	free(BYTES);
+
+	if (!OK)
+		return (ANSWER_FAIL_WINDOWS("write", "Add file", ERROR_CODE));
+
+	LOCALFUNCTION__ID_TEXT(ID, ID_TEXT);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "id");
+	JSON_STRING(&JSON, ID_TEXT);
+	JSON_KEY(&JSON, "name");
+	JSON_STRING(&JSON, TEXT_OR(ARG_STRING(ARGS, "name"), "photo.jpg"));
+	JSON_KEY(&JSON, "size");
+	JSON_INT(&JSON, SIZE);
+	JSON_OBJECT_END(&JSON);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* THE FILE OF ID, IN A NEW BUFFER (*SIZE BYTES), OR NULL */
+static unsigned char *
+	LOCALFUNCTION__FILE_GET(const char *ID_TEXT, unsigned long long *SIZE)
+{
+	HANDLE			FILE;
+	S_INDEX			INDEX;
+	DWORD			AT;
+	unsigned char	*PLAIN;
+
+	*SIZE = 0;
+
+	if (!G_PROJECT.OPEN)
+		return (NULL);
+
+	FILE = CreateFileW(
+		G_PROJECT.PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (NULL);
+
+	PLAIN = NULL;
+
+	if (LOCALFUNCTION__INDEX(FILE, &INDEX))
+	{
+		for (AT = 0; AT < INDEX.COUNT; AT++)
+		{
+			if (
+				(INDEX.LIST[AT].KIND == PROJECT_KIND_FILE) &&
+				LOCALFUNCTION__ID_IS(INDEX.LIST[AT].ID, ID_TEXT)
+			)
+			{
+				PLAIN = LOCALFUNCTION__SECTION_OPEN(
+					FILE,
+					INDEX.HEAD,
+					G_PROJECT.KEY,
+					&INDEX.LIST[AT]
+				);
+				*SIZE = INDEX.LIST[AT].SIZE;
+				break ;
+			}
+		}
+
+		free(INDEX.LIST);
+	}
+
+	CloseHandle(FILE);
+	return (PLAIN);
+}
+
+/* file.extract {id, path}: WRITES THE FILE OUT TO PATH */
+static char *
+	PROJECT_FILE_EXTRACT(wv_value *ARGS)
+{
+	WCHAR				*TARGET;
+	unsigned char		*PLAIN;
+	unsigned long long	SIZE;
+	HANDLE				FILE;
+	int					OK;
+
+	TARGET = ARG_WIDE(ARGS, "path");
+
+	if (TARGET == NULL)
+		return (ANSWER_FAIL("args", "Where to?"));
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	PLAIN = LOCALFUNCTION__FILE_GET(ARG_STRING(ARGS, "id"), &SIZE);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (PLAIN == NULL)
+	{
+		free(TARGET);
+		return (ANSWER_FAIL("missing", "That file is not in the project"));
+	}
+
+	FILE = CreateFileW(
+		TARGET,
+		GENERIC_WRITE,
+		0,
+		NULL,
+		CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+	OK = (FILE != INVALID_HANDLE_VALUE) &&
+		LOCALFUNCTION__WRITE_ALL(FILE, PLAIN, SIZE);
+
+	if (FILE != INVALID_HANDLE_VALUE)
+		CloseHandle(FILE);
+
+	CRYPTO_WIPE(PLAIN, (size_t)SIZE);
+	free(PLAIN);
+	free(TARGET);
+
+	if (!OK)
+		return (ANSWER_FAIL_WINDOWS("write", "Save file", GetLastError()));
+
+	return (ANSWER_OK_RAW("true"));
+}
+
+/* file.read {id}: A SMALL FILE (A PICTURE) AS BASE64, FOR THE PAGE */
+static char *
+	PROJECT_FILE_READ(wv_value *ARGS)
+{
+	unsigned char		*PLAIN;
+	unsigned long long	SIZE;
+	S_JSON				JSON;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	PLAIN = LOCALFUNCTION__FILE_GET(ARG_STRING(ARGS, "id"), &SIZE);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (PLAIN == NULL)
+		return (ANSWER_FAIL("missing", "That file is not in the project"));
+
+	if (SIZE > PROJECT_MAX_PICTURE)
+	{
+		free(PLAIN);
+		return (ANSWER_FAIL("size", "Too big to show here: save it out"));
+	}
+
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__BASE64(&JSON, PLAIN, (size_t)SIZE);
+	CRYPTO_WIPE(PLAIN, (size_t)SIZE);
+	free(PLAIN);
+	return (ANSWER_OK_JSON(&JSON));
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                  FILES INSIDE THE PROJECT                |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                    OBJECTS IN AND OUT                    |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+ * object.export {path, picture, json, files}: AN OBJECT FILE (SHARED/
+ * OBJFILE.H) AT PATH: PICTURE IS ITS ICON AS A PNG (BASE64), JSON THE
+ * OBJECTS, FILES THE IDS OF THE PROJECT'S FILES THEY USE (EACH ONE IS
+ * COPIED IN, NOT ENCRYPTED).
+ */
+static char *
+	PROJECT_OBJECT_EXPORT(wv_value *ARGS)
+{
+	const char			*JSON_TEXT_OF;
+	WCHAR				*PATH;
+	wv_value			*FILES;
+	unsigned char		*PICTURE;
+	unsigned char		*PLAIN;
+	unsigned char		ID[PROJECT_ID];
+	unsigned long long	SIZE;
+	DWORD				PICTURE_SIZE;
+	HANDLE				FILE;
+	int					AT;
+	int					OK;
+
+	PATH = ARG_WIDE(ARGS, "path");
+	JSON_TEXT_OF = ARG_STRING(ARGS, "json");
+	FILES = wv_get(ARGS, "files");
+	PICTURE = OBJFILE_PICTURE(ARG_STRING(ARGS, "picture"), &PICTURE_SIZE);
+
+	if (PICTURE == NULL)
+		PICTURE = LOCALFUNCTION__PREVIEW(NULL, &PICTURE_SIZE);
+
+	if ((PATH == NULL) || (JSON_TEXT_OF == NULL) || (PICTURE == NULL))
+	{
+		free(PATH);
+		free(PICTURE);
+		return (ANSWER_FAIL("args", "Where, and what?"));
+	}
+
+	FILE = OBJFILE_BEGIN(PATH, PICTURE, PICTURE_SIZE, JSON_TEXT_OF);
+	free(PICTURE);
+
+	if (FILE == NULL)
+	{
+		free(PATH);
+		return (ANSWER_FAIL("write", "The object file could not be made"));
+	}
+
+	OK = 1;
+
+	for (AT = 0; OK && (AT < wv_count(FILES)); AT++)
+	{
+		if (!LOCALFUNCTION__ID_PARSE(wv_string(wv_at(FILES, AT)), ID))
+			continue ;
+
+		EnterCriticalSection(&G_PROJECT.LOCK);
+		PLAIN = LOCALFUNCTION__FILE_GET(wv_string(wv_at(FILES, AT)), &SIZE);
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+
+		if (PLAIN == NULL)
+			continue ;
+
+		OK = OBJFILE_ADD(FILE, ID, PLAIN, SIZE);
+		CRYPTO_WIPE(PLAIN, (size_t)SIZE);
+		free(PLAIN);
+	}
+
+	OK = OBJFILE_END(FILE, PATH, OK);
+	free(PATH);
+
+	if (!OK)
+		return (ANSWER_FAIL("write", "The object file could not be written"));
+
+	return (ANSWER_OK_RAW("true"));
+}
+
+/* WHAT AN IMPORT CARRIES WHILE THE FILES COME IN: OLD ID -> NEW ID */
+typedef struct S_IMPORT
+{
+	S_JSON	MAP;
+	int		FAILED;
+}	S_IMPORT;
+
+static int
+	LOCALFUNCTION__IMPORT_ONE(
+		const unsigned char *OLD,
+		const unsigned char *DATA,
+		unsigned long long SIZE,
+		void *USERDATA
+	)
+{
+	S_IMPORT		*IMPORT;
+	unsigned char	ID[PROJECT_ID];
+	char			TEXT[PROJECT_ID * 2 + 1];
+	int				OK;
+
+	IMPORT = (S_IMPORT *)USERDATA;
+
+	if (!CRYPTO_RANDOM(ID, PROJECT_ID))
+		return (0);
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	OK = LOCALFUNCTION__FILE_PUT(ID, DATA, SIZE);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (!OK)
+	{
+		IMPORT->FAILED = 1;
+		return (0);
+	}
+
+	LOCALFUNCTION__ID_TEXT(OLD, TEXT);
+	JSON_KEY(&IMPORT->MAP, TEXT);
+	LOCALFUNCTION__ID_TEXT(ID, TEXT);
+	JSON_STRING(&IMPORT->MAP, TEXT);
+	return (1);
+}
+
+/*
+ * object.import {path}: READS AN OBJECT FILE INTO THE OPEN PROJECT. EVERY
+ * FILE IN IT GOES IN AT ONCE, UNDER A NEW ID. ANSWERS {json, files: {old:
+ * new}}: THE PAGE PUTS THE OBJECTS IN. code "not_object": A PNG, BUT NOT
+ * AN OBJECT FILE.
+ */
+static char *
+	PROJECT_OBJECT_IMPORT(wv_value *ARGS)
+{
+	WCHAR		*PATH;
+	char		*TEXT;
+	S_IMPORT	IMPORT;
+	int			IS_OBJECT;
+	S_JSON		JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+
+	if (PATH == NULL)
+		return (ANSWER_FAIL("args", "Which file?"));
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	IS_OBJECT = G_PROJECT.OPEN && !G_PROJECT.READONLY;
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (!IS_OBJECT)
+	{
+		free(PATH);
+		return (ANSWER_FAIL("readonly", "This project is open read-only"));
+	}
+
+	memset(&IMPORT, 0, sizeof(IMPORT));
+	JSON_INIT(&IMPORT.MAP);
+	JSON_OBJECT_BEGIN(&IMPORT.MAP);
+	TEXT = OBJFILE_READ(PATH, &LOCALFUNCTION__IMPORT_ONE, &IMPORT, &IS_OBJECT);
+	free(PATH);
+	JSON_OBJECT_END(&IMPORT.MAP);
+
+	if (TEXT == NULL)
+	{
+		JSON_FREE(&IMPORT.MAP);
+
+		if (!IS_OBJECT)
+			return (ANSWER_FAIL("not_object", "Not an object file"));
+
+		if (IMPORT.FAILED)
+			return (ANSWER_FAIL("write", "Its files could not be added"));
+
+		return (ANSWER_FAIL("format", "The object file is damaged"));
+	}
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "json");
+	JSON_STRING(&JSON, TEXT);
+	JSON_KEY(&JSON, "files");
+	JSON_RAW(&JSON, JSON_TEXT(&IMPORT.MAP));
+	JSON_OBJECT_END(&JSON);
+	JSON_FREE(&IMPORT.MAP);
+	free(TEXT);
+	return (ANSWER_OK_JSON(&JSON));
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                    OBJECTS IN AND OUT                    |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+/* .,,,,. #==========================================================# .,,,,. */
+/*  \\//  |                         PICTURES                         |  \\//  */
+/*   \/   #==========================================================#   \/   */
+/*
+ * project.peek {path}: THE PICTURE OF A PROJECT FILE (WHAT EXPLORER SHOWS,
+ * NEVER ENCRYPTED) AS A PNG IN BASE64, AND WHETHER IT IS PROTECTED: FOR THE
+ * START SCREEN'S RECENT PROJECTS. NO PASSWORD, NOTHING ELSE IS READ.
+ * ANSWERS {picture, protected}.
+ */
+static char *
+	PROJECT_PEEK(wv_value *ARGS)
+{
+	WCHAR			*PATH;
+	HANDLE			FILE;
+	S_INDEX			INDEX;
+	unsigned char	*PICTURE;
+	unsigned char	IEND[PROJECT_CHUNK];
+	int				OK;
+	S_JSON			JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+
+	if (PATH == NULL)
+		return (ANSWER_FAIL("args", "Which file?"));
+
+	FILE = CreateFileW(
+		PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+	free(PATH);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (ANSWER_FAIL_WINDOWS("read", "Open", GetLastError()));
+
+	if (
+		!LOCALFUNCTION__INDEX(FILE, &INDEX) ||
+		(INDEX.START > PROJECT_MAX_PREVIEW + 1024)
+	)
+	{
+		free(INDEX.LIST);
+		CloseHandle(FILE);
+		return (ANSWER_FAIL("format", "Not a Quantum Plan project"));
+	}
+
+	free(INDEX.LIST);
+
+	/* THE PICTURE'S CHUNKS, THEN AN "IEND" OF ITS OWN */
+	PICTURE = (unsigned char *)malloc((size_t)INDEX.START + PROJECT_CHUNK);
+	OK = (PICTURE != NULL) &&
+		LOCALFUNCTION__SEEK(FILE, 0) &&
+		LOCALFUNCTION__READ_ALL(FILE, PICTURE, INDEX.START);
+	CloseHandle(FILE);
+
+	if (!OK)
+	{
+		free(PICTURE);
+		return (ANSWER_FAIL("read", "The file could not be read"));
+	}
+
+	LOCALFUNCTION__PUT32_BE(IEND, 0);
+	memcpy(IEND + 4, "IEND", 4);
+	LOCALFUNCTION__PUT32_BE(
+		IEND + 8,
+		LOCALFUNCTION__CRC(0XFFFFFFFF, IEND + 4, 4) ^ 0XFFFFFFFF
+	);
+	memcpy(PICTURE + INDEX.START, IEND, PROJECT_CHUNK);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "picture");
+	LOCALFUNCTION__BASE64(
+		&JSON,
+		PICTURE,
+		(size_t)INDEX.START + PROJECT_CHUNK
+	);
+	JSON_KEY(&JSON, "protected");
+	JSON_BOOL(&JSON, LOCALFUNCTION__IS_PROTECTED(INDEX.HEAD));
+	JSON_OBJECT_END(&JSON);
+	free(PICTURE);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * disk.read_picture {path}: A PICTURE FILE (.png .jpg .jpeg .gif .bmp
+ * .svg .ico .webp, 32 MB AT MOST) AS BASE64: THE PROJECT'S ICON, OR A
+ * PHOTO OF A DEVICE. THE PAGE MAKES IT SMALLER ITSELF.
+ */
+static char *
+	PROJECT_PICTURE_READ(wv_value *ARGS)
+{
+	WCHAR			*PATH;
+	HANDLE			FILE;
+	LARGE_INTEGER	SIZE;
+	unsigned char	*BYTES;
+	const WCHAR		*DOT;
+	int				OK;
+	S_JSON			JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+	DOT = NULL;
+
+	if (PATH != NULL)
+		DOT = wcsrchr(PATH, L'.');
+
+	if (
+		(DOT == NULL) ||
+		(
+			(_wcsicmp(DOT, L".png") != 0) &&
+			(_wcsicmp(DOT, L".jpg") != 0) &&
+			(_wcsicmp(DOT, L".jpeg") != 0) &&
+			(_wcsicmp(DOT, L".gif") != 0) &&
+			(_wcsicmp(DOT, L".bmp") != 0) &&
+			(_wcsicmp(DOT, L".svg") != 0) &&
+			(_wcsicmp(DOT, L".webp") != 0) &&
+			(_wcsicmp(DOT, L".ico") != 0)
+		)
+	)
+	{
+		free(PATH);
+		return (ANSWER_FAIL("args", "A picture: png, jpg, gif, bmp, svg"));
+	}
+
+	FILE = CreateFileW(
+		PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+	free(PATH);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (ANSWER_FAIL_WINDOWS("read", "Open", GetLastError()));
+
+	if (!GetFileSizeEx(FILE, &SIZE) || (SIZE.QuadPart > 0X2000000))
+	{
+		CloseHandle(FILE);
+		return (ANSWER_FAIL("size", "32 MB at most"));
+	}
+
+	BYTES = (unsigned char *)malloc((size_t)SIZE.QuadPart + 1);
+	OK = (BYTES != NULL) &&
+		LOCALFUNCTION__READ_ALL(
+			FILE,
+			BYTES,
+			(unsigned long long)SIZE.QuadPart
+		);
+	CloseHandle(FILE);
+
+	if (!OK)
+	{
+		free(BYTES);
+		return (ANSWER_FAIL("read", "The file could not be read"));
+	}
+
+	JSON_INIT(&JSON);
+	LOCALFUNCTION__BASE64(&JSON, BYTES, (size_t)SIZE.QuadPart);
+	free(BYTES);
+	return (ANSWER_OK_JSON(&JSON));
+}
+/*   /\   #==========================================================#   /\   */
+/*  //\\  |                         PICTURES                         |  //\\  */
+/* '""""' #==========================================================# '""""' */
+
+#endif /* !PROJECT_H */

@@ -1,0 +1,1041 @@
+/******************************************************************************\
+# JS - project                                   #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** A PROJECT'S LIFE: THE START SCREEN, A NEW ONE, OPENING ONE (A PROTECTED
+** ONE WITH A USB KEY, ITS PASSWORD OR ITS RECOVERY CODE; SOMEONE ELSE HAS
+** IT OPEN: READ-ONLY OR TAKE IT OVER), SAVING, LOCKING (WIN+L OR THE LOCK
+** BUTTON: IT IS SAVED, CLOSED AND FORGOTTEN), CLOSING THE WINDOW WITH
+** CHANGES NOT SAVED, AND PROTECTION (THE PROJECT'S SETTINGS).
+*/
+
+const	start_box = DOM.GET.ID("start");
+const	start_body = DOM.GET.ID("start_body");
+
+/* ***************************** THE START ****************************** */
+
+function
+	start_show()
+{
+	start_box.hidden = false;
+	start_body.innerHTML = "";
+
+	if (app.locked_path)
+	{
+		start_unlock();
+		return ;
+	}
+
+	start_body.appendChild(button("button primary wide", "plus", t(701), start_new));
+	start_body.appendChild(button("button wide", "folder", t(702), function() { project_open_pick(); }));
+
+	const	recent = (app.page.recent || []).slice(0, 6);
+
+	if (recent.length)
+	{
+		start_body.appendChild(el("div", "card_sub", t(703)));
+		recent.forEach(
+			function(entry)
+			{
+				const	row = el("div", "recent_row");
+				const	text = el("div");
+				const	picture = el("img", "recent_icon");
+
+				picture.alt = "";
+				row.appendChild(picture);
+				text.appendChild(el("b", null, entry.name || entry.path.split(/[\\/]/).pop()));
+				text.appendChild(el("small", null, entry.path));
+				row.appendChild(text);
+
+				/* ITS PICTURE AND A LOCK WHEN IT IS PROTECTED, READ FROM THE FILE */
+				call("project.peek", {path: entry.path}).then(
+					function(answer)
+					{
+						if (!answer.ok)
+						{
+							DOM.CLASS.ADD(row, "missing");
+							return ;
+						}
+
+						picture.src = "data:image/png;base64," + answer.data.picture;
+
+						if (answer.data.protected)
+							row.insertAdjacentHTML("beforeend", icon("lock"));
+					}
+				);
+				row.addEventListener("click", function() { project_open_path(entry.path); });
+				start_body.appendChild(row);
+			}
+		);
+	}
+
+	if (!bridge.native)
+		start_body.appendChild(el("p", "muted", t(704)));
+}
+
+/* AFTER A LOCK: THE SAME PROJECT AGAIN (A USB KEY PLUGGED IN OPENS IT) */
+function
+	start_unlock()
+{
+	const	path = app.locked_path;
+
+	app.locked_path = null;
+	project_open_path(path);
+}
+
+/*
+** A PROTECTED PROJECT: THE PASSWORD, OR (A LINK BELOW) THE RECOVERY CODE.
+** A USB KEY PLUGGED IN LATER: "TRY THE USB KEY AGAIN".
+*/
+function
+	unlock_form(path)
+{
+	const	secret = el("input", "input");
+	const	error = el("div", "form_error");
+	const	other = el("a", "link_button", t(1049));
+	var		recovery = false;
+
+	start_box.hidden = false;
+	start_body.innerHTML = "";
+	start_body.appendChild(el("p", null, t(1053, path.split(/[\\/]/).pop())));
+	secret.type = "password";
+	secret.placeholder = t(706);
+	start_body.appendChild(secret);
+	start_body.appendChild(error);
+
+	async function
+		go(secrets)
+	{
+		error.textContent = t(718);
+		await project_open_with(path, secrets, "normal", error);
+	}
+
+	function
+		typed()
+	{
+		if (recovery)
+			return ({recovery: secret.value});
+
+		return ({password: secret.value});
+	}
+
+	other.href = "#";
+	other.addEventListener(
+		"click",
+		function(event)
+		{
+			event.preventDefault();
+			recovery = !recovery;
+			secret.type = recovery ? "text" : "password";
+			secret.placeholder = recovery ? t(1050) : t(706);
+			secret.value = "";
+			other.textContent = recovery ? t(1051) : t(1049);
+			secret.focus();
+		}
+	);
+	secret.addEventListener("keydown", function(event) { if (event.key === "Enter") go(typed()); });
+	start_body.appendChild(button("button primary wide", "lock", t(707), function() { go(typed()); }));
+	start_body.appendChild(button("button wide", "usb", t(1052), function() { go({}); }));
+	start_body.appendChild(other);
+	start_body.appendChild(button("button wide", null, t(708), start_show));
+	setTimeout(function() { secret.focus(); }, 30);
+}
+
+function
+	start_new()
+{
+	const	name = el("input", "input");
+	const	error = el("div", "form_error");
+
+	start_body.innerHTML = "";
+	name.placeholder = t(709);
+	[el("label", "muted", t(712)), name, el("p", "muted", t(1056)), error].forEach(function(node) { start_body.appendChild(node); });
+
+	async function
+		go()
+	{
+		error.textContent = "";
+
+		if (!name.value.trim())
+		{
+			error.textContent = t(714);
+			return ;
+		}
+
+		var		path = await window.qp.browse("save", name.value.trim() + ".qplan.png");
+
+		if (!path)
+			return ;
+
+		if (!/\.png$/i.test(path))
+			path += ".qplan.png";
+
+		const	doc = doc_new(name.value.trim());
+		const	answer = await call("project.create", {path: path, doc: JSON.stringify(doc)});
+
+		if (!answer.ok)
+		{
+			error.textContent = answer.error;
+			return ;
+		}
+
+		project_enter(path, doc, answer.data);
+	}
+
+	name.addEventListener("keydown", function(event) { if (event.key === "Enter") go(); });
+	start_body.appendChild(button("button primary wide", "plus", t(717), go));
+	start_body.appendChild(button("button wide", null, t(901), start_show));
+	setTimeout(function() { name.focus(); }, 30);
+}
+
+/* ****************************** OPENING ******************************* */
+
+async function
+	project_open_pick()
+{
+	const	path = await window.qp.browse("open", t(702));
+
+	if (path)
+		project_open_path(path);
+}
+
+/* OPENS A FILE: AT ONCE WHEN IT IS NOT PROTECTED OR A USB KEY OPENS IT */
+async function
+	project_open_path(path)
+{
+	const	error = el("div", "form_error");
+
+	start_box.hidden = false;
+	start_body.innerHTML = "";
+	start_body.appendChild(el("p", null, path.split(/[\\/]/).pop()));
+	start_body.appendChild(error);
+	error.textContent = t(718);
+
+	const	opened = await project_open_with(path, {}, "normal", error);
+
+	if (opened === "protected")
+		unlock_form(path);
+	else if (!opened)
+		start_body.appendChild(button("button wide", null, t(901), start_show));
+}
+
+/*
+** true = OPEN NOW, "protected" = IT NEEDS A PASSWORD (NONE WAS GIVEN).
+** SOMEONE ELSE HAS IT: READ-ONLY, TAKE IT OVER, OR NOT. SECRETS IS
+** {password} OR {recovery} OR {} (A USB KEY, OR NOT PROTECTED).
+*/
+async function
+	project_open_with(path, secrets, mode, error)
+{
+	const	answer = await call("project.open", {path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: mode});
+
+	if (answer.ok)
+	{
+		var		doc = null;
+
+		try
+		{
+			doc = JSON.parse(answer.data.doc);
+		}
+		catch (problem)
+		{
+			error.textContent = t(720);
+			return (false);
+		}
+
+		project_enter(path, doc_repair(doc), answer.data.state);
+		return (true);
+	}
+
+	if (answer.code === "locked")
+	{
+		const	holder = answer.holder || {};
+		const	choice = await ask(
+			t(721),
+			t(722, holder.user || "?", holder.host || "?", holder.time || "?"),
+			[
+				{text: t(901), value: null},
+				{text: t(723), value: "takeover"},
+				{text: t(724), value: "readonly", kind: "primary"}
+			]
+		);
+
+		if (choice)
+			return (project_open_with(path, secrets, choice, error));
+
+		error.textContent = "";
+		return (false);
+	}
+
+	if (answer.code === "protected")
+	{
+		error.textContent = "";
+		return ("protected");
+	}
+
+	error.textContent = answer.code === "password" ? t(725) : answer.error;
+	return (false);
+}
+
+/* THE PROJECT IS OPEN: SHOW IT */
+function
+	project_enter(path, doc, state)
+{
+	app.doc = doc;
+	app.path = path;
+	app.readonly = !!(state && state.readonly);
+	app.protected = !!(state && state.protected);
+	app.unlocked_by = (state && state.unlocked_by) || "plain";
+	app.dirty = false;
+	app.undo = [];
+	app.redo = [];
+	app.map_id = doc.maps[0].id;
+	ed.cams = {};
+	ed.selection = [];
+	ed.link = null;
+	types_load();
+	start_box.hidden = true;
+	app.page.recent = [{path: path, name: doc.name}].concat((app.page.recent || []).filter(function(entry) { return (entry.path !== path); })).slice(0, 8);
+	page_save();
+	view_show("map");
+	render_all();
+	camera_for_map();
+
+	if (app.readonly)
+		toast(t(726));
+}
+
+/* ******************************* SAVING ******************************* */
+
+/*
+** THE FILE'S PICTURE: THE PROJECT'S OWN ICON (SETTINGS), ELSE WHEN THE
+** SETTING SAYS SO A SMALL PICTURE OF THE FIRST MAP, ELSE THE APP'S ICON
+** (MAIN.C'S OWN). ANYONE CAN SEE A FILE'S PICTURE WITHOUT ITS PASSWORD.
+*/
+async function
+	map_picture()
+{
+	const	map = app.doc.maps[0];
+	const	box = bounds_of(map.items);
+
+	if (app.doc.icon)
+		return (app.doc.icon);
+
+	if (!app.page.file_preview || !box)
+		return (null);
+
+	try
+	{
+		const	size = 256;
+		const	scale = Math.min((size - 24) / box.w, (size - 24) / box.h);
+		const	canvas = document.createElement("canvas");
+		const	context = canvas.getContext("2d");
+
+		canvas.width = size;
+		canvas.height = size;
+		context.fillStyle = "#1A1B1E";
+		context.fillRect(0, 0, size, size);
+		context.translate(size / 2 - (box.x + box.w / 2) * scale, size / 2 - (box.y + box.h / 2) * scale);
+		context.scale(scale, scale);
+		map.items.forEach(
+			function(item)
+			{
+				context.strokeStyle = item.kind === "room" ? (item.color || "#8E93A0") : "#C9CDD6";
+				context.fillStyle = item.kind === "room" ? "rgba(255,255,255,0.04)" : "rgba(245,183,49,0.35)";
+				context.lineWidth = 2 / scale;
+				context.beginPath();
+				context.rect(item.x, item.y, item.w, item.h);
+				context.fill();
+				context.stroke();
+			}
+		);
+		return (canvas.toDataURL("image/png").split(",")[1]);
+	}
+	catch (error)
+	{
+		return (null);
+	}
+}
+
+async function
+	project_save()
+{
+	if (!app.doc || app.readonly)
+		return (false);
+
+	const	answer = await call(
+		"project.save",
+		{
+			doc: JSON.stringify(app.doc),
+			files: doc_file_ids(),
+			preview: await map_picture()
+		}
+	);
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return (false);
+	}
+
+	app.dirty = false;
+	show_title();
+	toast(t(727), "good");
+	return (true);
+}
+
+/* CHANGES NOT SAVED: SAVE, THROW AWAY, OR STAY. 1 = IT MAY CLOSE NOW */
+async function
+	project_close_asked()
+{
+	if (!app.doc || !app.dirty || app.readonly)
+		return (true);
+
+	const	choice = await ask(
+		t(728),
+		t(729, app.doc.name),
+		[
+			{text: t(901), value: null},
+			{text: t(730), value: "drop", kind: "danger"},
+			{text: t(731), value: "save", kind: "primary"}
+		]
+	);
+
+	if (choice === "save")
+		return (await project_save());
+
+	return (choice === "drop");
+}
+
+async function
+	project_close()
+{
+	await call("project.close", {});
+	app.doc = null;
+	app.path = null;
+	app.dirty = false;
+	app.undo = [];
+	app.redo = [];
+	ed.selection = [];
+	ed.link = null;
+	render_all();
+	show_title();
+}
+
+/* LOCKS: SAVES WHAT CAN BE SAVED, CLOSES, AND ASKS FOR THE PASSWORD AGAIN */
+async function
+	project_lock()
+{
+	if (!app.doc)
+		return ;
+
+	const	path = app.path;
+
+	if (app.dirty && !app.readonly)
+		await project_save();
+
+	if (modal_is_open())
+		modal_close();
+
+	const	locked = app.protected;
+
+	await project_close();
+
+	/* NOT PROTECTED: NOTHING TO UNLOCK, ONLY THE START SCREEN */
+	app.locked_path = locked ? path : null;
+	start_show();
+}
+
+/* THE WINDOW'S CLOSE BUTTON, ALT+F4 OR THE TASKBAR */
+async function
+	window_close()
+{
+	if (!(await project_close_asked()))
+		return ;
+
+	if (app.doc)
+		await call("project.close", {});
+
+	send("win:close");
+}
+
+/* FILES DROPPED FROM EXPLORER: A PROJECT TO OPEN, A TYPE, OR FILES TO ADD */
+async function
+	files_dropped(paths)
+{
+	if (!paths || !paths.length)
+		return ;
+
+	if (!app.doc)
+	{
+		project_open_path(paths[0]);
+		return ;
+	}
+
+	if (app.readonly)
+		return ;
+
+	for (const path of paths)
+	{
+		/* AN OBJECT FILE (FROM SCOPE, OR EXPORTED): ITS OBJECTS COME IN */
+		if (/\.png$/i.test(path) && (await object_import_path(path, null)) !== "not_object")
+			continue ;
+
+		if (/\.svg$/i.test(path) && app.view === "types")
+			await type_import(path);
+		else if (app.view === "map" && selected_items().length === 1 && selected_items()[0].kind === "object")
+		{
+			const	object = object_of(selected_items()[0].object);
+			const	picture = /\.(jpe?g|png|webp|bmp|gif)$/i.exec(path);
+
+			/* A PHOTO DROPPED ON A SELECTED OBJECT IS ITS PHOTO, MADE SMALLER */
+			if (picture)
+				await photo_add_path(object, path, "image/" + picture[1].toLowerCase().replace("jpg", "jpeg"));
+			else
+				await file_add_path_to(object, path);
+		}
+		else
+			await drawer_add_file(path);
+	}
+}
+
+/* ***************************** PROTECTION ***************************** */
+
+/* WHAT project.save GETS: THE DOC, THE FILES IT USES, THE FILE'S PICTURE */
+async function
+	save_args(extra)
+{
+	return (Object.assign(
+		{
+			doc: JSON.stringify(app.doc),
+			files: doc_file_ids(),
+			preview: await map_picture()
+		},
+		extra || {}
+	));
+}
+
+/* A NEW STATE FROM THE EXE: PROTECTED OR NOT, OPENED BY WHAT */
+function
+	protect_state(state)
+{
+	if (!state)
+		return ;
+
+	app.protected = !!state.protected;
+	app.unlocked_by = state.unlocked_by || "plain";
+}
+
+/*
+** A CHANGE TO THE WAYS IN: THE EXE WANTS PROOF (THE PASSWORD, THE RECOVERY
+** CODE, OR A USB KEY OF THE PROJECT PLUGGED IN). ASKED ONLY WHEN NEEDED.
+*/
+async function
+	auth_call(command, args)
+{
+	var		answer = await call(command, args);
+
+	if (answer.code !== "auth")
+		return (answer);
+
+	const	secret = await ask_text(t(1026), t(1027), "", true);
+
+	if (!secret)
+		return ({ok: false, code: "cancel", error: ""});
+
+	answer = await call(command, Object.assign({}, args, {old: secret, recovery: secret}));
+
+	if (answer.code === "auth")
+		toast(t(725), "error");
+
+	return (answer);
+}
+
+/* TWO PASSWORD BOXES. RESOLVES WITH THE PASSWORD, OR null */
+function
+	ask_new_password(title, text)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	body = el("div", "stack");
+			const	first = el("input", "input");
+			const	again = el("input", "input");
+			const	error = el("div", "form_error");
+			var		answered = false;
+
+			first.type = "password";
+			again.type = "password";
+			first.placeholder = t(710);
+			again.placeholder = t(711);
+
+			if (text)
+				body.appendChild(el("p", "muted", text));
+
+			[first, again, error].forEach(function(node) { body.appendChild(node); });
+
+			function
+				done()
+			{
+				if (first.value.length < 8)
+				{
+					error.textContent = t(715);
+					return ;
+				}
+
+				if (first.value !== again.value)
+				{
+					error.textContent = t(716);
+					return ;
+				}
+
+				answered = true;
+				modal_close();
+				resolve(first.value);
+			}
+
+			again.addEventListener("keydown", function(event) { if (event.key === "Enter") done(); });
+			modal_open({
+				title: title,
+				body: body,
+				buttons: [
+					{text: t(901), run: function() { modal_close(); }},
+					{text: t(1021), kind: "primary", run: done}
+				],
+				on_close: function()
+				{
+					if (!answered)
+						resolve(null);
+				}
+			});
+			setTimeout(function() { first.focus(); }, 30);
+		}
+	));
+}
+
+/* THE RECOVERY CODE, SHOWN ONCE */
+function
+	recovery_show(code)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	body = el("div", "stack");
+
+			body.appendChild(el("p", "muted", t(1023)));
+			body.appendChild(el("div", "recovery_code", code));
+			modal_open({
+				title: t(1022),
+				body: body,
+				buttons: [
+					{text: t(1024), icon: "copy", run: function() { call("secret.copy", {text: code}); toast(t(1024), "good"); }},
+					{text: t(1025), kind: "primary", run: function() { modal_close(); }}
+				],
+				on_close: resolve
+			});
+		}
+	));
+}
+
+async function
+	protect_on()
+{
+	const	password = await ask_new_password(t(1019, app.doc.name), t(1020));
+
+	if (!password)
+		return ;
+
+	const	answer = await call("project.protect", await save_args({password: password}));
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	protect_state(answer.data.state);
+	app.dirty = false;
+	show_title();
+	await recovery_show(answer.data.recovery);
+	toast(t(1048, app.doc.name), "good");
+	settings_draw();
+}
+
+async function
+	protect_off()
+{
+	const	go = await ask(t(1011), t(1031), [{text: t(901), value: false}, {text: t(1032), value: true, kind: "danger"}]);
+
+	if (!go)
+		return ;
+
+	const	answer = await auth_call("project.unprotect", await save_args());
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	protect_state(answer.data.state);
+	app.dirty = false;
+	show_title();
+	toast(t(1033), "good");
+	settings_draw();
+}
+
+async function
+	password_change()
+{
+	const	password = await ask_new_password(t(1009), null);
+
+	if (!password)
+		return ;
+
+	const	answer = await auth_call("project.password", {password: password});
+
+	if (!answer.ok)
+		toast_answer(answer);
+	else
+		toast(t(1030), "good");
+}
+
+async function
+	recovery_new()
+{
+	const	answer = await auth_call("project.recovery", {});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	await recovery_show(answer.data.recovery);
+	toast(t(1034), "good");
+}
+
+async function
+	key_add(key)
+{
+	const	answer = await auth_call("project.key_add", {id: key.id});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	toast(t(1035, key.label), "good");
+	settings_draw();
+}
+
+async function
+	key_remove(slot)
+{
+	const	go = await ask(t(1014), t(1036, slot.label), [{text: t(901), value: false}, {text: t(1014), value: true, kind: "danger"}]);
+
+	if (!go)
+		return ;
+
+	const	answer = await auth_call("project.key_remove", {id: slot.id});
+
+	if (!answer.ok)
+		toast_answer(answer);
+
+	settings_draw();
+}
+
+/*
+** MAKES A USB STICK A KEY: PICK THE STICK, WHOSE IT IS, TYPE "ERASE". THE
+** EXE CHECKS IT IS STILL THE SAME STICK, ASKS WINDOWS (UAC), RUNS DISKPART.
+*/
+async function
+	usb_make()
+{
+	const	answer = await call("usb.list", {});
+	const	body = el("div", "stack");
+	const	list = el("div", "stick_list");
+	const	label = el("input", "input");
+	const	confirm = el("input", "input");
+	const	error = el("div", "form_error");
+	const	word = t(1057);
+	var		picked = null;
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	body.appendChild(el("p", "muted", t(1038)));
+	body.appendChild(list);
+
+	if (!answer.data.length)
+		list.appendChild(el("p", "muted", t(1039)));
+
+	answer.data.forEach(
+		function(stick)
+		{
+			const	row = button("stick_row", "usb", null, null);
+			const	text = el("div");
+			const	notes = [size_text(stick.size)];
+
+			if (stick.letters)
+				notes.push(stick.letters);
+
+			if (stick.key)
+				notes.push(t(1041));
+
+			if (stick.system)
+				notes.push(t(1040));
+
+			text.appendChild(el("b", null, stick.name || "USB"));
+			text.appendChild(el("small", null, notes.join(" · ")));
+			row.appendChild(text);
+			row.disabled = !!stick.system;
+			row.addEventListener(
+				"click",
+				function()
+				{
+					picked = stick;
+					list.querySelectorAll(".stick_row").forEach(function(other) { DOM.CLASS.REMOVE(other, "active"); });
+					DOM.CLASS.ADD(row, "active");
+				}
+			);
+			list.appendChild(row);
+		}
+	);
+	label.placeholder = t(1043);
+	label.maxLength = 32;
+	confirm.placeholder = word;
+	body.appendChild(el("label", "muted", t(1042)));
+	body.appendChild(label);
+	body.appendChild(el("label", "muted", t(1044, word)));
+	body.appendChild(confirm);
+	body.appendChild(error);
+	modal_open({
+		title: t(1037),
+		body: body,
+		buttons: [
+			{text: t(901), run: function() { modal_close(); }},
+			{
+				text: t(1045),
+				kind: "danger",
+				run: async function()
+				{
+					error.textContent = "";
+
+					if (!picked)
+					{
+						error.textContent = t(1058);
+						return ;
+					}
+
+					if (!label.value.trim())
+					{
+						error.textContent = t(1042);
+						return ;
+					}
+
+					if (confirm.value.trim().toUpperCase() !== word.toUpperCase())
+					{
+						error.textContent = t(1044, word);
+						return ;
+					}
+
+					error.textContent = t(1046);
+
+					const	made = await call("usb.prepare", {disk: picked.disk, name: picked.name, size: picked.size, label: label.value.trim()});
+
+					if (!made.ok)
+					{
+						error.textContent = made.error;
+						return ;
+					}
+
+					modal_close();
+					toast(t(1047), "good");
+					settings_draw();
+				}
+			}
+		]
+	});
+}
+
+/* THE "PROTECTION" CARD OF THE SETTINGS: FILLED WHEN project.keys ANSWERS */
+async function
+	protect_card_fill(box)
+{
+	const	answer = await call("project.keys", {});
+
+	box.innerHTML = "";
+
+	if (!answer.ok || !app.doc)
+		return ;
+
+	protect_state(answer.data.state);
+
+	if (app.readonly)
+	{
+		box.appendChild(el("p", "muted", t(1055)));
+		return ;
+	}
+
+	if (!app.protected)
+	{
+		box.appendChild(setting_row(t(1001), t(1002), button("button primary", "shield", t(1003), protect_on)));
+		box.appendChild(setting_row(t(1017), t(1059), button("button", "usb", t(1017), usb_make)));
+		return ;
+	}
+
+	const	by = {password: t(1006), usb: t(1007), recovery: t(1008)}[app.unlocked_by] || app.unlocked_by;
+	const	keys = el("div", "key_list");
+	const	slots = answer.data.slots.filter(function(slot) { return (slot.kind === "usb"); });
+	const	strangers = answer.data.plugged.filter(function(key) { return (!key.known); });
+
+	box.appendChild(setting_row(t(1004), t(1005, by), el("span", "pill good", t(1004))));
+	box.appendChild(setting_row(t(1009), null, button("button", "key", t(1009), password_change)));
+	box.appendChild(setting_row(t(1010), t(1060), button("button", "file", t(1010), recovery_new)));
+	box.appendChild(el("div", "card_sub", t(1012)));
+
+	if (!slots.length)
+		keys.appendChild(el("p", "muted", t(1013)));
+
+	slots.forEach(
+		function(slot)
+		{
+			const	plugged = answer.data.plugged.some(function(key) { return (key.id === slot.id); });
+
+			keys.appendChild(setting_row(slot.label || "USB", plugged ? t(1061) : null, button("button quiet", "trash", t(1014), function() { key_remove(slot); })));
+		}
+	);
+	strangers.forEach(
+		function(key)
+		{
+			keys.appendChild(setting_row(key.label || "USB", t(1015), button("button primary", "plus", t(1016), function() { key_add(key); })));
+		}
+	);
+	box.appendChild(keys);
+	box.appendChild(
+		el("div", "row end")
+	).append(
+		button("button", "search", t(1018), function() { settings_draw(); }),
+		button("button", "usb", t(1017), usb_make)
+	);
+	box.appendChild(setting_row(t(1011), t(1062), button("button danger", null, t(1011), protect_off)));
+}
+
+/* ***************************** THE ICON ******************************* */
+
+/* A PICTURE FILE MADE 256 X 256 (CUT TO A SQUARE IN THE MIDDLE): PNG BASE64 */
+function
+	icon_from(base64, mime)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	picture = new Image();
+
+			picture.onload = function()
+			{
+				try
+				{
+					const	canvas = document.createElement("canvas");
+					const	context = canvas.getContext("2d");
+					const	side = Math.min(picture.naturalWidth || 256, picture.naturalHeight || 256);
+					const	x = ((picture.naturalWidth || 256) - side) / 2;
+					const	y = ((picture.naturalHeight || 256) - side) / 2;
+
+					canvas.width = 256;
+					canvas.height = 256;
+					context.imageSmoothingQuality = "high";
+					context.drawImage(picture, x, y, side, side, 0, 0, 256, 256);
+					resolve(canvas.toDataURL("image/png").split(",")[1]);
+				}
+				catch (error)
+				{
+					resolve(null);
+				}
+			};
+			picture.onerror = function() { resolve(null); };
+			picture.src = "data:" + mime + ";base64," + base64;
+		}
+	));
+}
+
+async function
+	icon_choose()
+{
+	const	path = await window.qp.browse("open", t(1131));
+	const	types = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", svg: "image/svg+xml", ico: "image/x-icon"};
+
+	if (!path)
+		return ;
+
+	const	answer = await call("disk.read_picture", {path: path});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	const	made = await icon_from(answer.data, types[path.split(".").pop().toLowerCase()] || "image/png");
+
+	if (!made)
+	{
+		toast(t(1132), "error");
+		return ;
+	}
+
+	change(function() { app.doc.icon = made; });
+	await project_save();
+	settings_draw();
+}
+
+async function
+	icon_remove()
+{
+	change(function() { delete app.doc.icon; });
+	await project_save();
+	settings_draw();
+}
+
+/* THE ICON ROW OF THE SETTINGS: THE PICTURE, CHOOSE, REMOVE */
+function
+	icon_row()
+{
+	const	right = el("div", "row");
+	var		picture = el("span", "brand_mark big");
+
+	if (app.doc.icon)
+	{
+		picture = el("img", "project_icon");
+		picture.alt = "";
+		picture.src = "data:image/png;base64," + app.doc.icon;
+	}
+
+	right.appendChild(picture);
+
+	if (!app.readonly)
+	{
+		right.appendChild(button("button", "image", t(1131), icon_choose));
+
+		if (app.doc.icon)
+			right.appendChild(button("button quiet", "trash", null, icon_remove));
+	}
+
+	return (setting_row(t(1130), t(1133), right));
+}

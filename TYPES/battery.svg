@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "battery",
+ "name": {"en": "Battery", "tr": "Akü"},
+ "category": "components",
+ "placeable": false,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "changed", "label": {"en": "Changed on", "tr": "Değişim"}, "type": "date"},
+  {"key": "change_by", "label": {"en": "Change by", "tr": "Değişim tarihi"}, "type": "date", "expiry": true}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="16" width="44" height="32" rx="3"/>
+  <path d="M52 26h4v12h-4"/>
+  <path d="M16 32h8M20 28v8" style="stroke: var(--qp_accent, #F5B731)"/><path d="M36 32h8"/>
+ </g>
+</svg>

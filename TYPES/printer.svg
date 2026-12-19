@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "printer",
+ "name": {"en": "Printer", "tr": "Yazıcı"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "driver", "label": {"en": "Driver name", "tr": "Sürücü adı"}, "type": "text"},
+  {"key": "driver_version", "label": {"en": "Driver version", "tr": "Sürücü sürümü"}, "type": "text"},
+  {"key": "shared_from", "label": {"en": "Shared from", "tr": "Paylaşan PC"}, "type": "object"},
+  {"key": "share_name", "label": {"en": "Share name", "tr": "Paylaşım adı"}, "type": "text"},
+  {"key": "toner", "label": {"en": "Toner / cartridge", "tr": "Toner / kartuş"}, "type": "text"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M18 22V8h28v14"/>
+  <rect x="6" y="22" width="52" height="22" rx="3"/>
+  <path d="M18 36h28v20H18z"/>
+  <path d="M24 44h16M24 50h10"/>
+  <circle cx="50" cy="29" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>
