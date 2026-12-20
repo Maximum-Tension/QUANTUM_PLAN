@@ -2423,7 +2423,12 @@ function
 	else if (te.tool === "line")
 		te.drag = {kind: "draw", start: at, node: te_new_shape("line", {x1: at.x, y1: at.y, x2: at.x, y2: at.y})};
 	else if (te.tool === "pencil")
-		te.drag = {kind: "pencil", points: [[at.x, at.y]], node: te_new_shape("path", {d: "M" + at.x + " " + at.y})};
+	{
+		const	free = te_point(event, true);
+
+		te.drag = {kind: "pencil", points: [[free.x, free.y]], follow: {}, end: [free.x, free.y], node: te_new_shape("path", {d: "M" + free.x + " " + free.y})};
+		pencil_follow(te.drag.follow, {x: event.clientX, y: event.clientY}, event.timeStamp);
+	}
 	else if (te.tool === "text")
 	{
 		te.undo.pop();
@@ -2546,13 +2551,17 @@ function
 	}
 	else if (drag.kind === "pencil")
 	{
-		const	free = te_point(event, true);
+		/* THE SAME PEN ON A STRING AS ON THE MAP */
+		const	pen = pencil_follow(drag.follow, {x: event.clientX, y: event.clientY}, event.timeStamp);
+		const	at_pen = te_point({clientX: pen.x, clientY: pen.y, altKey: true}, true);
 		const	last = drag.points[drag.points.length - 1];
 
-		if (Math.hypot(free.x - last[0], free.y - last[1]) < 0.8)
+		drag.end = [te_point(event, true).x, te_point(event, true).y];
+
+		if (Math.hypot(at_pen.x - last[0], at_pen.y - last[1]) < 0.25)
 			return ;
 
-		drag.points.push([free.x, free.y]);
+		drag.points.push([at_pen.x, at_pen.y]);
 		drag.node.setAttribute("d", draw_path(drag.points));
 	}
 
@@ -2569,6 +2578,9 @@ function
 		return ;
 
 	te.drag = null;
+
+	if (drag.kind === "pencil")
+		drag.node.setAttribute("d", draw_path(pencil_finish(drag.points, drag.end, 0.15)));
 
 	if (drag.kind === "draw" || drag.kind === "pencil")
 	{

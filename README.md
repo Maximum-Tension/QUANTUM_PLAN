@@ -90,7 +90,7 @@ Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. 
 
 ## The Map
 
-Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
+Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
 
 | Key                                   | What it does                                                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
@@ -127,7 +127,7 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 
 Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected.
 
-**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
+**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **The cable tool stays on** for the next cable (`ESC` or `V` stops it), and the panel shows the last cable to open it. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
 
 **Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
 

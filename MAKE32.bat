@@ -105,6 +105,11 @@ echo [exe]  QUANTUM_PLAN32.exe
 gcc main.c MODULES\updater.c WEBVIEW\MemoryModule.c bin32\app.res.o bin32\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin32\QUANTUM_PLAN32.exe
 if errorlevel 1 exit /b 1
 
+echo [scope] QUANTUM_PLAN_SCOPE32.exe
+call SCOPE\MAKE32.bat
+if errorlevel 1 exit /b 1
+copy /y SCOPE\bin32\QUANTUM_PLAN_SCOPE32.exe bin32\ >nul
+
 echo.
 echo done - bin32\QUANTUM_PLAN32.exe
 endlocal

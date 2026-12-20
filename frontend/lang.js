@@ -409,7 +409,7 @@ const	lang_table = {
 		1197: "Group",
 
 		1200: "New cable",
-		1201: "Pick its plug here. Then click an object, click the map for every bend, and click the other object: it plugs into free ports that fit.",
+		1201: "Pick its plug here. Then click an object, click the map for every bend, and click the other object: it plugs into free ports that fit. The tool stays on for the next cable; Esc or V stops it.",
 		1202: "Plug",
 		1203: "Other end",
 		1204: "Same plug",
@@ -484,7 +484,8 @@ const	lang_table = {
 		1280: "An end date (warned about)",
 		1281: "Add a field",
 		1282: "Give it a name first.",
-		1283: "That ID is taken or not valid (a-z, 0-9, _)."
+		1283: "That ID is taken or not valid (a-z, 0-9, _).",
+		1290: "Last cable · edit"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -873,7 +874,7 @@ const	lang_table = {
 		1197: "Grup",
 
 		1200: "Yeni kablo",
-		1201: "Fişini burada seçin. Sonra bir nesneye tıklayın, her kıvrım için haritaya tıklayın ve diğer nesneye tıklayın: uyan boş portlara takılır.",
+		1201: "Fişini burada seçin. Sonra bir nesneye tıklayın, her kıvrım için haritaya tıklayın ve diğer nesneye tıklayın: uyan boş portlara takılır. Araç bir sonraki kablo için açık kalır; Esc ya da V kapatır.",
 		1202: "Fiş",
 		1203: "Diğer uç",
 		1204: "Aynı fiş",
@@ -948,6 +949,7 @@ const	lang_table = {
 		1280: "Bir bitiş tarihi (uyarılır)",
 		1281: "Alan ekle",
 		1282: "Önce bir ad verin.",
-		1283: "Bu ID alınmış ya da geçersiz (a-z, 0-9, _)."
+		1283: "Bu ID alınmış ya da geçersiz (a-z, 0-9, _).",
+		1290: "Son kablo · düzenle"
 	} /* tr */
 };

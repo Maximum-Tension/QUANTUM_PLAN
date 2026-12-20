@@ -1572,6 +1572,23 @@ function
 	const	box = card(t(1200));
 
 	box.appendChild(el("p", "muted small", t(1201)));
+
+	/* THE CABLE JUST DRAWN: ONE CLICK OPENS IT (THE TOOL STAYS ON) */
+	if (ed.last_link && link_of(ed.last_link))
+	{
+		const	link = link_of(ed.last_link);
+		const	a = link.from ? item_of(link.from) : null;
+		const	b = link.to ? item_of(link.to) : null;
+		const	row = el("button", "file_row link_row");
+
+		row.type = "button";
+		row.innerHTML = connector_icon(link.kind);
+		row.appendChild(el("span", null, (a ? object_label(object_of(a.object)) : t(1194)) + "  →  " + (b ? object_label(object_of(b.object)) : t(1194))));
+		row.appendChild(el("small", null, t(1290)));
+		row.addEventListener("click", function() { select_link(link.id); });
+		box.appendChild(row);
+	}
+
 	box.appendChild(connector_grid(ed.cable_kind, function(id) { ed.cable_kind = id; }, false));
 	inspector_box.appendChild(box);
 }

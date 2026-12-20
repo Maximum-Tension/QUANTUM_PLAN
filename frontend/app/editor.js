@@ -396,18 +396,116 @@ function
 	if (points.length === 2)
 		return ("M" + points[0][0] + " " + points[0][1] + "L" + points[1][0] + " " + points[1][1]);
 
-	/* A PENCIL STROKE: SMOOTHED THROUGH THE MIDDLES OF ITS POINTS */
+	/*
+	** A PENCIL STROKE: A SMOOTH CURVE THROUGH EVERY POINT (CATMULL-ROM, AS
+	** CUBIC BEZIERS: EACH PIECE LEAVES A POINT IN THE DIRECTION FROM THE
+	** ONE BEFORE IT TO THE ONE AFTER IT).
+	*/
+	const	r = function(v) { return (Math.round(v * 10) / 10); };
 	var		d = "M" + points[0][0] + " " + points[0][1];
 
-	for (var at = 1; at + 1 < points.length; at++)
+	for (var at = 0; at + 1 < points.length; at++)
 	{
-		const	mx = (points[at][0] + points[at + 1][0]) / 2;
-		const	my = (points[at][1] + points[at + 1][1]) / 2;
+		const	p0 = points[Math.max(0, at - 1)];
+		const	p1 = points[at];
+		const	p2 = points[at + 1];
+		const	p3 = points[Math.min(points.length - 1, at + 2)];
 
-		d += "Q" + points[at][0] + " " + points[at][1] + " " + mx.toFixed(1) + " " + my.toFixed(1);
+		d += "C" + r(p1[0] + (p2[0] - p0[0]) / 6) + " " + r(p1[1] + (p2[1] - p0[1]) / 6) + " " +
+			r(p2[0] - (p3[0] - p1[0]) / 6) + " " + r(p2[1] - (p3[1] - p1[1]) / 6) + " " +
+			p2[0] + " " + p2[1];
 	}
 
-	return (d + "L" + points[points.length - 1][0] + " " + points[points.length - 1][1]);
+	return (d);
+}
+
+/*
+** THE PENCIL FOLLOWS THE MOUSE LIKE A PEN ON A STRING: EACH NEW POINT GOES
+** ONLY PART OF THE WAY TOWARD IT. SLOW, SHAKY MOVES ARE FOLLOWED GENTLY
+** (THE SHAKE IS GONE); A FAST STROKE IS FOLLOWED CLOSELY (NO LAG). state
+** KEEPS WHERE THE PEN IS; point IS IN SCREEN PIXELS, now IN MILLISECONDS.
+*/
+const	PENCIL_SLOW = 0.16; /* HOW FAR IT GOES TOWARD THE MOUSE WHEN SLOW */
+const	PENCIL_FAST = 0.7; /* ... AND WHEN FAST */
+const	PENCIL_SPEED = 0.45; /* HOW MUCH SPEED (PIXELS A MILLISECOND) ADDS */
+
+function
+	pencil_follow(state, point, now)
+{
+	if (!state.at)
+	{
+		state.at = {x: point.x, y: point.y};
+		state.last = point;
+		state.time = now;
+		return (state.at);
+	}
+
+	const	speed = Math.hypot(point.x - state.last.x, point.y - state.last.y) / Math.max(1, now - state.time);
+	const	pull = clamp(PENCIL_SLOW + speed * PENCIL_SPEED, PENCIL_SLOW, PENCIL_FAST);
+
+	state.at = {x: state.at.x + (point.x - state.at.x) * pull, y: state.at.y + (point.y - state.at.y) * pull};
+	state.last = point;
+	state.time = now;
+	return (state.at);
+}
+
+/*
+** A FINISHED STROKE: THE PEN CATCHES UP WITH WHERE THE MOUSE WAS LET GO,
+** THEN THE POINTS THAT ADD NOTHING ARE DROPPED (RAMER-DOUGLAS-PEUCKER,
+** tolerance IN THE POINTS' OWN UNITS), SO THE CURVE THROUGH THEM IS CALM.
+*/
+function
+	pencil_finish(points, end, tolerance)
+{
+	var		all = points.slice();
+
+	if (end)
+	{
+		const	last = all[all.length - 1];
+
+		if (Math.hypot(end[0] - last[0], end[1] - last[1]) > tolerance)
+		{
+			all.push([(last[0] + end[0]) / 2, (last[1] + end[1]) / 2]);
+			all.push(end);
+		}
+	}
+
+	function
+		simplify(from, to, out)
+	{
+		const	a = all[from];
+		const	b = all[to];
+		const	length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+		var		far = -1;
+		var		best = 0;
+
+		for (var at = from + 1; at < to; at++)
+		{
+			const	off = Math.abs((b[0] - a[0]) * (a[1] - all[at][1]) - (a[0] - all[at][0]) * (b[1] - a[1])) / length;
+
+			if (off > best)
+			{
+				best = off;
+				far = at;
+			}
+		}
+
+		if (far >= 0 && best > tolerance)
+		{
+			simplify(from, far, out);
+			simplify(far, to, out);
+		}
+		else
+			out.push(b);
+	}
+
+	if (all.length < 3)
+		return (all);
+
+	const	out = [all[0]];
+
+	simplify(0, all.length - 1, out);
+	return (out.map(function(one) { return ([Math.round(one[0] * 10) / 10, Math.round(one[1] * 10) / 10]); }));
 }
 
 /* A DRAWING'S BOX FROM ITS POINTS */
@@ -985,10 +1083,11 @@ function
 	if (gesture && (gesture.kind === "draw_line" || gesture.kind === "pencil"))
 	{
 		const	points = gesture.kind === "draw_line" ? [gesture.a, gesture.b] : gesture.points.map(function(one) { return ({x: one[0], y: one[1]}); });
+		const	screen = points.map(function(one) { const at = to_screen(one); return ([Math.round(at.x * 10) / 10, Math.round(at.y * 10) / 10]); });
 
 		overlay_svg.appendChild(svg("path", {
 			class: "ov_draw",
-			d: "M" + points.map(function(one) { const at = to_screen(one); return (at.x + " " + at.y); }).join("L"),
+			d: draw_path(screen),
 			"stroke-width": Math.max(1, (gesture.width || 2.5) * ed.cam.z)
 		}));
 	}
@@ -2324,9 +2423,10 @@ function
 	/* WITH CTRL THE CORNER BEFORE THE TARGET STAYS; THE TARGET ITSELF IS NOT A POINT */
 	const	extra = keys && keys.ctrl ? link_next_points(drawing, drawing.now, keys).slice(0, -1) : [];
 
+	/* THE CABLE TOOL STAYS ON FOR THE NEXT ONE (ESC OR V TO STOP) */
 	made = link_store(drawing, drawing.target, drawing.points.concat(extra));
-	tool_set("move");
-	select_link(made.id);
+	ed.last_link = made.id;
+	inspector_draw();
 }
 
 /* CANCELS THE CABLE BEING DRAWN (ESC), OR TAKES BACK ITS LAST POINT (BACKSPACE) */
@@ -2390,7 +2490,8 @@ function
 
 	if (ed.tool === "pencil")
 	{
-		ed.gesture = {kind: "pencil", points: [[Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10]], last: point, width: 2.5};
+		ed.gesture = {kind: "pencil", points: [[world.x, world.y]], follow: {}, end: [world.x, world.y], width: 2.5};
+		pencil_follow(ed.gesture.follow, point, event.timeStamp);
 		return ;
 	}
 
@@ -2425,6 +2526,13 @@ function
 				link_drawing_from_point(hit);
 			else if (on_object)
 				ed.drawing = {from: hit.item.id, points: [], now: world, target: null, keys: keys, resume: null};
+
+			/* A CABLE WAS OPEN IN THE PANEL: A NEW ONE BEGINS, THE TOOL'S PANEL COMES BACK */
+			if (ed.drawing && ed.link)
+			{
+				ed.link = null;
+				selection_changed();
+			}
 
 			overlay_draw();
 			return ;
@@ -2846,11 +2954,15 @@ function
 
 	if (gesture.kind === "pencil")
 	{
-		if (Math.hypot(point.x - gesture.last.x, point.y - gesture.last.y) < 2.5)
+		const	pen = to_world(pencil_follow(gesture.follow, point, event.timeStamp));
+		const	last = gesture.points[gesture.points.length - 1];
+
+		gesture.end = [world.x, world.y];
+
+		if (Math.hypot(pen.x - last[0], pen.y - last[1]) * ed.cam.z < 1.5)
 			return ;
 
-		gesture.last = point;
-		gesture.points.push([Math.round(world.x * 10) / 10, Math.round(world.y * 10) / 10]);
+		gesture.points.push([pen.x, pen.y]);
 		overlay_draw();
 		return ;
 	}
@@ -2920,7 +3032,7 @@ function
 
 	if (gesture.kind === "draw_line" || gesture.kind === "pencil")
 	{
-		const	points = gesture.kind === "draw_line" ? [[gesture.a.x, gesture.a.y], [gesture.b.x, gesture.b.y]] : gesture.points;
+		const	points = gesture.kind === "draw_line" ? [[gesture.a.x, gesture.a.y], [gesture.b.x, gesture.b.y]] : pencil_finish(gesture.points, gesture.end, 0.9 / ed.cam.z);
 		const	length = points.reduce(function(sum, one, index) { return (index ? sum + Math.hypot(one[0] - points[index - 1][0], one[1] - points[index - 1][1]) : 0); }, 0);
 
 		/* THE TOOL STAYS ON: DRAW THE NEXT ONE (ESC OR V TO STOP) */
