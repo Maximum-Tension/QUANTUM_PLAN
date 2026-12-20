@@ -2114,13 +2114,92 @@ svg.plug
 /* THE START */
 .start
 {
-	          inset: 46px 0 0 0;
-	        z-index: 20;
-	        display: grid;
-	       position: absolute;
-	     background: rgba(12, 12, 15, 0.55);
-	    place-items: center;
-	backdrop-filter: blur(8px);
+	        inset: 46px 0 0 0;
+	      z-index: 20;
+	      display: grid;
+	     position: absolute;
+	     overflow: hidden;
+	   background: radial-gradient(900px 500px at 50% 60%, #121216, #050506);
+	  place-items: center;
+	border-radius: 0 0 16px 16px;
+}
+
+html[data-theme="light"] .start
+{
+	background: radial-gradient(900px 500px at 50% 60%, #FFFFFF, #ECEDF0);
+}
+
+html[data-maximized="1"] .start
+{
+	border-radius: 0;
+}
+
+/* THE FLOW OF LIGHT: IT FADES IN SLOWLY */
+.start_bg
+{
+	    inset: 0;
+	    width: 100%;
+	   height: 100%;
+	 position: absolute;
+	animation: start_bg_in 1.6s ease both;
+}
+
+@-webkit-keyframes start_bg_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@-moz-keyframes start_bg_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@-o-keyframes start_bg_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@keyframes start_bg_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+.start_card
+{
+	       position: relative;
+	backdrop-filter: blur(18px);
 }
 
 .start_card
@@ -3484,4 +3563,371 @@ html[data-icon="1"] .app_logo
 .te_swatch.none
 {
 	background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(var(--ink), 0.25) 4px 5px);
+}
+
+
+/* WITHOUT A PROJECT: ITS TOOLS WAIT, INVISIBLE; THEY FADE IN WHEN ONE OPENS */
+.title_project,
+.title_tools > *
+{
+	transition: opacity .5s ease, transform .55s cubic-bezier(.2, .9, .25, 1);
+}
+
+.title_tools > :nth-child(2)
+{
+	transition-delay: .07s;
+}
+
+.title_tools > :nth-child(3)
+{
+	transition-delay: .14s;
+}
+
+.dock
+{
+	transition: opacity .5s ease .12s, transform .6s cubic-bezier(.2, .9, .25, 1) .12s;
+}
+
+html[data-project="0"] .title_project,
+html[data-project="0"] .title_tools > *
+{
+	         opacity: 0;
+	       transform: translateY(-6px);
+	  pointer-events: none;
+	transition-delay: 0s;
+}
+
+html[data-project="0"] .dock
+{
+	         opacity: 0;
+	       transform: translate(-50%, 18px);
+	  pointer-events: none;
+	transition-delay: 0s;
+}
+
+/* THE SETTINGS WINDOW */
+.settings_layer
+{
+	          inset: 0;
+	        --s_nav: #141518;
+	        z-index: 45;
+	        display: grid;
+	        opacity: 0;
+	       --s_pane: #1D1E22;
+	       position: fixed;
+	      --s_grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	     background: rgba(0, 0, 0, 0.4);
+	     transition: opacity .25s ease;
+	    place-items: center;
+	backdrop-filter: blur(6px);
+}
+
+html[data-theme="light"] .settings_layer
+{
+	   --s_nav: #E7E8EC;
+	  --s_pane: #FFFFFF;
+	background: rgba(40, 40, 50, 0.25);
+}
+
+.settings_layer.open
+{
+	opacity: 1;
+}
+
+.settings_window
+{
+	        width: min(900px, calc(100vw - 60px));
+	       height: min(600px, calc(100vh - 90px));
+	       border: 1px solid var(--line_hi);
+	     position: relative;
+	     overflow: hidden;
+	    transform: translateY(10px) scale(.97);
+	   background: var(--s_nav);
+	   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
+	   transition: transform .35s cubic-bezier(.2, .9, .25, 1.05);
+	border-radius: 30px;
+}
+
+.settings_layer.open .settings_window
+{
+	transform: none;
+}
+
+.settings_nav
+{
+	           top: 0;
+	           gap: 2px;
+	          left: 0;
+	         width: 236px;
+	        bottom: 0;
+	       display: flex;
+	       padding: 26px 0 18px 14px;
+	      position: absolute;
+	flex-direction: column;
+}
+
+.settings_title
+{
+	         color: var(--faint);
+	        margin: 0 0 18px 16px;
+	     font-size: 11.5px;
+	   font-weight: 700;
+	letter-spacing: .6px;
+	text-transform: uppercase;
+}
+
+.settings_section
+{
+	        gap: 12px;
+	       font: inherit;
+	      color: var(--muted);
+	     height: 54px;
+	     border: 0;
+	     cursor: pointer;
+	    z-index: 1;
+	    display: flex;
+	    padding: 0 18px;
+	   position: relative;
+	  font-size: 15px;
+	 background: none;
+	 text-align: left;
+	 transition: color .25s ease;
+	align-items: center;
+}
+
+.settings_section:hover
+{
+	color: var(--text);
+}
+
+.settings_section.active
+{
+	color: var(--text);
+}
+
+.settings_section .icon
+{
+	  width: 18px;
+	 height: 18px;
+	opacity: .8;
+}
+
+/* THE PICKED SECTION'S TAB: IT SLIDES, AND JOINS THE RIGHT SIDE WITH TWO ROUND INNER CORNERS */
+.settings_tab
+{
+	           top: 0;
+	          left: 14px;
+	         right: -2px;
+	        height: 54px;
+	      position: absolute;
+	    background: var(--s_grain) fixed, var(--s_pane);
+	 border-radius: 20px 0 0 20px;
+	pointer-events: none;
+}
+
+.settings_tab.moving
+{
+	transition: transform .45s cubic-bezier(.3, 1.25, .4, 1), height .3s ease;
+}
+
+.settings_tab::before,
+.settings_tab::after
+{
+	   right: 2px;
+	   width: 24px;
+	  height: 24px;
+	 content: "";
+	position: absolute;
+}
+
+/* THE SAME FILL AS THE TAB AND THE PANE (GRAIN TOO), CUT ROUND BY A MASK */
+.settings_tab::before
+{
+	         top: -24px;
+	        mask: radial-gradient(circle at 0 0, transparent 23.5px, #000 24px);
+	  background: var(--s_grain) fixed, var(--s_pane);
+	-webkit-mask: radial-gradient(circle at 0 0, transparent 23.5px, #000 24px);
+}
+
+.settings_tab::after
+{
+	        mask: radial-gradient(circle at 0 100%, transparent 23.5px, #000 24px);
+	      bottom: -24px;
+	  background: var(--s_grain) fixed, var(--s_pane);
+	-webkit-mask: radial-gradient(circle at 0 100%, transparent 23.5px, #000 24px);
+}
+
+.settings_other
+{
+	         margin: auto 18px 0 4px;
+	justify-content: flex-start;
+}
+
+.settings_pane
+{
+	          top: 0;
+	         left: 236px;
+	        right: 0;
+	       bottom: 0;
+	     position: absolute;
+	   background: var(--s_grain) fixed, radial-gradient(600px 400px at 100% 100%, rgba(var(--ink), 0.035), transparent 70%), var(--s_pane);
+	border-radius: 30px 0 0 30px;
+}
+
+.settings_content
+{
+	  height: 100%;
+	 padding: 30px 40px 34px 40px;
+	overflow: auto;
+}
+
+.settings_content.fade
+{
+	animation: settings_in .3s ease both;
+}
+
+@-webkit-keyframes settings_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to
+	{
+		  opacity: 1;
+		transform: none;
+	}
+}
+
+@-moz-keyframes settings_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to
+	{
+		  opacity: 1;
+		transform: none;
+	}
+}
+
+@-o-keyframes settings_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to
+	{
+		  opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes settings_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(6px);
+	}
+
+	to
+	{
+		  opacity: 1;
+		transform: none;
+	}
+}
+
+.settings_heading
+{
+	     margin: 4px 80px 22px 0;
+	  font-size: 24px;
+	font-weight: 650;
+}
+
+.settings_group
+{
+	margin-bottom: 26px;
+}
+
+.settings_group_title
+{
+	         color: var(--faint);
+	     font-size: 11.5px;
+	   font-weight: 700;
+	 margin-bottom: 4px;
+	letter-spacing: .5px;
+	text-transform: uppercase;
+}
+
+.settings_group .setting .input
+{
+	width: 180px;
+}
+
+.settings_foot
+{
+	 font-size: 12.5px;
+	margin-top: 8px;
+}
+
+/* THE X, IN A NOTCH CUT INTO THE TOP RIGHT CORNER */
+.settings_close
+{
+	                      top: 0;
+	                    right: 0;
+	                    width: 72px;
+	                    color: var(--text);
+	                   height: 72px;
+	                   border: 0;
+	                   cursor: pointer;
+	                  z-index: 2;
+	                  display: grid;
+	                 position: absolute;
+	               background: var(--s_nav);
+	              place-items: center;
+	border-bottom-left-radius: 26px;
+}
+
+.settings_close .icon
+{
+	     width: 20px;
+	    height: 20px;
+	transition: transform .25s ease;
+}
+
+.settings_close:hover .icon
+{
+	transform: rotate(90deg);
+}
+
+.settings_close::before,
+.settings_close::after
+{
+	         width: 26px;
+	        height: 26px;
+	       content: "";
+	      position: absolute;
+	    background: radial-gradient(circle at 0 100%, transparent 25.5px, var(--s_nav) 26px);
+	pointer-events: none;
+}
+
+.settings_close::before
+{
+	  top: 0;
+	right: 72px;
+}
+
+.settings_close::after
+{
+	  top: 72px;
+	right: 0;
 }

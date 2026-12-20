@@ -25,11 +25,150 @@ const	start_body = DOM.GET.ID("start_body");
 
 /* ***************************** THE START ****************************** */
 
+/*
+** BEHIND THE START CARD: A SLOW FLOW OF THIN LIGHT. A POINT IS PUSHED
+** AROUND BY WAVES SEVEN TIMES (DOMAIN WARPING), THEN WHERE TWO WAVES OF IT
+** CROSS ZERO A THIN LINE SHINES; OTHER WAVES MAKE LINES FADE AND THICKEN.
+** IT RUNS ONLY WHILE THE START IS SHOWN, ABOUT 30 FRAMES A SECOND, AT 3/4
+** OF THE SCREEN'S PIXELS. ANIMATIONS OFF: ONE STILL PICTURE. NO WEBGL: THE
+** DARK FLOOR ALONE.
+*/
+const	START_SHADER = "precision highp float;" +
+	"uniform vec2 r; uniform float t; uniform float light;" +
+	"void main(){" +
+	" vec2 p=(gl_FragCoord.xy-.5*r)/r.y*2.4; vec2 q=p; float s=t*.05;" +
+	" for(int i=1;i<9;i++){ float f=float(i);" +
+	"  p+=vec2(.5/f*sin(f*p.y*1.4+s*1.6+f*1.3),.5/f*cos(f*p.x*1.2-s*1.25+f*.9)); }" +
+	" float a=1.-abs(sin(p.x*2.1+p.y*1.3+s*2.)); float b=1.-abs(cos(p.y*2.6-p.x*.7-s*1.4));" +
+	" float m=.25+.75*smoothstep(-.3,.9,sin(p.x*.8-p.y*1.1+s*.9+q.x*.6));" +
+	" float n=.2+.8*smoothstep(-.2,1.,cos(p.y*.9+p.x*.5-s*.7-q.y*.5));" +
+	" float k=mix(18.,60.,.5+.5*sin(p.x*1.3+s));" +
+	" float l=pow(a,k)*m+pow(b,k*1.3)*.6*n+(pow(a,5.)*m+pow(b,6.)*n*.6)*.07;" +
+	" vec3 c=vec3(l)*vec3(1.,.97,.92);" +
+	" gl_FragColor=vec4(mix(c,vec3(.96)-c*.8,light),1.);" +
+	"}";
+const	start_bg = {gl: null, failed: false, frame: 0, last: 0, begin: 0};
+
+/* SETS WEBGL UP ONCE; false WHEN THERE IS NONE */
+function
+	start_bg_init()
+{
+	const	canvas = DOM.GET.ID("start_bg");
+	var		gl = null;
+
+	if (start_bg.gl || start_bg.failed)
+		return (!!start_bg.gl);
+
+	try
+	{
+		gl = canvas.getContext("webgl", {antialias: false, depth: false, alpha: false, powerPreference: "low-power"});
+	}
+	catch (error) {}
+
+	function
+		part(kind, text)
+	{
+		const	one = gl.createShader(kind);
+
+		gl.shaderSource(one, text);
+		gl.compileShader(one);
+		return (gl.getShaderParameter(one, gl.COMPILE_STATUS) ? one : null);
+	}
+
+	const	vertex = gl ? part(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}") : null;
+	const	fragment = gl ? part(gl.FRAGMENT_SHADER, START_SHADER) : null;
+
+	if (!vertex || !fragment)
+	{
+		start_bg.failed = true;
+		canvas.hidden = true;
+		return (false);
+	}
+
+	const	program = gl.createProgram();
+
+	gl.attachShader(program, vertex);
+	gl.attachShader(program, fragment);
+	gl.linkProgram(program);
+	gl.useProgram(program);
+	gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+
+	/* ONE TRIANGLE BIGGER THAN THE SCREEN */
+	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+	gl.enableVertexAttribArray(gl.getAttribLocation(program, "a"));
+	gl.vertexAttribPointer(gl.getAttribLocation(program, "a"), 2, gl.FLOAT, false, 0, 0);
+	start_bg.gl = gl;
+	start_bg.program = program;
+	start_bg.begin = performance.now();
+	return (true);
+}
+
+/* ONE PICTURE, AT seconds */
+function
+	start_bg_draw(seconds)
+{
+	const	gl = start_bg.gl;
+	const	canvas = gl.canvas;
+	const	scale = (window.devicePixelRatio || 1) * 0.75;
+	const	w = Math.max(1, Math.round(canvas.clientWidth * scale));
+	const	h = Math.max(1, Math.round(canvas.clientHeight * scale));
+
+	if (canvas.width !== w || canvas.height !== h)
+	{
+		canvas.width = w;
+		canvas.height = h;
+		gl.viewport(0, 0, w, h);
+	}
+
+	gl.uniform2f(gl.getUniformLocation(start_bg.program, "r"), w, h);
+	gl.uniform1f(gl.getUniformLocation(start_bg.program, "t"), seconds);
+	gl.uniform1f(gl.getUniformLocation(start_bg.program, "light"), html.dataset.theme === "light" ? 1 : 0);
+	gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+function
+	start_bg_loop(now)
+{
+	start_bg.frame = 0;
+
+	if (start_box.hidden || !start_bg.gl || app.page.motion === false)
+		return ;
+
+	/* ABOUT 30 A SECOND, AND NOTHING WHILE THE WINDOW IS HIDDEN */
+	if (!document.hidden && now - start_bg.last >= 32)
+	{
+		start_bg.last = now;
+		start_bg_draw(40 + (now - start_bg.begin) / 1000 * 1.6);
+	}
+
+	start_bg.frame = requestAnimationFrame(start_bg_loop);
+}
+
+/* STARTS, STOPS OR REDRAWS IT, AS THE START SCREEN AND THE SETTINGS SAY */
+function
+	start_bg_update()
+{
+	if (start_bg.frame)
+		cancelAnimationFrame(start_bg.frame);
+
+	start_bg.frame = 0;
+
+	if (start_box.hidden || !start_bg_init())
+		return ;
+
+	if (app.page.motion === false)
+		start_bg_draw(40);
+	else
+		start_bg.frame = requestAnimationFrame(start_bg_loop);
+}
+
 function
 	start_show()
 {
 	start_box.hidden = false;
 	start_body.innerHTML = "";
+	html.dataset.project = "0";
+	start_bg_update();
 
 	if (app.locked_path)
 	{
@@ -306,6 +445,10 @@ function
 	ed.link = null;
 	types_load();
 	start_box.hidden = true;
+
+	/* THE PROJECT'S TOOLS (SEARCH, SAVE, LOCK, THE DOCK) FADE IN */
+	html.dataset.project = "1";
+	start_bg_update();
 	app.page.recent = [{path: path, name: doc.name}].concat((app.page.recent || []).filter(function(entry) { return (entry.path !== path); })).slice(0, 8);
 	page_save();
 	view_show("map");
@@ -422,6 +565,9 @@ async function
 	project_close()
 {
 	search_clear();
+
+	/* THE PROJECT'S SETTINGS GO WITH IT (THE APP'S TOO: THE START COMES BACK) */
+	settings_close(true);
 	await call("project.close", {});
 	app.doc = null;
 	app.path = null;

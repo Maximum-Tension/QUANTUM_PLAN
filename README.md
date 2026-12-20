@@ -86,7 +86,11 @@ To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_V
 
 # How To Use
 
-Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. **A new project is not protected**: turn it on in **Settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
+**Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, about) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
+
+The start screen has a slow flow of light behind it (off with **Animations**). Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
+
+Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
 
 ## The Map
 
@@ -189,7 +193,7 @@ The lock button, and **`WIN` + `L`**, save what can be saved, close the project 
 
 ## Protection
 
-**Settings > Protection > Protect this project** asks for a password, encrypts every part of the file and shows a **recovery code once**: print it, keep it in the safe. The old backups were not encrypted, so they are deleted.
+**Project settings > Protection > Protect this project** asks for a password, encrypts every part of the file and shows a **recovery code once**: print it, keep it in the safe. The old backups were not encrypted, so they are deleted.
 
 | Way in            | How                                                                      |
 | ----------------- | ------------------------------------------------------------------------ |
@@ -201,7 +205,7 @@ Changing the password, a new recovery code, adding or removing a USB key: each o
 
 ### Making A USB Key
 
-**Settings > Make a USB key** lists the USB sticks (never a disk Windows is on), asks whose key it is and wants `ERASE` typed. Windows asks for permission, then DiskPart **erases the stick**, gives it one big normal exFAT partition again and a small hidden `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. **One stick can open every project** you add it to. Reading it needs no administrator.
+**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on), asks whose key it is and wants `ERASE` typed. Windows asks for permission, then DiskPart **erases the stick**, gives it one big normal exFAT partition again and a small hidden `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. **One stick can open every project** you add it to. Reading it needs no administrator.
 
 > **Try it on a spare stick first.** It needs Windows 10 1703 or newer (sticks with more than one partition), and some cheap sticks refuse GPT.
 
@@ -209,17 +213,17 @@ A hidden partition is out of sight, not a safe: anyone with the stick and Disk M
 
 ## The Icon
 
-**Settings > This project > Icon**: any picture, cut to a square and made 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
+**Project settings > This project > Icon**: any picture, cut to a square and made 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
 
 
 ## Appearance
 
-**Settings > Appearance**: the language, the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window) and **Animations**.
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window) and **Animations**.
 ---
 
 # The Project File
 
-A real PNG. Explorer shows the project's icon as its picture; without one, the app's icon (or, when **Settings > Map as the file's picture** is on, a small picture of the first map). **Anyone sees that picture without the password.**
+A real PNG. Explorer shows the project's icon as its picture; without one, the app's icon (or, when **Project settings > Map as the file's picture** is on, a small picture of the first map). **Anyone sees that picture without the password.**
 
 The project is in PNG chunks of its own, which every picture viewer skips:
 

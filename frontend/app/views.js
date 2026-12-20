@@ -1454,77 +1454,219 @@ function
 	return (node);
 }
 
+/*
+** THE SETTINGS, IN A WINDOW OF THEIR OWN: SECTIONS ON THE LEFT, WHAT IS IN
+** ONE ON THE RIGHT. THE PICKED SECTION'S TAB SLIDES TO IT AND JOINS THE
+** RIGHT SIDE. TWO OF THEM: THE APP'S (THE GEAR, TOP RIGHT) AND THE OPEN
+** PROJECT'S (THE DOCK).
+*/
+const	SETTINGS_SECTIONS = {
+	app: [["general", 610, "settings"], ["look", 1140, "image"], ["about", 640, "info"]],
+	project: [["project", 630, "map"], ["protection", 1000, "shield"]]
+};
+
+function
+	settings_open(kind, section)
+{
+	const	layer = el("div", "settings_layer");
+	const	frame_node = el("div", "settings_window");
+	const	nav = el("nav", "settings_nav");
+	const	tab = el("div", "settings_tab");
+	const	pane = el("div", "settings_pane");
+	const	body = el("div", "settings_content");
+	const	close = el("button", "settings_close");
+	const	buttons = {};
+
+	if (kind === "project" && !app.doc)
+		return ;
+
+	settings_close(true);
+	nav.appendChild(el("div", "settings_title", t(kind === "app" ? 600 : 1300)));
+	nav.appendChild(tab);
+	SETTINGS_SECTIONS[kind].forEach(
+		function(one)
+		{
+			const	node = el("button", "settings_section");
+
+			node.type = "button";
+			node.innerHTML = icon(one[2]);
+			node.appendChild(el("span", null, t(one[1])));
+			node.addEventListener("click", function() { settings_section(one[0], true); });
+			buttons[one[0]] = node;
+			nav.appendChild(node);
+		}
+	);
+
+	/* THE OTHER SETTINGS, ONE CLICK AWAY */
+	if (kind === "app" && app.doc)
+		nav.appendChild(button("button settings_other", "map", t(1300), function() { settings_open("project"); }));
+	else if (kind === "project")
+		nav.appendChild(button("button settings_other", "settings", t(600), function() { settings_open("app"); }));
+
+	close.type = "button";
+	close.innerHTML = icon("close");
+	close.title = t(901);
+	close.addEventListener("click", function() { settings_close(false); });
+	pane.appendChild(body);
+	frame_node.appendChild(nav);
+	frame_node.appendChild(pane);
+	frame_node.appendChild(close);
+	layer.appendChild(frame_node);
+	layer.addEventListener("pointerdown", function(event) { if (event.target === layer) settings_close(false); });
+	document.body.appendChild(layer);
+	app.settings = {kind: kind, section: null, layer: layer, tab: tab, body: body, buttons: buttons};
+	settings_section(section || SETTINGS_SECTIONS[kind][0][0], false);
+	requestAnimationFrame(function() { DOM.CLASS.ADD(layer, "open"); });
+}
+
+/* CLOSES THE SETTINGS WINDOW (now: AT ONCE, WITHOUT ITS FADE) */
+function
+	settings_close(now)
+{
+	const	open = app.settings;
+
+	if (!open)
+		return ;
+
+	app.settings = null;
+
+	if (now)
+	{
+		open.layer.remove();
+		return ;
+	}
+
+	DOM.CLASS.REMOVE(open.layer, "open");
+	setTimeout(function() { open.layer.remove(); }, 260);
+}
+
+/* SHOWS A SECTION: ITS TAB SLIDES THERE, ITS SETTINGS FADE IN */
+function
+	settings_section(name, animate)
+{
+	const	open = app.settings;
+	const	node = open ? open.buttons[name] : null;
+
+	if (!node)
+		return ;
+
+	open.section = name;
+	Object.keys(open.buttons).forEach(function(key) { DOM.CLASS[key === name ? "ADD" : "REMOVE"](open.buttons[key], "active"); });
+	open.tab.style.transform = "translateY(" + node.offsetTop + "px)";
+	open.tab.style.height = node.offsetHeight + "px";
+	DOM.CLASS[animate ? "ADD" : "REMOVE"](open.tab, "moving");
+	settings_fill();
+
+	if (animate)
+	{
+		DOM.CLASS.REMOVE(open.body, "fade");
+		void open.body.offsetWidth;
+		DOM.CLASS.ADD(open.body, "fade");
+	}
+}
+
+/* DRAWS THE OPEN SECTION AGAIN (AFTER A CHANGE); NOTHING WHEN THE WINDOW IS SHUT */
 function
 	settings_draw()
 {
+	if (!app.settings)
+		return ;
+
+	/* THE PROJECT WAS CLOSED: ITS SETTINGS GO TOO */
+	if (app.settings.kind === "project" && !app.doc)
+	{
+		settings_close(true);
+		return ;
+	}
+
+	settings_fill();
+}
+
+function
+	settings_fill()
+{
+	const	open = app.settings;
+	const	body = open.body;
 	const	settings = (app.state && app.state.settings) || {};
-	const	general = card(t(610));
-	const	project = card(t(630));
-	const	about = card(t(640));
-	const	language = el("select", "input");
+	const	scroll = body.scrollTop;
+	const	add = function(node) { body.appendChild(node); return (node); };
+	const	group = function(title) { const node = add(el("div", "settings_group")); if (title) node.appendChild(el("div", "settings_group_title", title)); return (node); };
 
-	settings_body.innerHTML = "";
-	[["", 611], ["en", 612], ["tr", 613]].forEach(
-		function(pair)
-		{
-			const	option = el("option", null, t(pair[1]));
+	body.innerHTML = "";
+	add(el("h2", "settings_heading", t(SETTINGS_SECTIONS[open.kind].find(function(one) { return (one[0] === open.section); })[1])));
 
-			option.value = pair[0];
-			language.appendChild(option);
-		}
-	);
-	language.value = settings.language || "";
-	language.style.width = "160px";
-	language.addEventListener(
-		"change",
-		async function()
-		{
-			app.state = await window.qp.setting("language", language.value);
-			lang_choose();
-			render_all();
-		}
-	);
-	const	look = card(t(1140));
-	const	theme = el("select", "input");
+	if (open.section === "general")
+	{
+		const	language = el("select", "input");
+		const	box = group(null);
+		const	updates = group(t(1301));
 
-	[["system", 1141], ["dark", 1142], ["light", 1143]].forEach(
-		function(pair)
-		{
-			const	option = el("option", null, t(pair[1]));
+		[["", 611], ["en", 612], ["tr", 613]].forEach(
+			function(pair)
+			{
+				const	option = el("option", null, t(pair[1]));
 
-			option.value = pair[0];
-			theme.appendChild(option);
-		}
-	);
-	theme.value = app.page.theme || "system";
-	theme.style.width = "160px";
-	theme.addEventListener("change", function() { app.page.theme = theme.value; page_save(); look_apply(); });
-	look.appendChild(setting_row(t(614), null, language));
-	look.appendChild(setting_row(t(1144), null, theme));
-	look.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
-	look.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); })));
-	general.appendChild(setting_row(t(617), t(618), switch_control(settings.updates !== false, async function(on) { app.state = await window.qp.setting("updates", on ? "1" : "0"); })));
-	general.appendChild(setting_row(t(619), null, button("button", "down", t(619), update_check)));
-	if (app.doc)
-		project.appendChild(icon_row());
+				option.value = pair[0];
+				language.appendChild(option);
+			}
+		);
+		language.value = settings.language || "";
+		language.addEventListener(
+			"change",
+			async function()
+			{
+				app.state = await window.qp.setting("language", language.value);
+				lang_choose();
+				render_all();
+				settings_open(open.kind, open.section);
+			}
+		);
+		box.appendChild(setting_row(t(614), null, language));
+		updates.appendChild(setting_row(t(617), t(618), switch_control(settings.updates !== false, async function(on) { app.state = await window.qp.setting("updates", on ? "1" : "0"); })));
+		updates.appendChild(setting_row(t(619), null, button("button", "down", t(619), update_check)));
+	}
+	else if (open.section === "look")
+	{
+		const	theme = el("select", "input");
+		const	box = group(null);
 
-	project.appendChild(setting_row(t(631), app.path || "", el("span")));
-	project.appendChild(setting_row(t(632), t(633), el("span", "pill quiet", "10")));
-	project.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; page_save(); })));
-	about.appendChild(setting_row("Quantum Plan", t(641, (app.state && app.state.version) || "?"), button("button", "web", "GitHub", function() { send("app:github"); })));
-	about.appendChild(setting_row(t(642), t(643), button("button", null, t(644), function() { send("app:devtools"); })));
-	about.appendChild(el("p", "muted", "© 2026 Teoman Deniz · Maximum Tension"));
-	var		protection = card(t(1000));
-	const	protection_box = el("div");
+		[["system", 1141], ["dark", 1142], ["light", 1143]].forEach(
+			function(pair)
+			{
+				const	option = el("option", null, t(pair[1]));
 
-	protection.appendChild(protection_box);
+				option.value = pair[0];
+				theme.appendChild(option);
+			}
+		);
+		theme.value = app.page.theme || "system";
+		theme.addEventListener("change", function() { app.page.theme = theme.value; page_save(); look_apply(); });
+		box.appendChild(setting_row(t(1144), null, theme));
+		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
+		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); })));
+	}
+	else if (open.section === "about")
+	{
+		const	box = group(null);
 
-	if (app.doc)
-		protect_card_fill(protection_box);
-	else
-		protection = null;
+		box.appendChild(setting_row("Quantum Plan", t(641, (app.state && app.state.version) || "?"), button("button", "web", "GitHub", function() { send("app:github"); })));
+		box.appendChild(setting_row(t(642), t(643), button("button", null, t(644), function() { send("app:devtools"); })));
+		add(el("p", "muted settings_foot", "© 2026 Teoman Deniz · Maximum Tension"));
+	}
+	else if (open.section === "project")
+	{
+		const	box = group(null);
+		const	file = group(t(1302));
 
-	[look, general, protection, project, about].forEach(function(node) { if (node) settings_body.appendChild(node); });
+		box.appendChild(icon_row());
+		file.appendChild(setting_row(t(631), app.path || "", el("span")));
+		file.appendChild(setting_row(t(632), t(633), el("span", "pill quiet", "10")));
+		file.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; page_save(); })));
+	}
+	else if (open.section === "protection")
+		protect_card_fill(group(null));
+
+	body.scrollTop = scroll;
 }
 
 async function
@@ -1565,6 +1707,10 @@ function
 	root.dataset.theme = theme;
 	root.dataset.glass = (settings.glass === false || (app.state && app.state.alpha === false)) ? "0" : "1";
 	root.dataset.motion = (app.page && app.page.motion === false) ? "0" : "1";
+
+	/* THE START'S FLOW FOLLOWS THE THEME AND THE ANIMATIONS SETTING */
+	if (typeof(start_bg_update) === "function")
+		start_bg_update();
 }
 
 /* THE PAGE'S OWN SETTINGS, KEPT BY MAIN.C IN THE REGISTRY */

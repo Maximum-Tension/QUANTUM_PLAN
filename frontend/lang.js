@@ -485,7 +485,11 @@ const	lang_table = {
 		1281: "Add a field",
 		1282: "Give it a name first.",
 		1283: "That ID is taken or not valid (a-z, 0-9, _).",
-		1290: "Last cable · edit"
+		1290: "Last cable · edit",
+
+		1300: "Project settings",
+		1301: "Updates",
+		1302: "The file"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -950,6 +954,10 @@ const	lang_table = {
 		1281: "Alan ekle",
 		1282: "Önce bir ad verin.",
 		1283: "Bu ID alınmış ya da geçersiz (a-z, 0-9, _).",
-		1290: "Son kablo · düzenle"
+		1290: "Son kablo · düzenle",
+
+		1300: "Proje ayarları",
+		1301: "Güncellemeler",
+		1302: "Dosya"
 	} /* tr */
 };

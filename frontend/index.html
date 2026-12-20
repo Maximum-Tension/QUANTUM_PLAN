@@ -24,7 +24,7 @@
 <!--#|    Update | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
-<html id="html" lang="en">
+<html id="html" lang="en" data-project="0">
  <head>
   <!-- META [SET] -->
    <meta charset="UTF-8"/>
@@ -85,6 +85,7 @@
    <symbol id="i_save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
    <symbol id="i_lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
    <symbol id="i_down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
+   <symbol id="i_info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
    <symbol id="i_up" viewBox="0 0 24 24"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></symbol>
    <symbol id="i_te_ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6.5"/></symbol>
    <symbol id="i_te_pen" viewBox="0 0 24 24"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v7.4"/></symbol>
@@ -139,6 +140,8 @@
      <button id="save_button" class="icon_button" type="button" data-lang-title="15" title="Save (Ctrl+S)"><svg class="icon"><use href="#i_save"/></svg></button>
      <button id="lock_button" class="icon_button" type="button" data-lang-title="16" title="Lock the project"><svg class="icon"><use href="#i_lock"/></svg></button>
     </div>
+    <!-- THE APP'S SETTINGS: ALWAYS HERE, A PROJECT OR NOT -->
+    <button id="app_settings" class="icon_button app_settings" type="button" data-lang-title="600" title="Settings"><svg class="icon"><use href="#i_settings"/></svg></button>
     <div class="window_buttons">
      <button class="window_button" type="button" data-win="min" aria-label="Minimize"><svg class="icon"><use href="#i_min"/></svg></button>
      <button id="max_button" class="window_button" type="button" data-win="max" aria-label="Maximize"><svg class="icon"><use href="#i_max"/></svg></button>
@@ -281,15 +284,6 @@
      </div>
     </section>
 
-    <!-- SETTINGS -->
-    <section id="view_settings" class="view view_wide" hidden="hidden">
-     <div class="panel wide_panel">
-      <div class="wide_head">
-       <h2 data-lang="600">Settings</h2>
-      </div>
-      <div id="settings_body" class="settings_body"></div>
-     </div>
-    </section>
    </main>
 
    <!-- THE DOCK: THE PARTS OF THE APP -->
@@ -299,11 +293,13 @@
     <button class="dock_button" type="button" data-view="drawer" data-lang-title="22" title="Drawer"><svg class="icon"><use href="#i_drawer"/></svg></button>
     <button class="dock_button" type="button" data-view="vault" data-lang-title="23" title="Vault"><svg class="icon"><use href="#i_vault"/></svg></button>
     <button class="dock_button" type="button" data-view="types" data-lang-title="24" title="Types"><svg class="icon"><use href="#i_types"/></svg></button>
-    <button class="dock_button" type="button" data-view="settings" data-lang-title="25" title="Settings"><svg class="icon"><use href="#i_settings"/></svg></button>
+    <button id="project_settings" class="dock_button" type="button" data-lang-title="1300" title="Project settings"><svg class="icon"><use href="#i_settings"/></svg></button>
    </nav>
 
    <!-- THE START: A NEW PROJECT, OPEN ONE, OR UNLOCK THE ONE THAT WAS LOCKED -->
    <section id="start" class="start">
+    <!-- A SLOW FLOW OF LIGHT BEHIND THE CARD (WEBGL; WITHOUT IT, A PLAIN DARK FLOOR) -->
+    <canvas id="start_bg" class="start_bg" aria-hidden="true"></canvas>
     <div class="start_card">
      <div class="start_brand">
       <span class="brand_mark big app_logo" aria-hidden="true"></span>

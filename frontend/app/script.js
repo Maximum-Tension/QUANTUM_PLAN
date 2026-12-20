@@ -64,8 +64,8 @@ function
 		drawer_draw();
 	else if (app.view === "types")
 		types_draw();
-	else if (app.view === "settings")
-		settings_draw();
+
+	settings_draw();
 
 	DOM.GET.ID("undo_button").disabled = !app.undo.length || app.readonly;
 	DOM.GET.ID("redo_button").disabled = !app.redo.length || app.readonly;
@@ -86,7 +86,7 @@ function
 	view_show(name)
 {
 	app.view = name;
-	["map", "objects", "drawer", "vault", "types", "settings"].forEach(
+	["map", "objects", "drawer", "vault", "types"].forEach(
 		function(view)
 		{
 			DOM.GET.ID("view_" + view).hidden = view !== name;
@@ -194,7 +194,7 @@ function
 			);
 		}
 	);
-	window.addEventListener("resize", function() { send("win:state"); glass_send(); });
+	window.addEventListener("resize", function() { send("win:state"); glass_send(); if (app.page && app.page.motion === false) start_bg_update(); });
 	listen("state", state_apply);
 	listen("session_lock", project_lock);
 	listen("close_request", window_close);
@@ -221,6 +221,23 @@ function
 	if (app.te)
 	{
 		te_key(event);
+		return ;
+	}
+
+	/* THE SETTINGS WINDOW: ESC SHUTS IT, THE MAP'S KEYS WAIT */
+	if (app.settings && !modal_is_open())
+	{
+		if (key === "Escape")
+			settings_close(false);
+
+		return ;
+	}
+
+	/* CTRL + , : THE APP'S SETTINGS */
+	if (ctrl && event.key === ",")
+	{
+		event.preventDefault();
+		settings_open("app");
 		return ;
 	}
 
@@ -478,7 +495,9 @@ async function
 	document.addEventListener("keyup", on_key_up);
 	document.addEventListener("mousedown", function(event) { if (!menu_box.hidden && !menu_box.contains(event.target)) menu_close(); });
 	document.addEventListener("mousedown", function(event) { if (app.variant_pop && !app.variant_pop.contains(event.target)) variants_close(); });
-	document.querySelectorAll(".dock_button").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });
+	document.querySelectorAll(".dock_button[data-view]").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });
+	DOM.GET.ID("project_settings").addEventListener("click", function() { settings_open("project"); });
+	DOM.GET.ID("app_settings").addEventListener("click", function() { settings_open("app"); });
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
 	DOM.GET.ID("lock_button").addEventListener("click", project_lock);
 	search_start();
