@@ -183,7 +183,7 @@ Reports, manuals and notes, each one linked to the objects it is about. A file d
 
 ## Locking
 
-The `.lock` and `.bak` files are hidden, so Explorer does not show them. They stay next to the project (not in `%TEMP%`) because the other PCs must see them.
+The `.lock` file is hidden, so Explorer does not show it. It stays next to the project (not in `%TEMP%`) because the other PCs must see it.
 
 The lock button, and **`WIN` + `L`**, save what can be saved, close the project and forget its key. Opening it again tries the USB keys plugged in first; only when none opens it does it ask for the password (or the recovery code). Closing the window with changes not saved asks first.
 
@@ -229,7 +229,7 @@ The project is in PNG chunks of its own, which every picture viewer skips:
 
 Saving writes the data again and **copies the files as they are**, so a 500 MB driver is never encrypted twice. Turning protection on or off is the one time every part is written again. A file nobody uses any more is dropped at the next save. A file added goes in at once, where `IEND` was.
 
-Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map's last ten states, each one a project of its own with the same ways in.
+Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map's last ten states, each one a project of its own with the same ways in. **They are in `%TEMP%\QUANTUM_PLAN\` on the PC that saved**, named after the project with a number from its folder (`test.qplan.png.76581222.bak1`), so two projects of the same name stay apart. Backups an older version left next to a project move there on the next save. To go back, copy one out and rename it to `.qplan.png`. Windows' disk cleanup can empty `%TEMP%`, so copy out the ones you want to keep.
 
 ---
 

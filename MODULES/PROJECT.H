@@ -32,8 +32,8 @@
 |*|                                                                          |*|
 |*| A HIDDEN FILE NEXT TO IT, .lock, SAYS WHO HAS IT OPEN, SO A SECOND       |*|
 |*| PERSON OPENS IT READ-ONLY (IT IS NOT IN %TEMP%: THE OTHER PCS MUST SEE   |*|
-|*| IT). EVERY SAVE KEEPS THE DATA OF THE ONE BEFORE IN .bak1 (UP TO .bak10, |*|
-|*| HIDDEN TOO): THE MAP'S LAST TEN STATES.                                  |*|
+|*| IT). EVERY SAVE KEEPS THE DATA OF THE ONE BEFORE IN .bak1 (UP TO .bak10) |*|
+|*| IN %TEMP%\QUANTUM_PLAN\: THE MAP'S LAST TEN STATES, ON THIS PC.          |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -122,6 +122,15 @@
 #include <ctype.h>
 /******* "^^^^^^^^^"
  * int	toupper(int);
+ */
+#include <wctype.h>
+/******* "^^^^^^^^^^"
+ * wint_t	towlower(wint_t);
+ */
+#include <windows.h>
+/******* "^^^^^^^^^^^"
+ * DWORD	GetTempPathW(DWORD, LPWSTR);
+ * BOOL	CreateDirectoryW(LPCWSTR, LPSECURITY_ATTRIBUTES);
  */
 #include "USBKEY.H"
 /******* "^^^^^^^^^"
@@ -414,6 +423,64 @@ static WCHAR *
 		swprintf(RESULT, SIZE, L"%ls%ls", PATH, TEXT);
 
 	return (RESULT);
+}
+
+/*
+ * WHERE A PROJECT'S BACKUP GOES: %TEMP%\QUANTUM_PLAN\, THE PROJECT'S FILE
+ * NAME, A NUMBER MADE FROM ITS WHOLE PATH (TWO PROJECTS OF ONE NAME IN TWO
+ * FOLDERS STAY APART), THEN ".bak3". THE FOLDER IS MADE IF IT IS NOT THERE.
+ */
+static WCHAR *
+	LOCALFUNCTION__BACKUP_PATH(const WCHAR *PATH, DWORD AT)
+{
+	WCHAR			TEMP[MAX_PATH + 1];
+	const WCHAR		*NAME;
+	const WCHAR		*ONE;
+	unsigned long	HASH;
+	WCHAR			*RESULT;
+	size_t			SIZE;
+	DWORD			LENGTH;
+
+	LENGTH = GetTempPathW(MAX_PATH + 1, TEMP);
+
+	if ((LENGTH == 0) || (LENGTH > MAX_PATH))
+		return (NULL);
+
+	/* FNV-1A OF THE PATH, CAPITALS OR NOT */
+	HASH = 2166136261UL;
+
+	for (ONE = PATH; *ONE; ONE++)
+	{
+		HASH ^= (unsigned long)towlower(*ONE);
+		HASH = (HASH * 16777619UL) & 0XFFFFFFFFUL;
+	}
+
+	NAME = PATH;
+
+	for (ONE = PATH; *ONE; ONE++)
+		if ((*ONE == L'\\') || (*ONE == L'/'))
+			NAME = ONE + 1;
+
+	SIZE = wcslen(TEMP) + wcslen(NAME) + 48;
+	RESULT = (WCHAR *)malloc(SIZE * sizeof(WCHAR));
+
+	if (RESULT == NULL)
+		return (NULL);
+
+	swprintf(RESULT, SIZE, L"%lsQUANTUM_PLAN", TEMP);
+	CreateDirectoryW(RESULT, NULL);
+	swprintf(RESULT, SIZE, L"%lsQUANTUM_PLAN\\%ls.%08lx.bak%lu", TEMP, NAME, HASH, AT);
+	return (RESULT);
+}
+
+/* WHERE BACKUPS WERE BEFORE: NEXT TO THE PROJECT, HIDDEN (".bak3") */
+static WCHAR *
+	LOCALFUNCTION__BACKUP_OLD(const WCHAR *PATH, DWORD AT)
+{
+	WCHAR	NAME[32];
+
+	swprintf(NAME, 32, L".bak%lu", AT);
+	return (LOCALFUNCTION__PATH_PLUS(PATH, NAME));
 }
 
 /* THE ENCRYPTED EXTRA DATA OF A SECTION: HEAD, KIND, ID (52 BYTES) */
@@ -1802,7 +1869,8 @@ static void
 /*
  * .bak9 -> .bak10, ... .bak1 -> .bak2, THEN THE SAVED FILE'S PICTURE, HEAD
  * AND DATA (NOT ITS FILES: THEY STAY IN THE PROJECT) -> .bak1. A BACKUP IS A
- * PROJECT FILE OF ITS OWN, WITH THE SAME WAYS IN.
+ * PROJECT FILE OF ITS OWN, WITH THE SAME WAYS IN. THEY ARE IN
+ * %TEMP%\QUANTUM_PLAN\; OLD ONES NEXT TO THE PROJECT ARE MOVED THERE FIRST.
  */
 static void
 	LOCALFUNCTION__BACKUP(
@@ -1812,7 +1880,6 @@ static void
 	)
 {
 	const S_SECTION	*DATA;
-	WCHAR			NAME[32];
 	WCHAR			*FROM;
 	WCHAR			*TO;
 	unsigned char	*BUFFER;
@@ -1820,27 +1887,42 @@ static void
 	DWORD			AT;
 	int				OK;
 
-	for (AT = PROJECT_BACKUPS; AT > 1; AT--)
+	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
 	{
-		swprintf(NAME, 32, L".bak%lu", AT - 1);
-		FROM = LOCALFUNCTION__PATH_PLUS(PATH, NAME);
-		swprintf(NAME, 32, L".bak%lu", AT);
-		TO = LOCALFUNCTION__PATH_PLUS(PATH, NAME);
+		FROM = LOCALFUNCTION__BACKUP_OLD(PATH, AT);
+		TO = LOCALFUNCTION__BACKUP_PATH(PATH, AT);
 
-		/* BACKUPS FROM BEFORE THEY WERE HIDDEN GET HIDDEN ON THE WAY */
+		/* ANOTHER DRIVE (THE SHARE): COPIED, THEN THE OLD ONE IS GONE */
 		if (
 			(FROM != NULL) &&
 			(TO != NULL) &&
-			MoveFileExW(FROM, TO, MOVEFILE_REPLACE_EXISTING)
+			(GetFileAttributesW(FROM) != INVALID_FILE_ATTRIBUTES) &&
+			MoveFileExW(
+				FROM,
+				TO,
+				MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED
+			)
 		)
-			SetFileAttributesW(TO, FILE_ATTRIBUTE_HIDDEN);
+			SetFileAttributesW(TO, FILE_ATTRIBUTE_NORMAL);
+
+		free(FROM);
+		free(TO);
+	}
+
+	for (AT = PROJECT_BACKUPS; AT > 1; AT--)
+	{
+		FROM = LOCALFUNCTION__BACKUP_PATH(PATH, AT - 1);
+		TO = LOCALFUNCTION__BACKUP_PATH(PATH, AT);
+
+		if ((FROM != NULL) && (TO != NULL))
+			MoveFileExW(FROM, TO, MOVEFILE_REPLACE_EXISTING);
 
 		free(FROM);
 		free(TO);
 	}
 
 	DATA = LOCALFUNCTION__DATA_OF(INDEX);
-	TO = LOCALFUNCTION__PATH_PLUS(PATH, L".bak1");
+	TO = LOCALFUNCTION__BACKUP_PATH(PATH, 1);
 	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
 
 	if ((DATA == NULL) || (TO == NULL) || (BUFFER == NULL))
@@ -1856,7 +1938,7 @@ static void
 		0,
 		NULL,
 		CREATE_ALWAYS,
-		FILE_ATTRIBUTE_HIDDEN,
+		FILE_ATTRIBUTE_NORMAL,
 		NULL
 	);
 
@@ -2384,14 +2466,20 @@ static int
 static void
 	LOCALFUNCTION__RESLOT_BACKUPS(const S_WRITE *HOW)
 {
-	WCHAR	NAME[32];
 	WCHAR	*PATH;
 	DWORD	AT;
 
 	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
 	{
-		swprintf(NAME, 32, L".bak%lu", AT);
-		PATH = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, NAME);
+		PATH = LOCALFUNCTION__BACKUP_PATH(G_PROJECT.PATH, AT);
+
+		if (PATH != NULL)
+			LOCALFUNCTION__RESLOT(PATH, HOW);
+
+		free(PATH);
+
+		/* OLD ONES NEXT TO IT, NOT MOVED YET (NO SAVE SINCE) */
+		PATH = LOCALFUNCTION__BACKUP_OLD(G_PROJECT.PATH, AT);
 
 		if (PATH != NULL)
 			LOCALFUNCTION__RESLOT(PATH, HOW);
@@ -2400,18 +2488,22 @@ static void
 	}
 }
 
-/* .bak1 ... .bak10 ARE DELETED: THEY ARE NOT ENCRYPTED */
+/* .bak1 ... .bak10 ARE DELETED (IN %TEMP% AND OLD ONES): THEY ARE NOT ENCRYPTED */
 static void
 	LOCALFUNCTION__BACKUPS_DROP(void)
 {
-	WCHAR	NAME[32];
 	WCHAR	*PATH;
 	DWORD	AT;
 
 	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
 	{
-		swprintf(NAME, 32, L".bak%lu", AT);
-		PATH = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, NAME);
+		PATH = LOCALFUNCTION__BACKUP_PATH(G_PROJECT.PATH, AT);
+
+		if (PATH != NULL)
+			DeleteFileW(PATH);
+
+		free(PATH);
+		PATH = LOCALFUNCTION__BACKUP_OLD(G_PROJECT.PATH, AT);
 
 		if (PATH != NULL)
 			DeleteFileW(PATH);
