@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/09/30 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/20 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /* ---------------------------------------------------------------------------
@@ -240,6 +240,49 @@ WEBVIEW_API void
 
 		if (dlg->lpVtbl->SetOptions(dlg, opts) != S_OK)
 			goto error_dlg;
+
+		/* A TITLE OF ITS OWN (ELSE WINDOWS' "OPEN" / "SAVE AS") */
+		if (title != NULL && *title != '\0')
+		{
+			WCHAR	*wtitle = webview_to_utf16(title);
+
+			if (wtitle != NULL)
+			{
+				dlg->lpVtbl->SetTitle(dlg, wtitle);
+				GlobalFree(wtitle);
+			}
+		}
+
+		/*
+		 * arg: THE FILE NAME IT STARTS WITH. ITS ENDING ("Test.qplan.png":
+		 * EVERYTHING FROM THE FIRST DOT) IS THE FILE TYPE, NEXT TO "ALL FILES".
+		 */
+		if (arg != NULL && *arg != '\0')
+		{
+			WCHAR		*wname = webview_to_utf16(arg);
+			WCHAR		spec[128];
+			const WCHAR	*dot;
+
+			if (wname != NULL)
+			{
+				dlg->lpVtbl->SetFileName(dlg, wname);
+				dot = wcschr(wname, L'.');
+
+				if (dot != NULL && dot[1] != L'\0' && wcslen(dot) < 100)
+				{
+					COMDLG_FILTERSPEC	types[2];
+
+					swprintf(spec, 128, L"*%ls", dot);
+					types[0].pszName = spec;
+					types[0].pszSpec = spec;
+					types[1].pszName = L"*.*";
+					types[1].pszSpec = L"*.*";
+					dlg->lpVtbl->SetFileTypes(dlg, 2, types);
+				}
+
+				GlobalFree(wname);
+			}
+		}
 
 		if (dlg->lpVtbl->Show(dlg, w->priv.hwnd) != S_OK)
 			goto error_dlg;

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/20 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -679,15 +679,11 @@ static void
 	else if ((KIND != NULL) && (strcmp(KIND, "save") == 0))
 		TYPE = WEBVIEW_DIALOG_TYPE_SAVE;
 
-	webview_dialog(
-		WINDOW,
-		TYPE,
-		FLAGS,
-		TEXT_OR(TITLE, "Open"),
-		NULL,
-		RESULT,
-		sizeof(RESULT)
-	);
+	/* SAVING: THE SECOND ARGUMENT IS THE FILE NAME IT STARTS WITH, NOT A TITLE */
+	if (TYPE == WEBVIEW_DIALOG_TYPE_SAVE)
+		webview_dialog(WINDOW, TYPE, FLAGS, NULL, TITLE, RESULT, sizeof(RESULT));
+	else
+		webview_dialog(WINDOW, TYPE, FLAGS, TITLE, NULL, RESULT, sizeof(RESULT));
 	JSON_INIT(&JSON);
 
 	if (RESULT[0] != '\0')
