@@ -25,6 +25,11 @@
  "children": [],
  "actions": [
   {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 2},
+  {"id": "serial", "connector": "serial", "dir": "both", "count": 1},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
  ]
 }
  ]]></metadata>

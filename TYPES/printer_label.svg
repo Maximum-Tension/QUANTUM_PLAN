@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "printer_label",
+ "name": {"en": "Label printer", "tr": "Etiket yazıcı"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "label_size", "label": {"en": "Label size", "tr": "Etiket boyutu"}, "type": "text"},
+  {"key": "driver", "label": {"en": "Driver name", "tr": "Sürücü adı"}, "type": "text"},
+  {"key": "shared_from", "label": {"en": "Shared from", "tr": "Paylaşan PC"}, "type": "object"},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "variant_of": "printer",
+ "ports": [
+  {"id": "usb", "connector": "usb_b", "dir": "in", "count": 1},
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M10 22c0-6 4-10 10-10h24c6 0 10 4 10 10v18H10z"/>
+  <path d="M10 40h44v6H10z"/>
+  <path d="M22 46v12h20V46" style="stroke: var(--qp_accent, #F5B731)"/>
+  <path d="M27 51h10M27 55h6" opacity=".55"/>
+  <circle cx="46" cy="22" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

@@ -46,7 +46,7 @@ const	ROOM_COLORS = [
 	"#8E93A0", "#F5B731", "#E0762E", "#E5484D", "#D16BD9", "#7B6CF6",
 	"#3D8BFF", "#2FBFAE", "#4CD486"
 ];
-const	LINK_KINDS = ["ethernet", "fiber", "wifi", "vpn", "power", "phone"];
+const	LINK_QUICK = ["rj45", "hdmi", "vga", "dp", "usb_a", "usb_c", "schuko", "c13", "wifi"]; /* THE RIGHT CLICK MENU OF A CABLE */
 
 const	ed = {
 	cam: {x: 0, y: 0, z: 1},
@@ -57,6 +57,7 @@ const	ed = {
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
 	gesture: null,
+	cable_kind: "rj45", /* THE CONNECTOR NEW CABLES GET (SET IN THE RIGHT PANEL WHILE THE CABLE TOOL IS ON) */
 	drawing: null, /* A CABLE BEING DRAWN, CLICK BY CLICK: {from, points, now, target, resume} */
 	point: null, /* THE CABLE POINT UNDER THE MOUSE: {link, index, tip, x, y} */
 	clipboard: null,
@@ -289,7 +290,11 @@ function
 function
 	item_node_update(item, group)
 {
-	group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
+	/* A DRAWING'S POINTS ARE ALREADY MAP PLACES: IT IS NOT MOVED BY ITS BOX */
+	if (item.kind === "draw")
+		group.removeAttribute("transform");
+	else
+		group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
 
 	if (item.kind === "room")
 	{
@@ -439,7 +444,12 @@ function
 	return ({x: Math.round(previous.x + Math.cos(angle) * length), y: Math.round(previous.y + Math.sin(angle) * length)});
 }
 
-/* WHERE A LINE FROM AN ITEM'S CENTRE TOWARD (TX, TY) LEAVES ITS BOX */
+/*
+** WHERE A LINE FROM AN ITEM'S CENTRE TOWARD (TX, TY) LEAVES ITS BOX. AN
+** OBJECT'S BOX GOES DOWN OVER ITS NAME, SO A CABLE DOES NOT CROSS IT.
+*/
+const	LABEL_ROOM = 26; /* HOW FAR AN OBJECT'S NAME REACHES UNDER IT */
+
 function
 	edge_point(item, tx, ty)
 {
@@ -447,15 +457,17 @@ function
 	const	cy = item.y + item.h / 2;
 	const	dx = tx - cx;
 	const	dy = ty - cy;
-	const	half_w = item.w / 2 + 6;
-	const	half_h = item.h / 2 + 6;
+	const	left = item.x - 6;
+	const	right = item.x + item.w + 6;
+	const	top = item.y - 6;
+	const	bottom = item.y + item.h + 6 + (item.kind === "object" ? LABEL_ROOM : 0);
 
 	if (dx === 0 && dy === 0)
 		return ({x: cx, y: cy});
 
 	const	scale = Math.min(
-		dx !== 0 ? half_w / Math.abs(dx) : Infinity,
-		dy !== 0 ? half_h / Math.abs(dy) : Infinity
+		dx > 0 ? (right - cx) / dx : (dx < 0 ? (left - cx) / dx : Infinity),
+		dy > 0 ? (bottom - cy) / dy : (dy < 0 ? (top - cy) / dy : Infinity)
 	);
 
 	return ({x: cx + dx * scale, y: cy + dy * scale});
@@ -578,7 +590,7 @@ function
 	const	label = group.children[4];
 
 	group.style.display = "";
-	group.setAttribute("class", "link kind_" + (link.kind || "ethernet") + (ed.link === link.id ? " selected" : ""));
+	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (ed.link === link.id ? " selected" : ""));
 	group.children[0].setAttribute("d", path.d);
 	group.children[1].setAttribute("d", path.d);
 	group.children[2].setAttribute("cx", path.a.x);
@@ -586,9 +598,11 @@ function
 	group.children[3].setAttribute("cx", path.b.x);
 	group.children[3].setAttribute("cy", path.b.y);
 
-	/* THE SMALL DOTS ARE ONLY WHERE A CABLE MEETS AN OBJECT */
-	group.children[2].style.display = a ? "" : "none";
-	group.children[3].style.display = b ? "" : "none";
+	/* THE SMALL DOTS ARE ONLY WHERE A CABLE MEETS AN OBJECT; A PLUG HIDES THEM */
+	group.children[2].style.display = a && !connector_of(link.kind).plug ? "" : "none";
+	group.children[3].style.display = b && !connector_of(link_connector(link, "to")).plug ? "" : "none";
+	plug_place(group.children[5], link_connector(link, "from"), path.all[0], path.all[1], !!a);
+	plug_place(group.children[6], link_connector(link, "to"), path.all[path.all.length - 1], path.all[path.all.length - 2], !!b);
 
 	/* ITS NAME, ON ITS LONGEST PIECE */
 	if (link.label)
@@ -604,6 +618,58 @@ function
 	}
 	else
 		label.style.display = "none";
+}
+
+/*
+** A CABLE END'S PLUG: ITS FACE, UPRIGHT (AS IF IT POINTED AT US), JUST
+** OUTSIDE THE OBJECT ALONG THE CABLE; ON A LOOSE END, ON THE TIP ITSELF.
+*/
+const	PLUG_SCALE = 0.85;
+const	PLUG_OUT = 11; /* HOW FAR FROM THE OBJECT'S EDGE ITS MIDDLE STANDS */
+
+function
+	plug_place(node, kind, tip, next, on_object)
+{
+	const	one = CONNECTORS[kind];
+	const	art = one.plug || connector_sign(kind);
+	var		at = {x: tip.x, y: tip.y};
+
+	if (node.dataset.kind !== kind)
+	{
+		node.innerHTML = art;
+		node.dataset.kind = kind;
+	}
+
+	if (on_object && next)
+	{
+		const	length = Math.hypot(next.x - tip.x, next.y - tip.y);
+		const	out = Math.min(PLUG_OUT, length / 2);
+
+		if (length > 0.01)
+			at = {x: tip.x + (next.x - tip.x) / length * out, y: tip.y + (next.y - tip.y) / length * out};
+	}
+
+	node.setAttribute("transform", "translate(" + at.x.toFixed(1) + " " + at.y.toFixed(1) + ") scale(" + (one.plug ? PLUG_SCALE : PLUG_SCALE * 0.8) + ")");
+	node.setAttribute("class", "plug_end group_" + one.group);
+}
+
+/* A CABLE'S CONNECTOR: THE OTHER END FOLLOWS UNLESS IT WAS AN ADAPTER; PORTS THAT NO LONGER FIT ARE LET GO */
+function
+	link_kind_set(link, kind)
+{
+	link.kind = kind;
+
+	["from", "to"].forEach(
+		function(end)
+		{
+			const	item = link[end] ? item_of(link[end]) : null;
+			const	port = item && link[end + "_port"] ? port_find(object_of(item.object), link[end + "_port"]) : null;
+
+			if (port && port.connector !== link_connector(link, end))
+				link[end + "_port"] = null;
+		}
+	);
+	link_ports_auto(link);
 }
 
 /* DRAWS THE MAP: NEW ITEMS GET NODES, GONE ONES LOSE THEM, ALL ARE UPDATED */
@@ -670,6 +736,8 @@ function
 				label.appendChild(svg("rect", {y: -9, height: 18, rx: 4}));
 				label.appendChild(svg("text", {y: 4, "text-anchor": "middle"}));
 				node.appendChild(label);
+				node.appendChild(svg("g", {class: "plug_end"}));
+				node.appendChild(svg("g", {class: "plug_end"}));
 				ed.link_nodes[link.id] = node;
 				layer_links.appendChild(node);
 			}
@@ -958,6 +1026,16 @@ function
 		overlay_svg.appendChild(svg("circle", {class: "ov_pivot" + (ed.point.tip ? " tip" : ""), cx: at.x, cy: at.y, r: 5}));
 	}
 
+	/* THE POINT A LINE'S END SNAPPED ONTO */
+	const	mark = gesture && gesture.kind === "draw_line" ? gesture.mark : (!gesture && ed.tool === "line" ? ed.line_mark : null);
+
+	if (mark)
+	{
+		const	at = to_screen(mark);
+
+		overlay_svg.appendChild(svg("circle", {class: "ov_snap", cx: at.x, cy: at.y, r: 4.5}));
+	}
+
 	if (gesture && gesture.guides)
 	{
 		gesture.guides.forEach(
@@ -991,7 +1069,7 @@ function
 {
 	if (add)
 	{
-		ids.forEach(
+		group_expand(ids).forEach(
 			function(id)
 			{
 				const	at = ed.selection.indexOf(id);
@@ -1004,8 +1082,88 @@ function
 		);
 	}
 	else
-		ed.selection = ids.slice();
+		ed.selection = group_expand(ids);
 
+	ed.link = null;
+	selection_changed();
+}
+
+/*
+** A GROUP (CTRL + G ON LINES, STROKES, TEXTS, FRAMES): ITS ITEMS SHARE A
+** "group" ID, SO PICKING ONE PICKS THEM ALL, AND THEY MOVE AS ONE.
+*/
+function
+	group_expand(ids)
+{
+	const	map = current_map();
+	const	out = ids.slice();
+
+	if (!map)
+		return (out);
+
+	ids.forEach(
+		function(id)
+		{
+			const	item = item_of(id);
+
+			if (!item || !item.group)
+				return ;
+
+			map.items.forEach(
+				function(other)
+				{
+					if (other.group === item.group && out.indexOf(other.id) < 0)
+						out.push(other.id);
+				}
+			);
+		}
+	);
+	return (out);
+}
+
+/* A COPY OF A GROUPED ITEM GOES INTO A NEW GROUP OF ITS OWN (WITH THE OTHER COPIES) */
+function
+	group_copy(copy, groups)
+{
+	if (!copy.group)
+		return ;
+
+	if (!groups[copy.group])
+		groups[copy.group] = uid();
+
+	copy.group = groups[copy.group];
+}
+
+/* PICKS ITEMS EXACTLY AS GIVEN, NOT THEIR WHOLE GROUPS (THE LAYERS LIST) */
+function
+	select_exact(ids, add)
+{
+	if (!add)
+		ed.selection = ids.slice();
+	else
+	{
+		ids.forEach(
+			function(id)
+			{
+				const	at = ed.selection.indexOf(id);
+
+				if (at >= 0)
+					ed.selection.splice(at, 1);
+				else
+					ed.selection.push(id);
+			}
+		);
+	}
+
+	ed.link = null;
+	selection_changed();
+}
+
+/* PICKS ONE ITEM ALONE, EVEN INSIDE A GROUP (A DOUBLE CLICK ON IT) */
+function
+	select_one(id)
+{
+	ed.selection = [id];
 	ed.link = null;
 	selection_changed();
 }
@@ -1053,6 +1211,20 @@ function
 		}
 	);
 	viewport.className = "viewport tool_" + name;
+
+	/* THE CABLE TOOL SHOWS WHAT THE NEXT CABLE WILL BE, ON THE RIGHT */
+	if (app.doc && (name === "link") !== !!ed.tool_panel)
+	{
+		ed.tool_panel = name === "link";
+
+		if (name === "link")
+		{
+			ed.selection = [];
+			ed.link = null;
+		}
+
+		selection_changed();
+	}
 }
 
 /* ****************************** CHANGES ******************************* */
@@ -1122,7 +1294,16 @@ function
 function
 	group_selection()
 {
-	const	items = selected_items().filter(function(item) { return (item.kind === "object"); });
+	const	all = selected_items();
+	const	items = all.filter(function(item) { return (item.kind === "object"); });
+
+	/* NOT ONLY OBJECTS (LINES, STROKES, TEXTS, FRAMES): THEY BECOME ONE GROUP */
+	if (all.length >= 2 && items.length < all.length)
+	{
+		group_items(all);
+		return ;
+	}
+
 	const	map = current_map();
 	var		made = null;
 
@@ -1178,10 +1359,35 @@ function
 		select([made.id], false);
 }
 
+/* PUTS ITEMS IN ONE GROUP (A GROUP INSIDE IS TAKEN IN WHOLE) */
+function
+	group_items(items)
+{
+	if (app.readonly)
+		return ;
+
+	const	id = uid();
+
+	change(function() { items.forEach(function(item) { item.group = id; }); });
+	select(items.map(function(item) { return (item.id); }), false);
+}
+
 /* THE OPPOSITE: WHAT IS IN THE SELECTED GROUP STANDS ON THE MAP AGAIN */
 function
 	ungroup_selection()
 {
+	const	grouped = selected_items().filter(function(one) { return (one.group); });
+
+	if (grouped.length)
+	{
+		if (app.readonly)
+			return ;
+
+		change(function() { grouped.forEach(function(one) { delete one.group; }); });
+		selection_changed();
+		return ;
+	}
+
 	const	item = selected_items()[0];
 	const	map = current_map();
 	const	group = item && item.kind === "object" ? object_of(item.object) : null;
@@ -1290,6 +1496,7 @@ function
 {
 	const	map = current_map();
 	const	twins = {};
+	const	groups = {};
 	const	made = [];
 
 	change(
@@ -1304,6 +1511,7 @@ function
 					copy.x += dx;
 					copy.y += dy;
 					item_moved(copy, dx, dy);
+					group_copy(copy, groups);
 
 					if (item.kind === "object" && object_of(item.object))
 					{
@@ -1378,6 +1586,7 @@ function
 	const	dx = Math.round(at.x - box.x - box.w / 2);
 	const	dy = Math.round(at.y - box.y - box.h / 2);
 	const	twins = {};
+	const	groups = {};
 	const	made = [];
 
 	change(
@@ -1392,6 +1601,7 @@ function
 					item.x += dx;
 					item.y += dy;
 					item_moved(item, dx, dy);
+					group_copy(item, groups);
 
 					if (item.kind === "object")
 					{
@@ -1731,6 +1941,163 @@ function
 	return ({dx: dx, dy: dy, guides: guides});
 }
 
+/* THE POINTS A LINE'S END CAN SNAP ONTO, ON THE MAP NOW */
+function
+	snap_targets(skip_ids)
+{
+	const	map = current_map();
+	const	targets = [];
+
+	map.items.forEach(
+		function(item)
+		{
+			if (skip_ids.indexOf(item.id) >= 0)
+				return ;
+
+			if (item.kind === "draw")
+			{
+				const	first = item.points[0];
+				const	last = item.points[item.points.length - 1];
+
+				targets.push({x: first[0], y: first[1]});
+				targets.push({x: last[0], y: last[1]});
+				return ;
+			}
+
+			[0, 0.5, 1].forEach(
+				function(fx)
+				{
+					[0, 0.5, 1].forEach(
+						function(fy)
+						{
+							targets.push({x: item.x + item.w * fx, y: item.y + item.h * fy});
+						}
+					);
+				}
+			);
+		}
+	);
+
+	return (targets);
+}
+
+/*
+** WHERE A LINE'S END SNAPS: FIRST ONTO A POINT (THE ENDS OF OTHER LINES AND
+** STROKES, THE CORNERS, EDGE MIDDLES AND CENTRES OF FRAMES AND OBJECTS), ELSE
+** ON EACH AXIS ONTO THE SAME X OR Y AS ONE OF THOSE POINTS. {x, y, guides, mark}
+*/
+function
+	point_snap(world, skip_ids, from)
+{
+	const	reach = SNAP_PX * 1.5 / ed.cam.z;
+	const	targets = snap_targets(skip_ids);
+	var		best = null;
+	var		best_x = null;
+	var		best_y = null;
+
+	/* THE OTHER END OF THE LINE ITSELF: STRAIGHT ACROSS OR UP AND DOWN */
+	if (from)
+		targets.push({x: from.x, y: from.y, own: true});
+
+	targets.forEach(
+		function(target)
+		{
+			const	distance = Math.hypot(target.x - world.x, target.y - world.y);
+			const	ax = Math.abs(target.x - world.x);
+			const	ay = Math.abs(target.y - world.y);
+
+			if (!target.own && distance <= reach && (!best || distance < best.distance))
+				best = {distance: distance, target: target};
+
+			if (ax <= reach && (!best_x || ax < best_x.distance))
+				best_x = {distance: ax, target: target};
+
+			if (ay <= reach && (!best_y || ay < best_y.distance))
+				best_y = {distance: ay, target: target};
+		}
+	);
+
+	if (best)
+		return ({x: Math.round(best.target.x * 10) / 10, y: Math.round(best.target.y * 10) / 10, guides: [], mark: best.target});
+
+	const	at = {x: Math.round(world.x), y: Math.round(world.y), guides: [], mark: null};
+
+	if (best_x)
+	{
+		at.x = best_x.target.x;
+		at.guides.push({a: {x: at.x, y: best_x.target.y}, b: {x: at.x, y: at.y}});
+	}
+
+	if (best_y)
+	{
+		at.y = best_y.target.y;
+		at.guides.push({a: {x: best_y.target.x, y: at.y}, b: {x: at.x, y: at.y}});
+	}
+
+	return (at);
+}
+
+/*
+** SNAPPING WITH SHIFT: THE END STAYS ON ITS LINE FROM START (ONE OF 8
+** DIRECTIONS) AND SLIDES ALONG IT ONTO A POINT THAT LIES ON IT, ELSE TO
+** WHERE IT MEETS THE X OR Y OF A POINT. {x, y, guides, mark}
+*/
+function
+	ray_snap(start, end)
+{
+	const	reach = SNAP_PX * 1.5 / ed.cam.z;
+	const	length = Math.hypot(end.x - start.x, end.y - start.y);
+	const	targets = snap_targets([]);
+	var		best = null;
+
+	if (length < 1)
+		return ({x: end.x, y: end.y, guides: [], mark: null});
+
+	const	ux = (end.x - start.x) / length;
+	const	uy = (end.y - start.y) / length;
+
+	function
+		offer(at, target, exact)
+	{
+		const	along = (at.x - start.x) * ux + (at.y - start.y) * uy;
+		const	distance = Math.abs(along - length);
+
+		if (along <= 0 || distance > reach)
+			return ;
+
+		/* A POINT ON THE LINE WINS OVER A LINING UP */
+		if (!best || (exact && !best.exact) || (exact === best.exact && distance < best.distance))
+			best = {distance: distance, exact: exact, at: {x: start.x + ux * along, y: start.y + uy * along}, target: target};
+	}
+
+	targets.forEach(
+		function(target)
+		{
+			const	along = (target.x - start.x) * ux + (target.y - start.y) * uy;
+			const	off = Math.abs((target.x - start.x) * uy - (target.y - start.y) * ux);
+
+			if (off <= 0.5)
+				offer({x: start.x + ux * along, y: start.y + uy * along}, target, true);
+
+			if (Math.abs(ux) > 0.01)
+				offer({x: target.x, y: start.y + uy * (target.x - start.x) / ux}, target, false);
+
+			if (Math.abs(uy) > 0.01)
+				offer({x: start.x + ux * (target.y - start.y) / uy, y: target.y}, target, false);
+		}
+	);
+
+	if (!best)
+		return ({x: end.x, y: end.y, guides: [], mark: null});
+
+	const	at = {x: Math.round(best.at.x * 10) / 10, y: Math.round(best.at.y * 10) / 10};
+
+	if (best.exact)
+		return ({x: at.x, y: at.y, guides: [], mark: best.target});
+
+	return ({x: at.x, y: at.y, guides: [{a: {x: best.target.x, y: best.target.y}, b: at}], mark: null});
+}
+
 /*
 ** THE POINTS A CLICK AT WORLD ADDS TO A CABLE BEING DRAWN: SHIFT KEEPS IT
 ** TO 8 DIRECTIONS FROM THE LAST POINT, CTRL MAKES A RIGHT ANGLE (ACROSS,
@@ -1848,19 +2215,24 @@ function
 			{
 				old.points = flat.reverse();
 				old.from = target;
+				old.from_port = null;
 				made = old;
 			}
 			else if (old)
 			{
 				old.points = flat;
 				old.to = target;
+				old.to_port = null;
 				made = old;
 			}
 			else
 			{
-				made = {id: uid(), from: drawing.from, to: target, kind: "ethernet", label: "", points: flat};
+				/* WHAT THE CABLE TOOL IS SET TO (THE RIGHT PANEL WHILE IT IS ON) */
+				made = {id: uid(), from: drawing.from, to: target, kind: ed.cable_kind, label: "", points: flat};
 				current_map().links.push(made);
 			}
+
+			link_ports_auto(made);
 		}
 	);
 	return (made);
@@ -2010,7 +2382,9 @@ function
 
 	if (ed.tool === "line")
 	{
-		ed.gesture = {kind: "draw_line", a: {x: Math.round(world.x), y: Math.round(world.y)}, b: {x: Math.round(world.x), y: Math.round(world.y)}, width: 2.5};
+		const	start = event.ctrlKey ? {x: Math.round(world.x), y: Math.round(world.y)} : point_snap(world, [], null);
+
+		ed.gesture = {kind: "draw_line", a: {x: start.x, y: start.y}, b: {x: start.x, y: start.y}, width: 2.5, guides: []};
 		return ;
 	}
 
@@ -2206,6 +2580,19 @@ function
 	const	gesture = ed.gesture;
 
 	ed.mouse_world = world;
+
+	/* THE LINE TOOL SHOWS WHERE A LINE WOULD START (WHAT IT SNAPS ONTO) */
+	if (!gesture && ed.tool === "line")
+	{
+		const	snapped = event.ctrlKey ? null : point_snap(world, [], null);
+		const	mark = snapped ? snapped.mark : null;
+
+		if (JSON.stringify(mark) !== JSON.stringify(ed.line_mark))
+		{
+			ed.line_mark = mark;
+			overlay_draw();
+		}
+	}
 
 	if (!gesture && ed.drawing)
 	{
@@ -2427,7 +2814,32 @@ function
 	{
 		const	end = {x: Math.round(world.x), y: Math.round(world.y)};
 
-		gesture.b = event.shiftKey ? angle_lock(gesture.a, end) : end;
+		/* SHIFT: 8 DIRECTIONS; CTRL: NO SNAPPING; ELSE IT SNAPS (POINTS, THEN X / Y) */
+		gesture.guides = [];
+		gesture.mark = null;
+
+		if (event.shiftKey && event.ctrlKey)
+			gesture.b = angle_lock(gesture.a, end);
+		else if (event.shiftKey)
+		{
+			/* 8 DIRECTIONS, AND STILL SNAPS ALONG THAT DIRECTION */
+			const	snapped = ray_snap(gesture.a, angle_lock(gesture.a, end));
+
+			gesture.b = {x: snapped.x, y: snapped.y};
+			gesture.guides = snapped.guides;
+			gesture.mark = snapped.mark;
+		}
+		else if (event.ctrlKey)
+			gesture.b = end;
+		else
+		{
+			const	snapped = point_snap(world, [], gesture.a);
+
+			gesture.b = {x: snapped.x, y: snapped.y};
+			gesture.guides = snapped.guides;
+			gesture.mark = snapped.mark;
+		}
+
 		overlay_draw();
 		return ;
 	}
@@ -2613,6 +3025,13 @@ function
 	if (hit.kind !== "item" || !hit.item)
 		return ;
 
+	/* IN A GROUP, A DOUBLE CLICK PICKS THE ONE LINE OR TEXT ALONE */
+	if (hit.item.group && hit.item.kind !== "object" && ed.selection.length > 1)
+	{
+		select_one(hit.item.id);
+		return ;
+	}
+
 	if (hit.item.kind === "object")
 	{
 		object_double_click(object_of(hit.item.object), {x: event.clientX, y: event.clientY});
@@ -2654,10 +3073,10 @@ function
 			items.push({label: t(1181), icon: "link", run: function() { change(function() { link.points = []; }); }});
 
 		items.push("-");
-		LINK_KINDS.forEach(
+		LINK_QUICK.forEach(
 			function(kind)
 			{
-				items.push({label: t(140 + LINK_KINDS.indexOf(kind)), icon: "link", run: function() { change(function() { link_of(hit.id).kind = kind; }); }});
+				items.push({label: local(CONNECTORS[kind].name), icon: "link", run: function() { change(function() { link_kind_set(link_of(hit.id), kind); }); }});
 			}
 		);
 		items.push("-");
@@ -2683,8 +3102,14 @@ function
 		if (hit.item.kind === "object")
 			items.push({label: t(1175), icon: "down", run: function() { objects_export(selected_items().filter(function(one) { return (one.kind === "object"); }).map(function(one) { return (object_of(one.object)); })); }});
 
-		if (ed.selection.length > 1)
-			items.push({label: t(1150), icon: "library", keys: "Ctrl G", run: group_selection});
+		const	picked = selected_items();
+		const	only_objects = picked.every(function(one) { return (one.kind === "object"); });
+
+		if (picked.length > 1 && !(hit.item.group && picked.every(function(one) { return (one.group === hit.item.group); })))
+			items.push({label: t(only_objects ? 1150 : 1195), icon: "library", keys: "Ctrl G", run: group_selection});
+
+		if (picked.some(function(one) { return (one.group); }))
+			items.push({label: t(1196), icon: "library", keys: "Ctrl Shift G", run: ungroup_selection});
 
 		if (ed.selection.length === 1 && hit.item.kind === "object" && type_of(object_of(hit.item.object).type).meta.group)
 			items.push({label: t(1151), icon: "library", keys: "Ctrl Shift G", run: ungroup_selection});

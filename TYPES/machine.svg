@@ -18,7 +18,11 @@
   {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
  ],
  "children": ["plc"],
- "actions": []
+ "actions": [],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1},
+  {"id": "serial", "connector": "serial", "dir": "both", "count": 1}
+ ]
 }
  ]]></metadata>
  <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">

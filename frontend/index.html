@@ -85,6 +85,9 @@
    <symbol id="i_save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
    <symbol id="i_lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
    <symbol id="i_down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
+   <symbol id="i_up" viewBox="0 0 24 24"><path d="M12 20V8M7 13l5-5 5 5M5 4h14"/></symbol>
+   <symbol id="i_te_ellipse" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6.5"/></symbol>
+   <symbol id="i_te_pen" viewBox="0 0 24 24"><path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v7.4"/></symbol>
    <symbol id="i_open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol>
    <symbol id="i_chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
    <symbol id="i_undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></symbol>
@@ -270,6 +273,7 @@
         <svg class="icon"><use href="#i_search"/></svg>
         <input id="type_search" type="text" data-lang-placeholder="104" placeholder="Find a type"/>
        </div>
+       <button id="type_new" class="button" type="button"><svg class="icon"><use href="#i_edit"/></svg><span data-lang="1234">New type</span></button>
        <button id="type_import" class="button primary" type="button"><svg class="icon"><use href="#i_plus"/></svg><span data-lang="501">Import .svg types</span></button>
       </div>
       <p class="muted wide_note" data-lang="502">Each type is one .svg file: its picture, and in its metadata its fields, what can go inside it and what a double click does. Export one, change it, import it back.</p>

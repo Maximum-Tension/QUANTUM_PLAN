@@ -20,7 +20,10 @@
   {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true}
  ],
  "children": [],
- "actions": []
+ "actions": [],
+ "ports": [
+  {"id": "usb", "connector": "usb_c", "dir": "both", "count": 1}
+ ]
 }
  ]]></metadata>
  <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">

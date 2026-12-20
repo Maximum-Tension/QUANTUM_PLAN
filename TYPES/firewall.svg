@@ -26,6 +26,12 @@
  "children": [],
  "actions": [
   {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "port", "connector": "rj45", "dir": "both", "count": 8, "label": {"en": "Port", "tr": "Port"}},
+  {"id": "console", "connector": "serial", "dir": "both", "count": 1, "label": {"en": "Console", "tr": "Konsol"}},
+  {"id": "usb", "connector": "usb_a", "dir": "in", "count": 1},
+  {"id": "power", "connector": "c13", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
  ]
 }
  ]]></metadata>

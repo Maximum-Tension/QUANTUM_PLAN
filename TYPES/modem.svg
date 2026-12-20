@@ -27,6 +27,11 @@
  "children": [],
  "actions": [
   {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "dsl", "connector": "rj11", "dir": "in", "count": 1, "label": {"en": "DSL line", "tr": "DSL hattı"}},
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 4, "label": {"en": "LAN", "tr": "LAN"}},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
  ]
 }
  ]]></metadata>

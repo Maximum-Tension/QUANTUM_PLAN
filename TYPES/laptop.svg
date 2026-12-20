@@ -27,6 +27,14 @@
   {"id": "inway", "label": {"en": "Connect (INWAY)", "tr": "Bağlan (INWAY)"}, "run": "inway", "target": "{hostname|ip}", "icon": "inway"},
   {"id": "rdp", "label": {"en": "Remote Desktop", "tr": "Uzak Masaüstü"}, "run": "rdp", "target": "{ip|hostname}", "icon": "rdp"},
   {"id": "shares", "label": {"en": "Open shared folders", "tr": "Paylaşılanları aç"}, "run": "folder", "path": "\\\\{hostname|ip}", "icon": "folder"}
+ ],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1},
+  {"id": "hdmi", "connector": "hdmi", "dir": "out", "count": 1},
+  {"id": "usb", "connector": "usb_a", "dir": "in", "count": 2},
+  {"id": "usb_c", "connector": "usb_c", "dir": "both", "count": 2},
+  {"id": "audio", "connector": "jack", "dir": "both", "count": 1, "label": {"en": "Audio", "tr": "Ses"}},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
  ]
 }
  ]]></metadata>

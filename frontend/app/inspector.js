@@ -857,31 +857,259 @@ function
 	links.forEach(
 		function(link)
 		{
-			const	other = item_of(link.from === item.id ? link.to : link.from);
-			const	row = el("div", "file_row");
-			const	kind = el("select", "input");
+			const	end = link.from === item.id ? "from" : "to";
+			const	other = item_of(end === "from" ? link.to : link.from);
+			const	port = link[end + "_port"] ? port_find(object_of(item.object), link[end + "_port"]) : null;
+			const	row = el("button", "file_row link_row");
 
-			row.innerHTML = icon("link");
+			/* A CLICK OPENS THAT CABLE */
+			row.type = "button";
+			row.innerHTML = connector_icon(link_connector(link, end));
 			row.appendChild(el("span", null, other ? object_label(object_of(other.object)) : t(1194)));
-			kind.style.width = "120px";
-			LINK_KINDS.forEach(
-				function(name, index)
-				{
-					const	option = el("option", null, t(140 + index));
-
-					option.value = name;
-					kind.appendChild(option);
-				}
-			);
-			kind.value = link.kind || "ethernet";
-			kind.disabled = app.readonly;
-			kind.addEventListener("change", function() { change(function() { link.kind = kind.value; }); });
-			row.appendChild(kind);
+			row.appendChild(el("small", null, port ? port_text(port) : t(1206)));
+			row.addEventListener("click", function() { select_link(link.id); });
 			list.appendChild(row);
 		}
 	);
 	box.appendChild(list);
 	return (box);
+}
+
+/*
+** THE PORTS OF AN OBJECT: EACH ONE, WHICH WAY, AND WHAT IS PLUGGED INTO IT
+** (A CLICK OPENS THAT CABLE). ITS OWN EXTRA PORTS CAN BE ADDED AND REMOVED.
+*/
+function
+	ports_card(object)
+{
+	const	ports = ports_of(object);
+	const	box = card(t(1208));
+	const	list = el("div", "stack");
+
+	if (!ports.length && app.readonly)
+		return (null);
+
+	ports.forEach(
+		function(port)
+		{
+			const	user = port_user(object.id, port.key, null);
+			const	row = el("div", "file_row port_row" + (user ? " used" : ""));
+			const	other = user ? user.map.items.find(function(one) { return (one.id === user.link[user.end === "from" ? "to" : "from"]); }) : null;
+
+			row.innerHTML = connector_icon(port.connector);
+			row.appendChild(el("span", null, port_text(port)));
+			row.appendChild(el("small", "port_dir", t(port.dir === "in" ? 1210 : (port.dir === "out" ? 1211 : 1212))));
+
+			if (user)
+			{
+				const	go = el("button", "port_user", other ? object_label(object_of(other.object)) : t(1194));
+
+				go.type = "button";
+				go.addEventListener(
+					"click",
+					function()
+					{
+						if (user.map.id !== app.map_id)
+							map_show(user.map.id);
+
+						select_link(user.link.id);
+					}
+				);
+				row.appendChild(go);
+			}
+			else
+				row.appendChild(el("small", "port_free", t(1209)));
+
+			/* ITS OWN PORT (NOT THE TYPE'S): THE FIRST OF IT CAN TAKE ALL OF THEM AWAY */
+			if (port.own && port.n === 1 && !app.readonly)
+				row.appendChild(button("icon_button small", "trash", null, function() { change(function() { object.ports = object.ports.filter(function(def) { return (def !== port.def); }); }); }));
+
+			list.appendChild(row);
+		}
+	);
+	box.appendChild(list);
+
+	if (!app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button", "plus", t(1213), function() { port_add_ask(object); }));
+
+	return (box);
+}
+
+/* ASKS FOR A NEW PORT OF AN OBJECT: ITS PLUG, WHICH WAY, HOW MANY, A NAME */
+function
+	port_add_ask(object)
+{
+	const	body = el("div", "stack");
+	const	grid = el("div", "fields");
+	const	dir = el("select", "input");
+	const	count = el("input", "input");
+	const	label = el("input", "input");
+	var		kind = "usb_a";
+
+	body.appendChild(connector_grid(kind, function(value) { kind = value; }, false));
+	[["in", 1210], ["out", 1211], ["both", 1212]].forEach(
+		function(pair)
+		{
+			const	option = el("option", null, t(pair[1]));
+
+			option.value = pair[0];
+			dir.appendChild(option);
+		}
+	);
+	dir.value = "both";
+	count.type = "number";
+	count.min = 1;
+	count.max = 64;
+	count.value = 1;
+	grid.appendChild(el("label", null, t(1225)));
+	grid.appendChild(dir);
+	grid.appendChild(el("label", null, t(1215)));
+	grid.appendChild(count);
+	grid.appendChild(el("label", null, t(1224)));
+	grid.appendChild(label);
+	body.appendChild(grid);
+	modal_open({
+		title: t(1213),
+		body: body,
+		buttons: [
+			{text: t(901), run: function() { modal_close(); }},
+			{
+				text: t(1213),
+				kind: "primary",
+				run: function()
+				{
+					const	def = {id: "own_" + uid().slice(0, 8), connector: kind, dir: dir.value, count: clamp(Number(count.value) || 1, 1, 64)};
+
+					if (label.value.trim())
+						def.label = {en: label.value.trim(), tr: label.value.trim()};
+
+					modal_close();
+					change(
+						function()
+						{
+							object.ports = Array.isArray(object.ports) ? object.ports : [];
+							object.ports.push(def);
+						}
+					);
+				}
+			}
+		]
+	});
+	modal_layer.querySelector(".modal").style.width = "560px";
+}
+
+/*
+** EVERY CONNECTOR AS A BUTTON WITH ITS PLUG, BY FAMILY; ONE IS PICKED.
+** WITH same: A FIRST BUTTON "THE SAME PLUG" (VALUE "").
+*/
+function
+	connector_grid(value, on_pick, same)
+{
+	const	node = el("div", "connector_grid");
+
+	function
+		pick(id, button_node)
+	{
+		node.querySelectorAll(".connector_button.active").forEach(function(one) { one.classList.remove("active"); });
+		button_node.classList.add("active");
+		on_pick(id);
+	}
+
+	if (same)
+	{
+		const	one = el("button", "connector_button same" + (!value ? " active" : ""));
+
+		one.type = "button";
+		one.appendChild(el("span", null, t(1204)));
+		one.addEventListener("click", function() { pick("", one); });
+		node.appendChild(one);
+	}
+
+	CONNECTOR_GROUPS.forEach(
+		function(group)
+		{
+			const	ids = Object.keys(CONNECTORS).filter(function(id) { return (CONNECTORS[id].group === group); });
+
+			node.appendChild(el("div", "connector_family", t(1216 + CONNECTOR_GROUPS.indexOf(group))));
+			ids.forEach(
+				function(id)
+				{
+					const	one = el("button", "connector_button" + (value === id ? " active" : ""));
+
+					one.type = "button";
+					one.title = local(CONNECTORS[id].name);
+					one.innerHTML = connector_icon(id);
+					one.appendChild(el("span", null, local(CONNECTORS[id].name)));
+					one.disabled = app.readonly;
+					one.addEventListener("click", function() { pick(id, one); });
+					node.appendChild(one);
+				}
+			);
+		}
+	);
+	return (node);
+}
+
+/* A BUTTON SHOWING A CONNECTOR; A CLICK OPENS THE GRID TO PICK ANOTHER */
+function
+	connector_button(value, on_pick, same)
+{
+	const	node = el("button", "input connector_pick");
+
+	node.type = "button";
+
+	if (value)
+	{
+		node.innerHTML = connector_icon(value);
+		node.appendChild(el("span", null, local(CONNECTORS[connector_id(value)].name)));
+	}
+	else
+		node.appendChild(el("span", null, t(1204)));
+
+	node.disabled = app.readonly;
+	node.addEventListener(
+		"click",
+		function()
+		{
+			const	body = connector_grid(value, function(id) { modal_close(); on_pick(id); }, same);
+
+			modal_open({title: t(1202), body: body, buttons: [{text: t(901), run: function() { modal_close(); }}]});
+			modal_layer.querySelector(".modal").style.width = "640px";
+		}
+	);
+	return (node);
+}
+
+/* WHICH PORT ONE END OF A CABLE IS IN: A LIST OF THE OBJECT'S PORTS THAT FIT */
+function
+	port_select(link, end)
+{
+	const	item = link[end] ? item_of(link[end]) : null;
+	const	object = item ? object_of(item.object) : null;
+	const	kind = link_connector(link, end);
+	const	node = el("select", "input");
+	const	none = el("option", null, t(1206));
+
+	if (!object || !CONNECTORS[kind].plug)
+		return (null);
+
+	none.value = "";
+	node.appendChild(none);
+	ports_of(object).forEach(
+		function(port)
+		{
+			const	user = port_user(object.id, port.key, link);
+			const	option = el("option", null, port_text(port) + (user ? " · " + t(1207) : ""));
+
+			option.value = port.key;
+			option.disabled = port.connector !== kind || !!user;
+			node.appendChild(option);
+		}
+	);
+	node.value = link[end + "_port"] || "";
+	node.disabled = app.readonly;
+	node.addEventListener("change", function() { change(function() { link[end + "_port"] = node.value || null; }); });
+	return (node);
 }
 
 /* NOTES OF AN OBJECT */
@@ -1213,6 +1441,12 @@ function
 		return ;
 	}
 
+	if (ed.tool === "link" && !items.length)
+	{
+		inspector_cable_tool();
+		return ;
+	}
+
 	if (items.length > 1)
 	{
 		const	box = card(t(840, items.length));
@@ -1247,7 +1481,7 @@ function
 
 			fields.appendChild(fields_grid(object));
 			inspector_box.appendChild(fields);
-			[children_card(object, object_window), photos_card(object), actions_card(object), links_card(item), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
+			[children_card(object, object_window), photos_card(object), actions_card(object), links_card(item), ports_card(object), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
 				function(node)
 				{
 					if (node)
@@ -1273,30 +1507,38 @@ function
 {
 	const	box = card(t(842));
 	const	grid = el("div", "fields");
-	const	kind = el("select", "input");
 	const	name = el("input", "input");
-	const	a = item_of(link.from);
-	const	b = item_of(link.to);
 	const	bends = (link.points || []).length;
 
-	grid.appendChild(el("label", null, t(843)));
-	grid.appendChild(el("span", null, a ? object_label(object_of(a.object)) : t(1194)));
-	grid.appendChild(el("label", null, t(844)));
-	grid.appendChild(el("span", null, b ? object_label(object_of(b.object)) : t(1194)));
-	LINK_KINDS.forEach(
-		function(name, index)
-		{
-			const	option = el("option", null, t(140 + index));
+	/* ITS PLUG, AND THE OTHER END'S WHEN IT IS AN ADAPTER CABLE (HDMI TO DVI ...) */
+	grid.appendChild(el("label", null, t(1202)));
+	grid.appendChild(connector_button(connector_id(link.kind), function(id) { change(function() { link_kind_set(link, id); }); }, false));
+	grid.appendChild(el("label", null, t(1203)));
+	grid.appendChild(connector_button(link.kind_b ? connector_id(link.kind_b) : "", function(id) { change(function() { link.kind_b = id || null; link_kind_set(link, link.kind); }); }, true));
 
-			option.value = name;
-			kind.appendChild(option);
+	/* EACH END: THE OBJECT, AND WHICH OF ITS PORTS */
+	[["from", 843], ["to", 844]].forEach(
+		function(pair)
+		{
+			const	end = pair[0];
+			const	item = link[end] ? item_of(link[end]) : null;
+			const	object = item ? object_of(item.object) : null;
+			const	cell = el("div", "link_end");
+			const	ports = port_select(link, end);
+
+			cell.appendChild(el("b", null, object ? object_label(object) : t(1194)));
+
+			if (ports)
+				cell.appendChild(ports);
+
+			/* A PLUG THE OBJECT HAS NO FREE PORT FOR */
+			if (object && CONNECTORS[link_connector(link, end)].plug && !link[end + "_port"] && !port_pick(object, link_connector(link, end), "both", link))
+				cell.appendChild(el("small", "warn", t(1214, local(CONNECTORS[link_connector(link, end)].name))));
+
+			grid.appendChild(el("label", null, t(pair[1])));
+			grid.appendChild(cell);
 		}
 	);
-	kind.value = link.kind || "ethernet";
-	kind.disabled = app.readonly;
-	kind.addEventListener("change", function() { change(function() { link.kind = kind.value; }); });
-	grid.appendChild(el("label", null, t(845)));
-	grid.appendChild(kind);
 
 	/* ITS NAME, SHOWN ON THE CABLE ITSELF */
 	name.value = link.label || "";
@@ -1320,6 +1562,17 @@ function
 		row.appendChild(button("button danger", "trash", t(136), delete_selection));
 	}
 
+	inspector_box.appendChild(box);
+}
+
+/* WHILE THE CABLE TOOL IS ON: WHAT THE NEXT CABLE WILL BE */
+function
+	inspector_cable_tool()
+{
+	const	box = card(t(1200));
+
+	box.appendChild(el("p", "muted small", t(1201)));
+	box.appendChild(connector_grid(ed.cable_kind, function(id) { ed.cable_kind = id; }, false));
 	inspector_box.appendChild(box);
 }
 

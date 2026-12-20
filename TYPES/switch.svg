@@ -27,7 +27,11 @@
  "actions": [
   {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
  ],
- "ports": 24
+ "ports": [
+  {"id": "port", "connector": "rj45", "dir": "both", "count": 24, "label": {"en": "Port", "tr": "Port"}},
+  {"id": "sfp", "connector": "sfp", "dir": "both", "count": 2},
+  {"id": "power", "connector": "c13", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
 }
  ]]></metadata>
  <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">

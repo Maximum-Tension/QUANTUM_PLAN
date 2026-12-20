@@ -27,6 +27,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 - [How To Use](#how-to-use)
   - [The Map](#the-map)
   - [Objects In Objects](#objects-in-objects)
+  - [Cables And Ports](#cables-and-ports)
   - [Packs](#packs)
   - [Photos](#photos)
   - [Objects In And Out](#objects-in-and-out)
@@ -38,6 +39,8 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
   - [Appearance](#appearance)
 - [The Project File](#the-project-file)
 - [Types](#types)
+  - [Variants](#variants)
+  - [The Type Editor](#the-type-editor)
   - [Actions](#actions)
 - [SCOPE](#scope)
 - [What Comes Next](#what-comes-next)
@@ -94,7 +97,7 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | `V`                                   | Move: select, drag, resize                                                   |
 | `H`, or hold `SPACE`                  | Hand: drag the view                                                          |
 | `F`                                   | Draw a frame: everything inside it moves with it                             |
-| `L`, `SHIFT`                          | Draw a line (walls, a desk ...), `SHIFT`: in 8 directions                    |
+| `L`, `SHIFT`, `CTRL`                  | Line, it snaps; `SHIFT`: 8 directions, `CTRL`: free                          |
 | `P`                                   | Pencil: draw or write anything                                               |
 | `T`                                   | Write a text on the map                                                      |
 | `C`                                   | Cable: click an object, click the map for every bend, click the other object |
@@ -120,11 +123,11 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | **`CTRL` + `S`**                      | Save                                                                         |
 | `CTRL` + `K`                          | Search everything (the top bar)                                              |
 | `ESC`                                 | Back to Move, then select nothing                                            |
-| `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Pack together, unpack                                                        |
+| `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Group lines and texts, or pack objects; undo it                              |
 
 Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected.
 
-A cable is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phone line**, each in its own colour. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
+**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
 
 **Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
 
@@ -132,7 +135,17 @@ A cable is **Ethernet**, **Fiber**, **Wi-Fi**, **VPN**, **Power** or **Phone lin
 
 Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
 
+## Cables And Ports
+
+A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial, SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is.
+
+**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card). An **adapter cable** has another plug on its **other end** (HDMI to DVI).
+
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+
 ## Packs
+
+**Lines snap** like in Figma: an end jumps onto the end of another line or stroke, or onto the corners, edge middles and centres of frames and objects (a small ring shows it), else it lines up on the same X or Y. Hold `SHIFT` for 8 directions (it still snaps along that direction), `CTRL` to draw freely. Select a few lines, strokes, texts or frames and press **`CTRL` + `G`**: they become **one group** that is picked and moved as one. Double click one line inside it to pick it alone. In **Layers** the group is one row with its items under it: the row picks the whole group, an item's row picks only that item, and **`CTRL` + `SHIFT` + `G`** takes the group apart.
 
 For things packed together: select a few objects on the map (a case, its monitor, its keyboard) and press **`CTRL` + `G`** (or right click > **Pack together**). They go into one **pack** where they stood; its picture is small copies of what is in it, and their connections now end at the pack.
 
@@ -254,6 +267,27 @@ The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** 
 * **`children`** are the type ids that can go inside it. **`placeable: false`** keeps a part (a RAM stick) off the maps.
 * **Draw with `currentColor`**, so the picture follows the theme. `style="fill: var(--qp_accent, #F5B731)"` is the amber.
 * **What goes into the page is cleaned first**: no scripts, no event attributes, no `<style>`, no links out of the file.
+* **`ports`** are its plugs: `{"id": "hdmi", "connector": "hdmi", "dir": "out", "count": 2}`. `dir` is `in`, `out` or `both`; a `label` names it (`WAN`, `PoE`).
+* **`variant_of`** makes it a variant of another type (an HP printer of `printer`).
+
+## Variants
+
+**Right click a type in Library** to see its variants: Printer has **HP printer**, **Brother printer** and **Label printer**. Drag one onto the map or double click it, the same as any type. A small number on a tile says how many variants it has, and a search finds them too.
+
+## The Type Editor
+
+**Types > New type**, **Edit** on a type, or **New variant** in its right click box opens the type editor. On the left a small drawing board: **rectangle** (`R`), **ellipse** (`O`), **line** (`L`), **pen** (`P`, click the corners, click the first one to close it, `ENTER` to end), **pencil** (`B`) and **text** (`T`). It draws on a 64 x 64 grid (`ALT`: off the grid, `SHIFT`: a square, a circle, 8 directions). Drag a shape to move it and its corners to stretch it; it keeps clean numbers, not transforms. Pick its fill and line (**the theme's colour**, **the accent** or a colour), thickness, see-through and corners, and bring it forward or back. **Add SVG picture** puts a FontAwesome icon (any plain .svg) in the middle.
+
+| Key                                      | What it does                     |
+| ---------------------------------------- | -------------------------------- |
+| `CTRL` + `Z`, `CTRL` + `Y`               | Undo, redo                       |
+| `CTRL` + `D`                             | A copy of the shape              |
+| Arrows, `SHIFT` + arrows                 | Nudge the shape                  |
+| `DELETE`                                 | Remove the shape                 |
+| `CTRL` + `S`                             | Save to the project              |
+| `ESC`                                    | Let go of the shape, then close  |
+
+On the right: its **names** (English, Turkish), **category**, **what it is a variant of**, its size on the map, its **fields** (name, kind, choices, an end date that is warned about) and its **ports**. **Save to project** keeps it in this project (over a built-in type of the same id); **Export** writes the .svg, so it can go into `TYPES\` and be built into the app for every project.
 
 ## Actions
 
@@ -296,7 +330,6 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 * **The vault**: every `secret` field of the project in one list, and **force connect** with the INWAY code. The window leaves screen captures (INWAY too) while a password is on it, and a copied password stays out of clipboard history (`MODULES\CLIPBOARD.H` is already in).
 * **NAS**: the project on the NAS, as on the SMB share.
 * **More types from photos of the real setups.**
-* **The type editor**: drawing a type's picture and its fields here, instead of in another program.
 
 ---
 

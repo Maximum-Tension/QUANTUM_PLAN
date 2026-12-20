@@ -329,6 +329,293 @@ function
 	);
 }
 
+/* ***************************** CONNECTORS ***************************** */
+
+/*
+** EVERY KIND OF CABLE END. group: ITS FAMILY (COLOUR OF THE CABLE). plug:
+** THE FACE OF THE PLUG, AS IF IT POINTED AT US, DRAWN AROUND 0,0 IN ABOUT
+** 24 x 16 (B: THE BODY, DARK; P: A PIN OR A HOLE, FILLED). NO plug: A
+** CABLE WITHOUT A PLUG (RADIO, VPN), DRAWN DASHED.
+*/
+const	PLUG_B = "class=\"plug_body\"";
+const	PLUG_P = "class=\"plug_pin\"";
+const	CONNECTOR_GROUPS = ["network", "video", "usb", "power", "audio", "other", "wireless"];
+const	CONNECTORS = {
+	rj45: {name: {en: "Ethernet (RJ45)", tr: "Ethernet (RJ45)"}, group: "network", plug:
+		"<path " + PLUG_B + " d=\"M-9 -8h18v12h-4v4h-10v-4h-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-6.5 -6h1v4.5h-1zM-4.8 -6h1v4.5h-1zM-3.1 -6h1v4.5h-1zM-1.4 -6h1v4.5h-1zM0.3 -6h1v4.5h-1zM2.0 -6h1v4.5h-1zM3.7 -6h1v4.5h-1zM5.4 -6h1v4.5h-1z\"/>"},
+	rj11: {name: {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, group: "network", plug:
+		"<path " + PLUG_B + " d=\"M-7 -7h14v10h-3v3h-8v-3h-3z\"/>" +
+		"<path " + PLUG_P + " d=\"M-3.8 -5h1.2v3.5h-1.2zM-1.8 -5h1.2v3.5h-1.2zM0.2 -5h1.2v3.5h-1.2zM2.2 -5h1.2v3.5h-1.2z\"/>"},
+	fiber: {name: {en: "Fiber (LC)", tr: "Fiber (LC)"}, group: "network", plug:
+		"<rect " + PLUG_B + " x=\"-11\" y=\"-6\" width=\"10\" height=\"12\" rx=\"1.5\"/><rect " + PLUG_B + " x=\"1\" y=\"-6\" width=\"10\" height=\"12\" rx=\"1.5\"/>" +
+		"<circle " + PLUG_P + " cx=\"-6\" cy=\"0\" r=\"2\"/><circle " + PLUG_P + " cx=\"6\" cy=\"0\" r=\"2\"/>"},
+	sfp: {name: {en: "SFP module", tr: "SFP modülü"}, group: "network", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-6\" width=\"20\" height=\"12\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-7\" y=\"-3\" width=\"5\" height=\"6\" rx=\"1\"/><rect " + PLUG_P + " x=\"2\" y=\"-3\" width=\"5\" height=\"6\" rx=\"1\"/>"},
+	hdmi: {name: {en: "HDMI", tr: "HDMI"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-11 -5h22v5l-3 4h-16l-3-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-8 -2.5h16v2.2l-1.6 2h-12.8l-1.6-2z\"/>"},
+	mini_hdmi: {name: {en: "Mini / micro HDMI", tr: "Mini / mikro HDMI"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-8 -4h16v3l-3 4h-10l-3-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-5 -1.6h10v1l-1.4 1.6h-7.2l-1.4-1.6z\"/>"},
+	dp: {name: {en: "DisplayPort", tr: "DisplayPort"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-10 -5h20v10h-16l-4-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-7 -2h14v3.5h-11.5l-2.5-2z\"/>"},
+	mini_dp: {name: {en: "Mini DisplayPort", tr: "Mini DisplayPort"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-7 -4h14v5l-3 3h-8l-3-3z\"/>" +
+		"<rect " + PLUG_P + " x=\"-4.5\" y=\"-1.5\" width=\"9\" height=\"2\" rx=\".6\"/>"},
+	vga: {name: {en: "VGA (D-sub)", tr: "VGA (D-sub)"}, group: "video", plug:
+		"<circle " + PLUG_B + " cx=\"-14\" cy=\"0\" r=\"2.4\"/><circle " + PLUG_B + " cx=\"14\" cy=\"0\" r=\"2.4\"/>" +
+		"<path " + PLUG_B + " d=\"M-11 -6h22l-2.5 12h-17z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-6\" cy=\"-3\" r=\".9\"/><circle cx=\"-3\" cy=\"-3\" r=\".9\"/><circle cx=\"0\" cy=\"-3\" r=\".9\"/><circle cx=\"3\" cy=\"-3\" r=\".9\"/><circle cx=\"6\" cy=\"-3\" r=\".9\"/>" +
+		"<circle cx=\"-5.5\" cy=\"0\" r=\".9\"/><circle cx=\"-2.5\" cy=\"0\" r=\".9\"/><circle cx=\"0.5\" cy=\"0\" r=\".9\"/><circle cx=\"3.5\" cy=\"0\" r=\".9\"/><circle cx=\"6.5\" cy=\"0\" r=\".9\" opacity=\"0\"/>" +
+		"<circle cx=\"-5\" cy=\"3\" r=\".9\"/><circle cx=\"-2\" cy=\"3\" r=\".9\"/><circle cx=\"1\" cy=\"3\" r=\".9\"/><circle cx=\"4\" cy=\"3\" r=\".9\"/></g>"},
+	dvi: {name: {en: "DVI", tr: "DVI"}, group: "video", plug:
+		"<circle " + PLUG_B + " cx=\"-15\" cy=\"0\" r=\"2.4\"/><circle " + PLUG_B + " cx=\"15\" cy=\"0\" r=\"2.4\"/>" +
+		"<path " + PLUG_B + " d=\"M-12 -6h24v9l-3 3h-18l-3-3z\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-9\" y=\"-3.5\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"-0.7\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"2.1\" width=\"11\" height=\"1.4\"/><rect x=\"5\" y=\"-0.7\" width=\"5\" height=\"1.4\"/></g>"},
+	usb_a: {name: {en: "USB-A", tr: "USB-A"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-5\" width=\"20\" height=\"10\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-8\" y=\"-3.5\" width=\"16\" height=\"3.5\"/>"},
+	usb_b: {name: {en: "USB-B (printer)", tr: "USB-B (yazıcı)"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-6 -4l2-3h8l2 3v10h-12z\"/>" +
+		"<path " + PLUG_P + " d=\"M-3 -2l1-1.5h4l1 1.5v5h-6z\"/>"},
+	usb_c: {name: {en: "USB-C", tr: "USB-C"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-9\" y=\"-4\" width=\"18\" height=\"8\" rx=\"4\"/>" +
+		"<rect " + PLUG_P + " x=\"-5.5\" y=\"-1\" width=\"11\" height=\"2\" rx=\"1\"/>"},
+	micro_usb: {name: {en: "Micro USB", tr: "Mikro USB"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-8 -3.5h16l-2 7h-12z\"/>" +
+		"<rect " + PLUG_P + " x=\"-5\" y=\"-1.5\" width=\"10\" height=\"1.6\"/>"},
+	mini_usb: {name: {en: "Mini USB", tr: "Mini USB"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-8 -4h16v3l-2 2v3h-12v-3l-2-2z\"/>" +
+		"<rect " + PLUG_P + " x=\"-5\" y=\"-1.5\" width=\"10\" height=\"1.8\"/>"},
+	lightning: {name: {en: "Lightning", tr: "Lightning"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-9\" y=\"-3\" width=\"18\" height=\"6\" rx=\"3\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-5\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"-2\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"1\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"4\" y=\"-1\" width=\"1.4\" height=\"2\"/></g>"},
+	receiver: {name: {en: "Wireless receiver (USB)", tr: "Kablosuz alıcı (USB)"}, group: "wireless", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-5\" width=\"20\" height=\"10\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-8\" y=\"-3.5\" width=\"16\" height=\"3.5\"/>" +
+		"<path class=\"plug_wave\" d=\"M-4 -9a6 6 0 0 1 8 0M-2 -7a3 3 0 0 1 4 0\"/>"},
+	schuko: {name: {en: "Power plug (Schuko)", tr: "Priz fişi (Schuko)"}, group: "power", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"8\"/>" +
+		"<circle " + PLUG_P + " cx=\"-3.5\" cy=\"0\" r=\"1.5\"/><circle " + PLUG_P + " cx=\"3.5\" cy=\"0\" r=\"1.5\"/>" +
+		"<path " + PLUG_P + " d=\"M-1.5 -8h3v2h-3zM-1.5 8h3v-2h-3z\"/>"},
+	c13: {name: {en: "Power (IEC C13 / C14)", tr: "Güç (IEC C13 / C14)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-9 -6h18v7l-4 5h-10l-4-5z\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-5.5\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"3.9\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"-0.8\" y=\"1\" width=\"1.6\" height=\"3.5\"/></g>"},
+	c5: {name: {en: "Power (cloverleaf C5)", tr: "Güç (yonca C5)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-2.6 -5.2a4 4 0 0 1 5.2 0a4 4 0 0 1 3.6 6.8a4 4 0 0 1 -6.2 3.6a4 4 0 0 1 -6.2 -3.6a4 4 0 0 1 3.6 -6.8z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"0\" cy=\"-3.5\" r=\"1.2\"/><circle cx=\"-3.5\" cy=\"1.5\" r=\"1.2\"/><circle cx=\"3.5\" cy=\"1.5\" r=\"1.2\"/></g>"},
+	c7: {name: {en: "Power (figure 8, C7)", tr: "Güç (8 şekli, C7)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-4 -5h8a5 5 0 0 1 0 10h-8a5 5 0 0 1 0-10z\"/>" +
+		"<circle " + PLUG_P + " cx=\"-4\" cy=\"0\" r=\"1.4\"/><circle " + PLUG_P + " cx=\"4\" cy=\"0\" r=\"1.4\"/>"},
+	dc: {name: {en: "DC barrel (adapter)", tr: "DC jak (adaptör)"}, group: "power", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"6.5\"/>" +
+		"<circle class=\"plug_wave\" cx=\"0\" cy=\"0\" r=\"3.2\"/><circle " + PLUG_P + " cx=\"0\" cy=\"0\" r=\"1.1\"/>"},
+	jack: {name: {en: "Audio jack (3.5 mm)", tr: "Ses jakı (3.5 mm)"}, group: "audio", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"6\"/>" +
+		"<circle " + PLUG_P + " cx=\"0\" cy=\"0\" r=\"2.2\"/>"},
+	xlr: {name: {en: "XLR", tr: "XLR"}, group: "audio", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"8\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-3.5\" cy=\"-2\" r=\"1.3\"/><circle cx=\"3.5\" cy=\"-2\" r=\"1.3\"/><circle cx=\"0\" cy=\"3.5\" r=\"1.3\"/><rect x=\"-1\" y=\"-8\" width=\"2\" height=\"2.5\"/></g>"},
+	serial: {name: {en: "Serial (RS-232, DB9)", tr: "Seri (RS-232, DB9)"}, group: "other", plug:
+		"<circle " + PLUG_B + " cx=\"-12\" cy=\"0\" r=\"2.2\"/><circle " + PLUG_B + " cx=\"12\" cy=\"0\" r=\"2.2\"/>" +
+		"<path " + PLUG_B + " d=\"M-9 -5h18l-2.2 10h-13.6z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-5\" cy=\"-2\" r=\".9\"/><circle cx=\"-2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"0\" cy=\"-2\" r=\".9\"/><circle cx=\"2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"5\" cy=\"-2\" r=\".9\"/>" +
+		"<circle cx=\"-3.7\" cy=\"1.8\" r=\".9\"/><circle cx=\"-1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"3.7\" cy=\"1.8\" r=\".9\"/></g>"},
+	sata: {name: {en: "SATA", tr: "SATA"}, group: "other", plug:
+		"<path " + PLUG_B + " d=\"M-10 -3h20v6h-17l-3-2z\"/>" +
+		"<rect " + PLUG_P + " x=\"-7\" y=\"-1\" width=\"14\" height=\"2\"/>"},
+	wifi: {name: {en: "Wi-Fi", tr: "Wi-Fi"}, group: "wireless"},
+	bluetooth: {name: {en: "Bluetooth", tr: "Bluetooth"}, group: "wireless", sign: "<path class=\"plug_wave\" d=\"M-7 -5a7 7 0 0 0 0 10M7 -5a7 7 0 0 1 0 10M-3.5 -2.5a3.5 3.5 0 0 0 0 5M3.5 -2.5a3.5 3.5 0 0 1 0 5\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"0\" r=\"1.6\"/>"},
+	vpn: {name: {en: "VPN / tunnel", tr: "VPN / tünel"}, group: "wireless", sign: "<path class=\"plug_wave\" d=\"M-3.5 -1v-3a3.5 3.5 0 0 1 7 0v3\"/><rect class=\"plug_body\" x=\"-5.5\" y=\"-1\" width=\"11\" height=\"8\" rx=\"1.5\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"3\" r=\"1.3\"/>"}
+};
+
+/* WHAT AN OLD PROJECT CALLED ITS CABLES */
+const	CONNECTOR_OLD = {ethernet: "rj45", power: "schuko", phone: "rj11"};
+
+/* THE CONNECTOR OF A NAME, OLD NAMES TOO (AN UNKNOWN ONE IS ETHERNET) */
+function
+	connector_id(name)
+{
+	if (CONNECTORS[name])
+		return (name);
+
+	if (CONNECTOR_OLD[name])
+		return (CONNECTOR_OLD[name]);
+
+	return ("rj45");
+}
+
+function
+	connector_of(name)
+{
+	return (CONNECTORS[connector_id(name)]);
+}
+
+/* THE SIGN OF A CABLE WITHOUT A PLUG (WI-FI WAVES, A LOCK FOR VPN ...) */
+function
+	connector_sign(id)
+{
+	const	one = CONNECTORS[connector_id(id)];
+
+	if (one.sign)
+		return (one.sign);
+
+	return ("<path class=\"plug_wave\" d=\"M-8 -1a11 11 0 0 1 16 0M-5 2.5a6.5 6.5 0 0 1 10 0\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"6\" r=\"1.6\"/>");
+}
+
+/* A CONNECTOR'S PLUG AS A SMALL <svg> (FOR LISTS AND BUTTONS) */
+function
+	connector_icon(name)
+{
+	const	id = connector_id(name);
+	const	one = CONNECTORS[id];
+
+	if (!one.plug)
+		return ("<svg viewBox=\"-12 -12 24 24\" class=\"plug group_" + one.group + "\">" + connector_sign(id) + "</svg>");
+
+	return ("<svg viewBox=\"-17 -12 34 24\" class=\"plug group_" + one.group + "\">" + one.plug + "</svg>");
+}
+
+/* ******************************** PORTS ******************************* */
+
+/*
+** A TYPE LISTS ITS PORTS: [{id, connector, dir, count, label}], dir IS "in",
+** "out" OR "both". AN OBJECT MAY ADD ITS OWN (object.ports, THE SAME WAY).
+** EACH ONE COUNTED APART HAS A KEY: "hdmi:1", "hdmi:2" ... A CABLE END
+** REMEMBERS THE KEY IT IS PLUGGED INTO (link.from_port, link.to_port).
+*/
+function
+	ports_of(object)
+{
+	const	out = [];
+
+	if (!object)
+		return (out);
+
+	const	own = Array.isArray(object.ports) ? object.ports : [];
+	const	type_ports = Array.isArray(type_of(object.type).meta.ports) ? type_of(object.type).meta.ports : [];
+
+	type_ports.concat(own).forEach(
+		function(def)
+		{
+			const	count = Math.max(1, Math.min(64, Number(def.count) || 1));
+
+			if (!def || !def.id)
+				return ;
+
+			for (var n = 1; n <= count; n++)
+				out.push({key: def.id + ":" + n, def: def, n: n, count: count, connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
+		}
+	);
+	return (out);
+}
+
+/* A PORT'S NAME: ITS LABEL OR ITS CONNECTOR, ITS NUMBER WHEN THERE ARE MORE */
+function
+	port_text(port)
+{
+	var		name = port.def.label ? local(port.def.label) : local(CONNECTORS[port.connector].name);
+
+	if (port.count > 1)
+		name += " " + port.n;
+
+	return (name);
+}
+
+/* THE PORT OF A KEY ON AN OBJECT, OR null */
+function
+	port_find(object, key)
+{
+	return (ports_of(object).find(function(port) { return (port.key === key); }) || null);
+}
+
+/* THE CONNECTOR AT ONE END OF A CABLE ("from" OR "to"; AN ADAPTER CABLE DIFFERS) */
+function
+	link_connector(link, end)
+{
+	if (end === "to" && link.kind_b)
+		return (connector_id(link.kind_b));
+
+	return (connector_id(link.kind));
+}
+
+/* THE CABLE PLUGGED INTO A PORT OF AN OBJECT, ON ANY MAP (BUT except), OR null */
+function
+	port_user(object_id, key, except)
+{
+	var		found = null;
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			map.links.forEach(
+				function(link)
+				{
+					if (found || link === except)
+						return ;
+
+					["from", "to"].forEach(
+						function(end)
+						{
+							const	item = map.items.find(function(one) { return (one.id === link[end]); });
+
+							if (item && item.object === object_id && link[end + "_port"] === key)
+								found = {link: link, map: map, end: end};
+						}
+					);
+				}
+			);
+		}
+	);
+	return (found);
+}
+
+/*
+** A FREE PORT FOR A CABLE END: THE SAME CONNECTOR, THE WAY IT WANTS FIRST
+** ("out" FOR THE START, "in" FOR THE END), ELSE ANY FREE ONE OF IT. OR null.
+*/
+function
+	port_pick(object, connector, want, except)
+{
+	const	free = ports_of(object).filter(
+		function(port)
+		{
+			return (port.connector === connector && !port_user(object.id, port.key, except));
+		}
+	);
+	const	best = free.find(function(port) { return (port.dir === want || port.dir === "both"); });
+
+	return (best || free[0] || null);
+}
+
+/* PLUGS A CABLE'S EMPTY ENDS INTO FREE PORTS OF THE OBJECTS THEY TOUCH */
+function
+	link_ports_auto(link)
+{
+	if (!CONNECTORS[link_connector(link, "from")].plug && !CONNECTORS[link_connector(link, "to")].plug)
+		return ;
+
+	[["from", "out"], ["to", "in"]].forEach(
+		function(pair)
+		{
+			const	end = pair[0];
+			const	item = link[end] ? item_of(link[end]) : null;
+			const	object = item ? object_of(item.object) : null;
+
+			if (!object || link[end + "_port"])
+				return ;
+
+			const	port = port_pick(object, link_connector(link, end), pair[1], link);
+
+			if (port)
+				link[end + "_port"] = port.key;
+		}
+	);
+}
+
 /* THE BUILT-IN TYPES, THEN THE PROJECT'S OWN (WHICH MAY REPLACE ONE) */
 function
 	types_load()
@@ -506,6 +793,9 @@ function
 		{
 			map.items = Array.isArray(map.items) ? map.items : [];
 			map.links = Array.isArray(map.links) ? map.links : [];
+
+			/* OLD CABLE KINDS (ethernet, power, phone) ARE CONNECTORS NOW */
+			map.links.forEach(function(link) { link.kind = connector_id(link.kind); });
 		}
 	);
 	return (doc);

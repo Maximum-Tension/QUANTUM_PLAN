@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "printer_hp",
+ "name": {"en": "HP printer", "tr": "HP yazıcı"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text", "default": "HP"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "driver", "label": {"en": "Driver name", "tr": "Sürücü adı"}, "type": "text"},
+  {"key": "driver_version", "label": {"en": "Driver version", "tr": "Sürücü sürümü"}, "type": "text"},
+  {"key": "shared_from", "label": {"en": "Shared from", "tr": "Paylaşan PC"}, "type": "object"},
+  {"key": "share_name", "label": {"en": "Share name", "tr": "Paylaşım adı"}, "type": "text"},
+  {"key": "toner", "label": {"en": "Toner / cartridge", "tr": "Toner / kartuş"}, "type": "text"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "variant_of": "printer",
+ "ports": [
+  {"id": "usb", "connector": "usb_b", "dir": "in", "count": 1},
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1},
+  {"id": "power", "connector": "c13", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M14 20l3-8h30l3 8"/>
+  <rect x="4" y="20" width="56" height="20" rx="8"/>
+  <path d="M16 40v12h32V40"/>
+  <path d="M22 46h20" opacity=".55"/>
+  <circle cx="49" cy="30" r="4.5"/>
+  <text x="15" y="33.5" font-family="Segoe UI, Arial, sans-serif" font-size="9" font-weight="700" style="fill: currentColor; stroke: none">HP</text>
+ </g>
+</svg>

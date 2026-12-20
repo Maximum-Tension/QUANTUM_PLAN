@@ -217,6 +217,19 @@ function
 	const	ctrl = event.ctrlKey || event.metaKey;
 	const	key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 
+	/* THE TYPE EDITOR HAS ITS OWN KEYS */
+	if (app.te)
+	{
+		te_key(event);
+		return ;
+	}
+
+	if (key === "Escape" && app.variant_pop)
+	{
+		variants_close();
+		return ;
+	}
+
 	if (key === "Escape")
 	{
 		if (!menu_box.hidden)
@@ -464,6 +477,7 @@ async function
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
 	document.addEventListener("mousedown", function(event) { if (!menu_box.hidden && !menu_box.contains(event.target)) menu_close(); });
+	document.addEventListener("mousedown", function(event) { if (app.variant_pop && !app.variant_pop.contains(event.target)) variants_close(); });
 	document.querySelectorAll(".dock_button").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
 	DOM.GET.ID("lock_button").addEventListener("click", project_lock);

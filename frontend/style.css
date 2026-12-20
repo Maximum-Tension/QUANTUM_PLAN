@@ -25,6 +25,7 @@
 	       --muted: #9A9AA3;
 	       --faint: #66666E;
 	      --accent: #F5B731; /* THE AMBER OF THE BRAND */
+	   --plug_fill: #24262D; /* THE BODY OF A PLUG */
 	  --accent_dim: rgba(245, 183, 49, 0.16);
 	 --accent_text: #FFD27A;
 	        --blue: #0D99FF; /* SELECTION, AS IN FIGMA */
@@ -820,6 +821,11 @@ select.input option
 	padding-left: 26px;
 }
 
+.layer_row.deep
+{
+	padding-left: 44px;
+}
+
 .layer_row .layer_icon
 {
 	       flex: none;
@@ -1015,7 +1021,7 @@ select.input option
 .link path.link_line
 {
 	        fill: none;
-	      stroke: #7C8190;
+	      stroke: var(--cable, #7C8190);
 	stroke-width: 1.6;
 }
 
@@ -1026,32 +1032,50 @@ select.input option
 	stroke-width: 12;
 }
 
-.link.kind_fiber path.link_line
+.link.group_network
 {
-	stroke: #F5B731;
+	--cable: #4AA3FF;
 }
 
-.link.kind_wifi path.link_line
+.link.group_video
 {
-	          stroke: #6FB7FF;
+	--cable: #B98CFF;
+}
+
+.link.group_usb
+{
+	--cable: #3DD6C3;
+}
+
+.link.group_power
+{
+	--cable: #FF7A6B;
+}
+
+.link.group_audio
+{
+	--cable: #7ED957;
+}
+
+.link.group_other
+{
+	--cable: #A0A4AE;
+}
+
+.link.group_wireless
+{
+	--cable: #6FB7FF;
+}
+
+.link.group_wireless path.link_line
+{
 	  stroke-linecap: round;
 	stroke-dasharray: 2 5;
 }
 
 .link.kind_vpn path.link_line
 {
-	          stroke: #E0A1FF;
 	stroke-dasharray: 8 5;
-}
-
-.link.kind_power path.link_line
-{
-	stroke: #FF7A6B;
-}
-
-.link.kind_phone path.link_line
-{
-	stroke: #4CD486;
 }
 
 .link.selected path.link_line
@@ -1060,9 +1084,90 @@ select.input option
 	stroke-width: 2.4;
 }
 
-.link circle
+.link > circle
 {
-	fill: #7C8190;
+	fill: var(--cable, #7C8190);
+}
+
+/* A CABLE END'S PLUG, SEEN FROM THE FRONT */
+.plug_end
+{
+	         color: var(--cable, #7C8190);
+	pointer-events: none;
+}
+
+.plug .plug_body,
+.plug_end .plug_body
+{
+	           fill: var(--plug_fill);
+	         stroke: currentColor;
+	   stroke-width: 1.2;
+	stroke-linejoin: round;
+}
+
+.plug .plug_pin,
+.plug_end .plug_pin
+{
+	  fill: currentColor;
+	stroke: none;
+}
+
+.plug .plug_wave,
+.plug_end .plug_wave
+{
+	          fill: none;
+	        stroke: currentColor;
+	  stroke-width: 1.3;
+	stroke-linecap: round;
+}
+
+.link.selected .plug_end
+{
+	color: var(--blue);
+}
+
+/* A PLUG IN A LIST OR A BUTTON */
+svg.plug
+{
+	    flex: none;
+	   width: 30px;
+	  height: 21px;
+	overflow: visible;
+}
+
+.plug.group_network
+{
+	color: #4AA3FF;
+}
+
+.plug.group_video
+{
+	color: #B98CFF;
+}
+
+.plug.group_usb
+{
+	color: #3DD6C3;
+}
+
+.plug.group_power
+{
+	color: #FF7A6B;
+}
+
+.plug.group_audio
+{
+	color: #7ED957;
+}
+
+.plug.group_other
+{
+	color: #A0A4AE;
+}
+
+.plug.group_wireless
+{
+	color: #6FB7FF;
 }
 
 .overlay .ov_select
@@ -2635,6 +2740,7 @@ html[data-theme="light"]
 	      --solid: #F3F3F5;
 	     --canvas: #EEF0F3;
 	   --panel_hi: rgba(255, 255, 255, 0.96);
+	  --plug_fill: #FFFFFF;
 	  --text_soft: #33363D;
 	 --accent_dim: rgba(245, 183, 49, 0.22);
 	 color-scheme: light;
@@ -2982,4 +3088,400 @@ html[data-icon="1"] .app_logo
 {
 	  fill: var(--accent);
 	stroke: var(--pop);
+}
+
+/* WHERE A LINE'S END SNAPPED */
+.overlay .ov_snap
+{
+	        fill: none;
+	      stroke: var(--accent);
+	stroke-width: 1.5;
+}
+
+/* CONNECTORS: A GRID OF PLUGS BY FAMILY, TO PICK ONE */
+.connector_grid
+{
+	                  gap: 6px;
+	              display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+}
+
+.connector_family
+{
+	         color: var(--faint);
+	     font-size: 11px;
+	    margin-top: 6px;
+	   grid-column: 1 / -1;
+	   font-weight: 600;
+	letter-spacing: .4px;
+	text-transform: uppercase;
+}
+
+.connector_button
+{
+	           gap: 4px;
+	          font: inherit;
+	         color: var(--text_soft);
+	        border: 1px solid transparent;
+	        cursor: pointer;
+	       display: flex;
+	       padding: 8px 4px 6px;
+	     font-size: 10.5px;
+	    background: rgba(var(--ink), 0.04);
+	    text-align: center;
+	   align-items: center;
+	   line-height: 1.2;
+	 border-radius: 10px;
+	flex-direction: column;
+}
+
+.connector_button:hover
+{
+	background: rgba(var(--ink), 0.08);
+}
+
+.connector_button.active
+{
+	       color: var(--text);
+	  background: rgba(245, 183, 49, 0.12);
+	border-color: var(--accent);
+}
+
+.connector_button.same
+{
+	    padding: 10px;
+	grid-column: 1 / -1;
+}
+
+.connector_pick
+{
+	        gap: 8px;
+	     cursor: pointer;
+	    display: flex;
+	 text-align: left;
+	align-items: center;
+}
+
+.connector_pick span
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* A CABLE END IN ITS PANEL: THE OBJECT, THEN ITS PORT */
+.link_end
+{
+	           gap: 6px;
+	       display: flex;
+	     min-width: 0;
+	flex-direction: column;
+}
+
+.link_end .warn,
+.warn
+{
+	color: #FF9F6B;
+}
+
+/* AN OBJECT'S CABLES AND PORTS */
+.link_row
+{
+	      font: inherit;
+	     width: 100%;
+	     color: inherit;
+	    border: 0;
+	    cursor: pointer;
+	text-align: left;
+}
+
+.link_row:hover
+{
+	background: rgba(var(--ink), 0.08);
+}
+
+.port_row .port_dir
+{
+	min-width: 54px;
+}
+
+.port_row .port_free
+{
+	color: var(--faint);
+}
+
+.port_row .port_user
+{
+	         font: inherit;
+	        color: var(--accent);
+	       border: 0;
+	       cursor: pointer;
+	      padding: 3px 8px;
+	     overflow: hidden;
+	    font-size: 12px;
+	    max-width: 120px;
+	   background: rgba(245, 183, 49, 0.14);
+	  white-space: nowrap;
+	border-radius: 7px;
+	text-overflow: ellipsis;
+}
+
+/* A LIBRARY TILE WITH VARIANTS: HOW MANY, IN ITS CORNER */
+.library_item
+{
+	position: relative;
+}
+
+.library_item .variant_count
+{
+	          top: 5px;
+	        right: 6px;
+	        color: var(--accent);
+	      padding: 1px 4px;
+	     position: absolute;
+	    min-width: 16px;
+	    font-size: 10px;
+	   background: rgba(245, 183, 49, 0.18);
+	  line-height: 14px;
+	border-radius: 8px;
+}
+
+/* THE VARIANTS OF A TYPE, ON A RIGHT CLICK IN THE LIBRARY */
+.variant_pop
+{
+	           gap: 10px;
+	         width: 300px;
+	        border: 1px solid var(--line_hi);
+	       z-index: 60;
+	       display: flex;
+	       padding: 14px;
+	      position: fixed;
+	      overflow: auto;
+	    max-height: 70vh;
+	    background: var(--pop);
+	    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+	 border-radius: 16px;
+	flex-direction: column;
+}
+
+/* THE TYPE EDITOR: ALL OF THE WINDOW */
+.te_layer
+{
+	          inset: 0;
+	        z-index: 50;
+	        display: flex;
+	        padding: 46px 18px 18px;
+	       position: fixed;
+	     background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(8px);
+}
+
+.te_window
+{
+	          flex: 1;
+	        border: 1px solid var(--line_hi);
+	       display: flex;
+	      overflow: hidden;
+	     min-width: 0;
+	    background: var(--pop);
+	    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+	 border-radius: 22px;
+	flex-direction: column;
+}
+
+.te_head
+{
+	          gap: 8px;
+	      display: flex;
+	      padding: 14px 18px;
+	  align-items: center;
+	border-bottom: 1px solid var(--line);
+}
+
+.te_head h2
+{
+	   margin: 0;
+	font-size: 16px;
+}
+
+.te_space
+{
+	flex: 1;
+}
+
+.te_body
+{
+	      flex: 1;
+	   display: flex;
+	min-height: 0;
+}
+
+.te_tools
+{
+	           gap: 6px;
+	       display: flex;
+	       padding: 12px 10px;
+	  border-right: 1px solid var(--line);
+	flex-direction: column;
+}
+
+.te_tools .te_tool.active
+{
+	     color: #FFFFFF;
+	background: var(--blue);
+}
+
+.te_tools_gap
+{
+	height: 12px;
+}
+
+.te_stage
+{
+	           flex: 1;
+	        display: flex;
+	        padding: 24px;
+	       position: relative;
+	      min-width: 0;
+	     background: rgba(var(--ink), 0.025);
+	    align-items: center;
+	justify-content: center;
+}
+
+.te_canvas
+{
+	        width: min(100%, calc(100vh - 220px));
+	        color: var(--icon);
+	     overflow: visible;
+	   max-height: 100%;
+	   background: var(--plug_fill);
+	   box-shadow: 0 0 0 1px var(--line_hi);
+	 aspect-ratio: 1;
+	 touch-action: none;
+	border-radius: 14px;
+}
+
+.te_canvas[data-tool="select"]
+{
+	cursor: default;
+}
+
+.te_canvas:not([data-tool="select"])
+{
+	cursor: crosshair;
+}
+
+.te_grid line
+{
+	        stroke: rgba(var(--ink), 0.07);
+	  stroke-width: 0.08;
+	pointer-events: none;
+}
+
+.te_grid line.strong
+{
+	stroke: rgba(var(--ink), 0.16);
+}
+
+.te_content *
+{
+	pointer-events: all;
+}
+
+.te_content g
+{
+	pointer-events: none;
+}
+
+.te_sel
+{
+	          fill: none;
+	        stroke: var(--blue);
+	pointer-events: none;
+}
+
+.te_handle
+{
+	  fill: #FFFFFF;
+	stroke: var(--blue);
+	cursor: nwse-resize;
+}
+
+.te_pen_next
+{
+	          stroke: var(--blue);
+	  pointer-events: none;
+	stroke-dasharray: 1 1;
+}
+
+/* THE PICTURE AT ITS REAL SIZES */
+.te_preview
+{
+	          gap: 12px;
+	        right: 16px;
+	        color: var(--icon);
+	       bottom: 16px;
+	      display: flex;
+	      padding: 10px 12px;
+	     position: absolute;
+	   background: var(--pop);
+	   box-shadow: 0 0 0 1px var(--line_hi);
+	  align-items: flex-end;
+	border-radius: 12px;
+}
+
+.te_side
+{
+	           gap: 12px;
+	         width: 400px;
+	       display: flex;
+	       padding: 14px;
+	      overflow: auto;
+	   border-left: 1px solid var(--line);
+	flex-direction: column;
+}
+
+.te_row
+{
+	                  gap: 6px;
+	              display: grid;
+	          align-items: center;
+	grid-template-columns: 1fr 110px auto auto;
+}
+
+.te_row.te_port
+{
+	              padding: 8px;
+	           background: rgba(var(--ink), 0.03);
+	        border-radius: 10px;
+	grid-template-columns: 120px 62px 1fr auto;
+}
+
+.te_row.te_port .connector_pick
+{
+	grid-column: 1 / -1;
+}
+
+.te_row .connector_pick span
+{
+	font-size: 11.5px;
+}
+
+.te_sub
+{
+	margin: -2px 0 4px 12px;
+}
+
+.te_check
+{
+	        gap: 8px;
+	      color: var(--text_soft);
+	    display: flex;
+	  font-size: 12.5px;
+	align-items: center;
+}
+
+.te_swatch.none
+{
+	background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(var(--ink), 0.25) 4px 5px);
 }

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "usb_hub",
+ "name": {"en": "USB hub", "tr": "USB çoklayıcı"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "powered", "label": {"en": "Own power adapter", "tr": "Kendi adaptörü var"}, "type": "select", "options": ["Yes", "No"]},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "up", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "To the PC", "tr": "PC'ye"}},
+  {"id": "port", "connector": "usb_a", "dir": "in", "count": 4, "label": {"en": "Port", "tr": "Port"}},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="20" width="44" height="22" rx="4"/>
+  <rect x="13" y="27" width="7" height="4" rx=".6"/><rect x="23" y="27" width="7" height="4" rx=".6"/><rect x="33" y="27" width="7" height="4" rx=".6"/>
+  <circle cx="46" cy="31" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M52 31h4c3 0 3 8 0 10l-3 5" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

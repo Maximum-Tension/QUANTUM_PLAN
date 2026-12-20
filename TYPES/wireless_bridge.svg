@@ -26,6 +26,9 @@
  "children": [],
  "actions": [
   {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "LAN (PoE)", "tr": "LAN (PoE)"}}
  ]
 }
  ]]></metadata>

@@ -15,7 +15,11 @@
   {"key": "installed", "label": {"en": "Installed on", "tr": "Kurulum tarihi"}, "type": "date"}
  ],
  "children": ["camera"],
- "actions": []
+ "actions": [],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 2},
+  {"id": "power", "connector": "schuko", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
 }
  ]]></metadata>
  <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
