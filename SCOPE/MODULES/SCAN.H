@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -64,10 +64,6 @@
  * typedef	SP_DEVINFO_DATA;
  * HDEVINFO	SetupDiGetClassDevsW(const GUID *, PCWSTR, HWND, DWORD);
  * BOOL		SetupDiEnumDeviceInfo(HDEVINFO, DWORD, SP_DEVINFO_DATA *);
- * BOOL		SetupDiGetDevicePropertyW(
- * 	HDEVINFO, SP_DEVINFO_DATA *, const DEVPROPKEY *, DEVPROPTYPE *,
- * 	BYTE *, DWORD, DWORD *, DWORD
- * );
  * BOOL		SetupDiDestroyDeviceInfoList(HDEVINFO);
  */
 #include <math.h>
@@ -89,6 +85,41 @@ static const DEVPROPKEY	G_SCAN_BUS_NAME = {
 	},
 	4
 };
+
+/*
+ * SetupDiGetDevicePropertyW IS IN WINDOWS (VISTA AND NEWER), BUT NOT IN
+ * EVERY MINGW'S libsetupapi (THE 32-BIT ONE LACKS IT): IT IS LOOKED UP IN
+ * setupapi.dll WHEN FIRST NEEDED. NULL: NOT THERE (NO NAMES FROM THE BUS).
+ */
+typedef BOOL	(WINAPI *T_SCAN_GET_PROPERTY)(
+	HDEVINFO, SP_DEVINFO_DATA *, const DEVPROPKEY *, DEVPROPTYPE *,
+	BYTE *, DWORD, DWORD *, DWORD
+);
+
+static T_SCAN_GET_PROPERTY
+	LOCALFUNCTION__GET_PROPERTY(void)
+{
+	static T_SCAN_GET_PROPERTY	FOUND;
+	static int					LOOKED;
+	HMODULE						LIBRARY;
+
+	if (LOOKED)
+		return (FOUND);
+
+	LOOKED = 1;
+	LIBRARY = GetModuleHandleW(L"setupapi.dll");
+
+	if (LIBRARY == NULL)
+		LIBRARY = LoadLibraryW(L"setupapi.dll");
+
+	if (LIBRARY != NULL)
+		FOUND = (T_SCAN_GET_PROPERTY)(void (*)(void))GetProcAddress(
+			LIBRARY,
+			"SetupDiGetDevicePropertyW"
+		);
+
+	return (FOUND);
+}
 
 /* ONE KEYBOARD OR MOUSE, AS FOUND */
 typedef struct S_SCAN_INPUT
@@ -1103,19 +1134,21 @@ static void
 static void
 	LOCALFUNCTION__USB_NAME(const char *ID, char *NAME, size_t SIZE)
 {
-	HDEVINFO		LIST;
-	SP_DEVINFO_DATA	ONE;
-	WCHAR			HARDWARE[512];
-	WCHAR			TEXT[256];
-	WCHAR			WANTED[40];
-	DEVPROPTYPE		TYPE;
-	DWORD			AT;
-	unsigned		VENDOR;
-	unsigned		PRODUCT;
+	HDEVINFO			LIST;
+	SP_DEVINFO_DATA		ONE;
+	WCHAR				HARDWARE[512];
+	WCHAR				TEXT[256];
+	WCHAR				WANTED[40];
+	DEVPROPTYPE			TYPE;
+	DWORD				AT;
+	unsigned			VENDOR;
+	unsigned			PRODUCT;
+	T_SCAN_GET_PROPERTY	GET_PROPERTY;
 
 	NAME[0] = '\0';
+	GET_PROPERTY = LOCALFUNCTION__GET_PROPERTY();
 
-	if (sscanf(ID, "%x:%x", &VENDOR, &PRODUCT) != 2)
+	if ((GET_PROPERTY == NULL) || (sscanf(ID, "%x:%x", &VENDOR, &PRODUCT) != 2))
 		return ;
 
 	swprintf(WANTED, 40, L"USB\\VID_%04X&PID_%04X", VENDOR, PRODUCT);
@@ -1142,8 +1175,16 @@ static void
 
 		/* THE WHOLE DEVICE (NOT ONE OF ITS "&MI_00" PARTS) SAYS ITS NAME */
 		if (
-			SetupDiGetDevicePropertyW(LIST, &ONE, &G_SCAN_BUS_NAME, &TYPE,
-				(BYTE *)TEXT, sizeof(TEXT) - 2, NULL, 0) &&
+			GET_PROPERTY(
+				LIST,
+				&ONE,
+				&G_SCAN_BUS_NAME,
+				&TYPE,
+				(BYTE *)TEXT,
+				sizeof(TEXT) - 2,
+				NULL,
+				0
+			) &&
 			(TEXT[0] != L'\0')
 		)
 		{
