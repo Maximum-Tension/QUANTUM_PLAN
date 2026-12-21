@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "keyboard",
+ "name": {"en": "Keyboard", "tr": "Klavye"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "connection", "label": {"en": "Connection", "tr": "Bağlantı"}, "type": "select", "options": ["USB", "Wireless", "Bluetooth", "PS/2"]},
+  {"key": "battery", "label": {"en": "Battery", "tr": "Pil"}, "type": "select", "options": ["None", "AA", "AAA", "AAAA", "CR2032", "Built-in (rechargeable)"]},
+  {"key": "battery_count", "label": {"en": "How many batteries", "tr": "Pil sayısı"}, "type": "number"},
+  {"key": "battery_changed", "label": {"en": "Battery changed", "tr": "Pil değişimi"}, "type": "date"},
+  {"key": "layout", "label": {"en": "Layout", "tr": "Dizilim"}, "type": "select", "options": ["TR Q", "TR F", "US"]},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "receiver", "label": {"en": "Receiver / port", "tr": "Alıcı / port"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "cable", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "Cable", "tr": "Kablo"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="18" width="56" height="28" rx="3"/>
+  <path d="M10 25h3M16 25h3M22 25h3M28 25h3M34 25h3M40 25h3M46 25h3M52 25h2M10 31h3M16 31h3M22 31h3M28 31h3M34 31h3M40 31h3M46 31h6"/>
+  <path d="M18 38h28" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

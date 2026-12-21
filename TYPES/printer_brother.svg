@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "printer_brother",
+ "name": {"en": "Brother printer", "tr": "Brother yazıcı"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text", "default": "Brother"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "driver", "label": {"en": "Driver name", "tr": "Sürücü adı"}, "type": "text"},
+  {"key": "driver_version", "label": {"en": "Driver version", "tr": "Sürücü sürümü"}, "type": "text"},
+  {"key": "shared_from", "label": {"en": "Shared from", "tr": "Paylaşan PC"}, "type": "object"},
+  {"key": "share_name", "label": {"en": "Share name", "tr": "Paylaşım adı"}, "type": "text"},
+  {"key": "toner", "label": {"en": "Toner / cartridge", "tr": "Toner / kartuş"}, "type": "text"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "variant_of": "printer",
+ "ports": [
+  {"id": "usb", "connector": "usb_b", "dir": "in", "count": 1},
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1},
+  {"id": "power", "connector": "c13", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="10" width="48" height="40" rx="3"/>
+  <path d="M16 18h32" />
+  <path d="M8 36h48" opacity=".55"/>
+  <rect x="14" y="40" width="36" height="6" rx="1.5"/>
+  <path d="M6 54h52"/>
+  <circle cx="48" cy="27" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <text x="14" y="30" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="700" style="fill: currentColor; stroke: none">brother</text>
+ </g>
+</svg>

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<!--#################################-->
+<!--#        Maximum Tension        #-->
+<!--#################################-->
+<!--#\ \ \ \-__\ \ \ \ \ \ __- \ \ \#-->
+<!--# \ : \ \:!1!-_ \ \_-!1!: \ \:\ #-->
+<!--#\ \:: \ \ \ \ \ \ \ \ \ \ \:: \#-->
+<!--# \ :!: \ \:\:: : : \:\ ::::!:\ #-->
+<!--#\ \ :!:: :!:!1:!:!::1:::!!!:\ \#-->
+<!--# \ \::!::!!1001010!:!11!!::\ \ #-->
+<!--#\ \ :!1!!11000000000011!!:\ \ \#-->
+<!--# \ \ ::::!!!1!!1!!!1!!!::\ \ \ #-->
+<!--#\ \ \ \ ::::!::!:::!::::\ \ \ \#-->
+<!--#################################-->
+<!--# . . . Page: scope . . . . . . #-->
+<!--# Programmer: Teoman Deniz. . . #-->
+<!--#_______________________________#-->
+<!--#| Copyright | Maximum Tension |#-->
+<!--#|___________|_________________|#-->
+<!--#|   License | MIT             |#-->
+<!--#|___________|_________________|#-->
+<!--#|    Create | 2026/12/19      |#-->
+<!--#|___________|_________________|#-->
+<!--#|    Update | 2026/12/19      |#-->
+<!--#|___________|_________________|#-->
+<!--#################################-->
+<html lang="en" class="scope">
+ <head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Quantum Plan Scope</title>
+  <!-- THE SAME LOOK AS QUANTUM PLAN: ITS OWN style.css, THEN SCOPE'S PARTS -->
+  <style>/*@STYLE_CSS@*/</style>
+  <style>
+html.scope body
+{
+	background: var(--solid);
+}
+
+.scope_page
+{
+	display: flex;
+	height: 100%;
+	padding: 22px 26px;
+	flex-direction: column;
+}
+
+.scope_head
+{
+	gap: 12px;
+	display: flex;
+	align-items: center;
+	margin-bottom: 14px;
+}
+
+.scope_head h2
+{
+	flex: 1;
+}
+
+.scope_head small
+{
+	color: var(--muted);
+	display: block;
+	font-size: 12px;
+	font-weight: 400;
+}
+
+.scope_list
+{
+	gap: 6px;
+	flex: 1;
+	display: flex;
+	overflow: auto;
+	flex-direction: column;
+}
+
+.scope_row
+{
+	gap: 12px;
+	border: 1px solid var(--line);
+	display: flex;
+	padding: 10px 14px;
+	background: var(--panel);
+	align-items: center;
+	border-radius: 14px;
+}
+
+.scope_row:hover
+{
+	border-color: var(--line_hi);
+}
+
+.scope_row.off
+{
+	opacity: .5;
+}
+
+.scope_row > svg
+{
+	color: var(--icon);
+	width: 36px;
+	height: 36px;
+	flex: none;
+}
+
+.scope_row > div
+{
+	flex: 1;
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+}
+
+.scope_row small
+{
+	color: var(--muted);
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.scope_row input[type="checkbox"]
+{
+	width: 18px;
+	height: 18px;
+	accent-color: var(--accent);
+}
+
+.scope_foot
+{
+	gap: 10px;
+	display: flex;
+	padding-top: 14px;
+	align-items: center;
+}
+
+.scope_foot .muted
+{
+	flex: 1;
+}
+
+.scope_wait
+{
+	color: var(--muted);
+	margin: auto;
+	text-align: center;
+}
+
+.scope_fields
+{
+	gap: 8px 14px;
+	display: grid;
+	align-items: center;
+	grid-template-columns: 150px 1fr;
+}
+  </style>
+  <script type="text/javascript">/*@TYPES_JS@*/</script>
+ </head>
+ <body id="body">
+  <h1 class="seo_h1">Quantum Plan Scope: what is in this PC</h1>
+  <div class="scope_page">
+   <div class="scope_head">
+    <h2><span data-lang="1">What is in this PC</span><small id="computer"></small></h2>
+    <button id="scan_again" class="button" type="button" data-lang="2">Look again</button>
+   </div>
+   <div id="list" class="scope_list"></div>
+   <div class="scope_foot">
+    <span id="count" class="muted"></span>
+    <button id="export" class="button primary" type="button" data-lang="3">Save the checked ones</button>
+   </div>
+  </div>
+  <div id="modal_layer" class="modal_layer" hidden></div>
+  <div id="toasts" class="toasts"></div>
+  <script type="text/javascript">/*@SCOPE_JS@*/</script>
+ </body>
+</html>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "desk",
+ "name": {"en": "Desk", "tr": "Masa"},
+ "category": "furniture",
+ "placeable": true,
+ "size": [72, 72],
+ "dblclick": "window",
+ "fields": [
+  {"key": "seat", "label": {"en": "Seat / desk no.", "tr": "Masa no."}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="16" width="56" height="32" rx="2" style="fill: currentColor; stroke: none" opacity=".08"/>
+  <rect x="4" y="16" width="56" height="32" rx="2"/>
+  <path d="M24 48v6M40 48v6" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

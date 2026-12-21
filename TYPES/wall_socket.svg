@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "wall_socket",
+ "name": {"en": "Wall socket", "tr": "Duvar prizi"},
+ "category": "furniture",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "circuit", "label": {"en": "Fuse / circuit", "tr": "Sigorta / hat"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "power", "connector": "schuko", "dir": "out", "count": 2, "label": {"en": "Socket", "tr": "Priz"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="6" y="14" width="52" height="36" rx="6"/>
+  <circle cx="22" cy="32" r="9"/><circle cx="42" cy="32" r="9"/>
+  <circle cx="19" cy="32" r="1.6" style="fill: currentColor; stroke: none"/><circle cx="25" cy="32" r="1.6" style="fill: currentColor; stroke: none"/>
+  <circle cx="39" cy="32" r="1.6" style="fill: currentColor; stroke: none"/><circle cx="45" cy="32" r="1.6" style="fill: currentColor; stroke: none"/>
+  <path d="M22 23v2M22 39v2M42 23v2M42 39v2" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "modem",
+ "name": {"en": "Modem", "tr": "Modem"},
+ "category": "network",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "mac", "label": {"en": "MAC address", "tr": "MAC adresi"}, "type": "mac"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "firmware", "label": {"en": "Firmware", "tr": "Yazılım sürümü"}, "type": "text"},
+  {"key": "login", "label": {"en": "Admin login", "tr": "Yönetici girişi"}, "type": "secret"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "line", "label": {"en": "Line / subscriber no.", "tr": "Hat / abone no."}, "type": "text"},
+  {"key": "isp", "label": {"en": "Internet provider", "tr": "İnternet sağlayıcı"}, "type": "text"},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "dsl", "connector": "rj11", "dir": "in", "count": 1, "label": {"en": "DSL line", "tr": "DSL hattı"}},
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 4, "label": {"en": "LAN", "tr": "LAN"}},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="10" y="20" width="44" height="28" rx="4"/>
+  <path d="M18 34h4M26 34h4M34 34h4" style="stroke: var(--qp_accent, #F5B731)"/>
+  <path d="M24 12c5-4 11-4 16 0M28 16c2-1.5 6-1.5 8 0"/>
+ </g>
+</svg>

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "plc",
+ "name": {"en": "PLC", "tr": "PLC"},
+ "category": "factory",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "mac", "label": {"en": "MAC address", "tr": "MAC adresi"}, "type": "mac"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "firmware", "label": {"en": "Firmware", "tr": "Yazılım sürümü"}, "type": "text"},
+  {"key": "machine", "label": {"en": "Machine", "tr": "Makine"}, "type": "object"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 2},
+  {"id": "serial", "connector": "serial", "dir": "both", "count": 1},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="6" y="14" width="52" height="36" rx="2"/>
+  <path d="M18 14v36M30 14v36M42 14v36"/>
+  <path d="M10 20h4M10 26h4M22 20h4M22 26h4M34 20h4M34 26h4"/>
+  <circle cx="50" cy="22" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/><path d="M46 40h8"/>
+ </g>
+</svg>

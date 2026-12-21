@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "floor_box",
+ "name": {"en": "Floor box", "tr": "Yer prizi"},
+ "category": "furniture",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "label", "label": {"en": "Label on it", "tr": "Üzerindeki etiket"}, "type": "text"},
+  {"key": "patch", "label": {"en": "Goes to (patch panel port)", "tr": "Gittiği yer (patch panel portu)"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 2, "label": {"en": "Data", "tr": "Data"}},
+  {"id": "power", "connector": "schuko", "dir": "out", "count": 2, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="8" width="48" height="48" rx="4"/>
+  <path d="M8 18h48" opacity=".55"/>
+  <rect x="14" y="26" width="14" height="11" rx="1.5"/><path d="M18 37v3h6v-3" />
+  <rect x="36" y="26" width="14" height="11" rx="1.5"/><path d="M40 37v3h6v-3"/>
+  <circle cx="21" cy="48" r="4.5" style="stroke: var(--qp_accent, #F5B731)"/><circle cx="43" cy="48" r="4.5" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

@@ -1,0 +1,3722 @@
+/******************************************************************************\
+# JS - views                                     #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** THE PANELS AROUND THE MAP (MAPS, LAYERS, LIBRARY) AND THE OTHER PARTS OF
+** THE DOCK: OBJECTS (EVERYTHING, SEARCHABLE), DRAWER (REPORTS AND NOTES),
+** TYPES, SETTINGS, AND THE SEARCH OF CTRL+K.
+*/
+
+const	map_list = DOM.GET.ID("map_list");
+const	layer_list = DOM.GET.ID("layer_list");
+const	library_list = DOM.GET.ID("library_list");
+const	library_search = DOM.GET.ID("library_search");
+const	object_search = DOM.GET.ID("object_search");
+const	object_table = DOM.GET.ID("object_table");
+const	object_chips = DOM.GET.ID("object_chips");
+const	drawer_list = DOM.GET.ID("drawer_list");
+const	drawer_search = DOM.GET.ID("drawer_search");
+const	type_grid = DOM.GET.ID("type_grid");
+const	type_search = DOM.GET.ID("type_search");
+const	settings_body = DOM.GET.ID("settings_body");
+
+const	objects_view = {sort: "name", up: true, chip: "all"};
+
+/* ****************************** MAP LIST ****************************** */
+
+function
+	maps_draw()
+{
+	map_list.innerHTML = "";
+
+	if (!app.doc)
+		return ;
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			const	row = el("div", "map_row" + (map.id === app.map_id ? " active" : ""));
+
+			row.innerHTML = icon(map.kind === "floor" ? "room" : (map.kind === "site" ? "web" : "map"));
+			row.appendChild(el("span", null, map.name));
+			row.appendChild(el("span", "map_count", String(map.items.filter(function(item) { return (item.kind === "object"); }).length)));
+			row.addEventListener("click", function() { map_show(map.id); });
+			row.addEventListener("dblclick", function() { map_rename(map); });
+			row.addEventListener(
+				"contextmenu",
+				function(event)
+				{
+					event.preventDefault();
+
+					if (app.readonly)
+						return ;
+
+					menu_open(
+						event.clientX,
+						event.clientY,
+						[
+							{label: t(137), icon: "edit", run: function() { map_rename(map); }},
+							{label: t(138), icon: "copy", run: function() { map_duplicate(map); }},
+							"-",
+							{label: t(165), icon: "trash", danger: true, run: function() { map_delete(map); }}
+						]
+					);
+				}
+			);
+			map_list.appendChild(row);
+		}
+	);
+}
+
+function
+	map_show(id)
+{
+	app.map_id = id;
+	ed.selection = [];
+	ed.link = null;
+	ed.hover = null;
+	render_all();
+	camera_for_map();
+}
+
+async function
+	map_add()
+{
+	const	name = await ask_text(t(101), t(166), t(167, app.doc.maps.length + 1));
+	var		map = null;
+
+	if (!name)
+		return ;
+
+	change(
+		function()
+		{
+			map = {id: uid(), name: name, kind: "floor", items: [], links: []};
+			app.doc.maps.push(map);
+		}
+	);
+	map_show(map.id);
+}
+
+async function
+	map_rename(map)
+{
+	const	name = await ask_text(t(137), t(166), map.name);
+
+	if (name)
+		change(function() { map.name = name.trim(); });
+}
+
+/* A COPY OF A MAP: THE SAME OBJECTS IN THE SAME PLACES (NOT NEW OBJECTS) */
+function
+	map_duplicate(map)
+{
+	const	copy = JSON.parse(JSON.stringify(map));
+
+	copy.id = uid();
+	copy.name = map.name + " 2";
+	change(function() { app.doc.maps.push(copy); });
+	map_show(copy.id);
+}
+
+async function
+	map_delete(map)
+{
+	if (app.doc.maps.length < 2)
+	{
+		toast(t(168), "error");
+		return ;
+	}
+
+	const	sure = await ask(t(165), t(169, map.name), [{text: t(901), value: false}, {text: t(165), value: true, kind: "danger"}]);
+
+	if (!sure)
+		return ;
+
+	change(function() { app.doc.maps = app.doc.maps.filter(function(one) { return (one.id !== map.id); }); });
+	map_show(app.doc.maps[0].id);
+}
+
+/* ******************************* LAYERS ******************************* */
+
+/*
+** THE MAP'S ITEMS AS A LIST, TOP ONE FIRST AS IN FIGMA. AN ITEM WHOSE BOX IS
+** INSIDE A ROOM IS LISTED UNDER THAT ROOM.
+*/
+function
+	layers_draw()
+{
+	const	map = current_map();
+	const	rooms = [];
+	const	loose = [];
+
+	layer_list.innerHTML = "";
+
+	if (!map)
+		return ;
+
+	map.items.slice().reverse().forEach(
+		function(item)
+		{
+			if (item.kind === "room")
+				rooms.push({room: item, inside: []});
+		}
+	);
+	map.items.slice().reverse().forEach(
+		function(item)
+		{
+			if (item.kind === "room")
+				return ;
+
+			const	holder = rooms.find(
+				function(entry)
+				{
+					const	room = entry.room;
+
+					return (item.x >= room.x && item.y >= room.y && item.x + item.w <= room.x + room.w && item.y + item.h <= room.y + room.h);
+				}
+			);
+
+			if (holder)
+				holder.inside.push(item);
+			else
+				loose.push(item);
+		}
+	);
+
+	function
+		row_of(item, depth)
+	{
+		const	row = el("div", "layer_row" + (depth ? " child" : "") + (depth > 1 ? " deep" : "") + (ed.selection.indexOf(item.id) >= 0 ? " selected" : ""));
+		const	badge = el("span", "layer_icon");
+		var		name = item.label || "";
+		var		detail = "";
+
+		if (item.kind === "object")
+		{
+			const	object = object_of(item.object);
+
+			badge.innerHTML = object ? object_icon(object) : "";
+			name = object_label(object);
+			detail = object ? object_sub(object) : "";
+		}
+		else if (item.kind === "draw")
+		{
+			/* A LINE IS TWO POINTS, A PENCIL STROKE MORE */
+			const	line = item.points.length === 2;
+
+			badge.innerHTML = icon(line ? "line" : "pencil");
+			name = line ? t(1192) : t(1193);
+		}
+		else
+			badge.innerHTML = icon(item.kind === "room" ? "room" : "text");
+
+		row.appendChild(badge);
+		row.appendChild(el("span", null, name));
+
+		if (detail)
+			row.appendChild(el("small", null, detail));
+
+		/* ITS LOCK: SHOWN WHEN LOCKED, ELSE ON HOVER; A CLICK TURNS IT */
+		if (!app.readonly)
+		{
+			const	lock = button("icon_button small layer_lock" + (item.locked ? " on" : ""), item.locked ? "lock" : "unlock", null, function(event) { event.stopPropagation(); select_exact([item.id], false); lock_selection(); });
+
+			lock.title = t(item.locked ? 1310 : 1309);
+			row.appendChild(lock);
+		}
+
+		if (item.locked)
+			row.classList.add("locked");
+
+		row.addEventListener(
+			"click",
+			function(event)
+			{
+				/* A ROW IS THAT ONE ITEM, EVEN INSIDE A GROUP (ITS GROUP ROW PICKS THEM ALL) */
+				select_exact([item.id], event.shiftKey || event.ctrlKey);
+			}
+		);
+		row.addEventListener(
+			"dblclick",
+			function()
+			{
+				if (item.kind === "object")
+					object_double_click(object_of(item.object));
+				else
+					rename_item(item);
+			}
+		);
+		layer_list.appendChild(row);
+	}
+
+	/* A GROUP: ONE ROW FOR IT, ITS ITEMS UNDER IT */
+	function
+		group_row(id, members, depth)
+	{
+		const	all = members.every(function(one) { return (ed.selection.indexOf(one.id) >= 0); });
+		const	row = el("div", "layer_row group" + (depth ? " child" : "") + (all ? " selected" : ""));
+		const	badge = el("span", "layer_icon");
+
+		badge.innerHTML = icon("library");
+		row.appendChild(badge);
+		row.appendChild(el("span", null, t(1197)));
+		row.appendChild(el("small", null, String(members.length)));
+		row.addEventListener(
+			"click",
+			function(event)
+			{
+				select([members[0].id], event.shiftKey || event.ctrlKey);
+			}
+		);
+		layer_list.appendChild(row);
+		members.forEach(function(one) { row_of(one, depth + 1); });
+	}
+
+	/* ROWS OF A LIST, A GROUP'S ITEMS TOGETHER WHERE ITS FIRST ONE IS */
+	function
+		rows_of(list, depth)
+	{
+		const	done = {};
+
+		list.forEach(
+			function(item)
+			{
+				if (!item.group)
+				{
+					row_of(item, depth);
+					return ;
+				}
+
+				if (done[item.group])
+					return ;
+
+				done[item.group] = true;
+				group_row(item.group, list.filter(function(one) { return (one.group === item.group); }), depth);
+			}
+		);
+	}
+
+	rows_of(loose, 0);
+	rooms.forEach(
+		function(entry)
+		{
+			row_of(entry.room, 0);
+			rows_of(entry.inside, 1);
+		}
+	);
+}
+
+/* ****************************** LIBRARY ******************************* */
+
+/* THE VARIANTS OF A TYPE (HP PRINTER, BROTHER PRINTER ... OF PRINTER) */
+function
+	variants_of(id)
+{
+	return (app.type_list.filter(function(type) { return (type.meta.variant_of === id && type.meta.placeable !== false); }));
+}
+
+/* ONE TYPE AS A LIBRARY TILE: DRAG IT ONTO THE MAP, OR DOUBLE CLICK IT */
+function
+	library_tile(type)
+{
+	const	item = el("div", "library_item");
+	const	count = variants_of(type.meta.id).length;
+
+	item.draggable = true;
+	item.innerHTML = type_icon(type.meta.id);
+	item.appendChild(el("span", null, local(type.meta.name)));
+	item.title = t(170) + (count ? "\n" + t(1230) : "");
+
+	/* IT HAS VARIANTS: A SMALL NUMBER IN ITS CORNER */
+	if (count)
+		item.appendChild(el("b", "variant_count", String(count)));
+
+	item.addEventListener(
+		"dragstart",
+		function(event)
+		{
+			event.dataTransfer.setData("qp/type", type.meta.id);
+			event.dataTransfer.effectAllowed = "copy";
+			variants_close();
+		}
+	);
+	item.addEventListener(
+		"dblclick",
+		function()
+		{
+			variants_close();
+
+			if (!app.readonly)
+				place_new_object(type.meta.id, to_world({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2}));
+		}
+	);
+	item.addEventListener(
+		"contextmenu",
+		function(event)
+		{
+			event.preventDefault();
+			variants_open(type, event.clientX, event.clientY);
+		}
+	);
+	return (item);
+}
+
+/*
+** RIGHT CLICK ON A LIBRARY TILE: ITS VARIANTS IN A SMALL BOX, TO DRAG OR
+** DOUBLE CLICK THE SAME WAY, AND TO MAKE A NEW ONE IN THE TYPE EDITOR.
+*/
+function
+	variants_open(type, x, y)
+{
+	const	base = type.meta.variant_of ? type_of(type.meta.variant_of) : type;
+	const	box = el("div", "variant_pop");
+	const	grid = el("div", "library_grid");
+
+	variants_close();
+	box.appendChild(el("div", "library_group", local(base.meta.name)));
+	[base].concat(variants_of(base.meta.id)).forEach(function(one) { grid.appendChild(library_tile(one)); });
+	box.appendChild(grid);
+
+	if (!app.readonly)
+	{
+		const	row = el("div", "row end");
+
+		row.appendChild(button("button", "edit", t(1231), function() { variants_close(); type_editor_open(base, false); }));
+		row.appendChild(button("button primary", "plus", t(1232), function() { variants_close(); type_editor_open(base, true); }));
+		box.appendChild(row);
+	}
+
+	document.body.appendChild(box);
+	box.style.left = Math.min(x, window.innerWidth - box.offsetWidth - 12) + "px";
+	box.style.top = Math.min(y, window.innerHeight - box.offsetHeight - 12) + "px";
+	app.variant_pop = box;
+}
+
+function
+	variants_close()
+{
+	if (app.variant_pop)
+		app.variant_pop.remove();
+
+	app.variant_pop = null;
+}
+
+/* EVERY TYPE THAT CAN STAND ON A MAP, BY CATEGORY, TO DRAG ONTO IT (VARIANTS: RIGHT CLICK) */
+function
+	library_draw()
+{
+	const	query = library_search.value.trim().toLowerCase();
+
+	library_list.innerHTML = "";
+	CATEGORIES.forEach(
+		function(category)
+		{
+			const	types = app.type_list.filter(
+				function(type)
+				{
+					const	found = !query || local(type.meta.name).toLowerCase().indexOf(query) >= 0 || type.meta.id.indexOf(query) >= 0;
+
+					/* A SEARCH FINDS VARIANTS TOO; ELSE THEY WAIT BEHIND THEIR TYPE */
+					return (
+						type.meta.category === category &&
+						type.meta.placeable !== false &&
+						found &&
+						(query || !type.meta.variant_of || !app.types[type.meta.variant_of])
+					);
+				}
+			);
+
+			if (!types.length)
+				return ;
+
+			const	grid = el("div", "library_grid");
+
+			library_list.appendChild(el("div", "library_group", category_name(category)));
+			types.forEach(function(type) { grid.appendChild(library_tile(type)); });
+			library_list.appendChild(grid);
+		}
+	);
+}
+
+/* ****************************** OBJECTS ******************************* */
+
+/*
+** THE SEARCH OF THE OBJECTS LIST. WORDS MUST ALL BE FOUND (IN THE NAME, THE
+** TYPE OR ANY FIELD); AND:
+**   type:printer    ITS TYPE (THE ID OR THE NAME)
+**   has:mikro       SOMETHING INSIDE IT (A PROGRAM, A PART) BY NAME OR FIELD
+**   ip:10.40.0      A FIELD: ANY FIELD'S KEY, THEN WHAT IT HOLDS
+**   expires:60      A DATE MARKED AS AN END WITHIN 60 DAYS (OR PAST)
+**   in:office       ON A MAP OF THAT NAME
+**   nomap:          ON NO MAP AND IN NOTHING (IN STOCK)
+*/
+function
+	object_matches(object, query)
+{
+	const	tokens = query.toLowerCase().match(/(\S+:"[^"]*"|\S+)/g) || [];
+	const	type = type_of(object.type);
+
+	function
+		text_of(one)
+	{
+		const	meta = type_of(one.type).meta;
+
+		return ((object_label(one) + " " + local(meta.name) + " " + meta.id + " " + Object.keys(one.fields).map(function(key) { return (one.fields[key]); }).join(" ") + " " + (one.note || "")).toLowerCase());
+	}
+
+	function
+		inside(one, word)
+	{
+		return (
+			object_children(one.id).some(
+				function(child)
+				{
+					return (text_of(child).indexOf(word) >= 0 || inside(child, word));
+				}
+			)
+		);
+	}
+
+	return (
+		tokens.every(
+			function(token)
+			{
+				const	colon = token.indexOf(":");
+				const	key = colon > 0 ? token.slice(0, colon) : "";
+				const	value = colon > 0 ? token.slice(colon + 1).replace(/"/g, "") : token;
+
+				if (key === "type")
+					return (type.meta.id.indexOf(value) >= 0 || local(type.meta.name).toLowerCase().indexOf(value) >= 0 || type.meta.category.indexOf(value) >= 0);
+
+				if (key === "has")
+					return (inside(object, value));
+
+				if (key === "in")
+					return (object_maps(object.id).some(function(map) { return (map.name.toLowerCase().indexOf(value) >= 0); }));
+
+				if (key === "nomap")
+					return (!object.parent && !object_maps(object.id).length);
+
+				if (key === "expires")
+				{
+					const	days = Number(value) || 60;
+
+					return (
+						type.meta.fields.some(
+							function(field)
+							{
+								const	left = field.expiry ? days_until(object.fields[field.key]) : null;
+
+								return (left !== null && left <= days);
+							}
+						)
+					);
+				}
+
+				if (key && Object.prototype.hasOwnProperty.call(object.fields, key))
+					return (String(object.fields[key]).toLowerCase().indexOf(value) >= 0);
+
+				return (text_of(object).indexOf(token) >= 0);
+			}
+		)
+	);
+}
+
+const	OBJECT_CHIPS = [
+	["all", 210, ""], ["computers", 211, "type:computers"], ["servers", 212, "type:servers"],
+	["network", 213, "type:network"], ["devices", 214, "type:devices"], ["people", 215, "type:people"],
+	["expiring", 216, "expires:60"], ["stock", 217, "nomap:"]
+];
+
+const	OBJECT_COLUMNS = [
+	["name", 220], ["type", 221], ["hostname", 222], ["ip", 223], ["user", 224], ["where", 225]
+];
+
+function
+	object_cell(object, column)
+{
+	if (column === "name")
+		return (object_label(object));
+
+	if (column === "type")
+		return (local(type_of(object.type).meta.name));
+
+	if (column === "user")
+		return (object.fields.user ? object_label(object_of(object.fields.user)) : "");
+
+	if (column === "where")
+	{
+		const	parent = object_of(object.parent);
+
+		if (parent)
+			return (t(825, object_label(parent)));
+
+		return (object_maps(object.id).map(function(map) { return (map.name); }).join(", "));
+	}
+
+	return (object.fields[column] || "");
+}
+
+function
+	objects_found()
+{
+	const	chip = OBJECT_CHIPS.find(function(one) { return (one[0] === objects_view.chip); });
+	const	query = ((chip ? chip[2] : "") + " " + object_search.value).trim();
+
+	return (
+		Object.keys(app.doc.objects)
+			.map(function(id) { return (app.doc.objects[id]); })
+			.filter(function(object) { return (object_matches(object, query)); })
+			.sort(
+				function(a, b)
+				{
+					const	result = String(object_cell(a, objects_view.sort)).localeCompare(String(object_cell(b, objects_view.sort)), undefined, {numeric: true});
+
+					return (objects_view.up ? result : -result);
+				}
+			)
+	);
+}
+
+function
+	objects_draw()
+{
+	const	head = object_table.querySelector("thead tr");
+	const	body = object_table.querySelector("tbody");
+
+	if (!app.doc)
+		return ;
+
+	object_chips.innerHTML = "";
+	OBJECT_CHIPS.forEach(
+		function(chip)
+		{
+			const	node = button("chip" + (objects_view.chip === chip[0] ? " active" : ""), null, t(chip[1]), function() { objects_view.chip = chip[0]; objects_draw(); });
+
+			object_chips.appendChild(node);
+		}
+	);
+	head.innerHTML = "";
+	OBJECT_COLUMNS.forEach(
+		function(column)
+		{
+			const	th = el("th", null, t(column[1]) + (objects_view.sort === column[0] ? (objects_view.up ? " ↑" : " ↓") : ""));
+
+			th.addEventListener(
+				"click",
+				function()
+				{
+					objects_view.up = objects_view.sort === column[0] ? !objects_view.up : true;
+					objects_view.sort = column[0];
+					objects_draw();
+				}
+			);
+			head.appendChild(th);
+		}
+	);
+	body.innerHTML = "";
+
+	const	found = objects_found();
+
+	if (!found.length)
+	{
+		const	row = el("tr");
+		const	cell = el("td", "empty", t(226));
+
+		cell.colSpan = OBJECT_COLUMNS.length;
+		row.appendChild(cell);
+		body.appendChild(row);
+		return ;
+	}
+
+	found.slice(0, 2000).forEach(
+		function(object)
+		{
+			const	row = el("tr");
+
+			OBJECT_COLUMNS.forEach(
+				function(column, index)
+				{
+					const	cell = el("td");
+
+					if (index === 0)
+					{
+						const	name = el("div", "cell_name");
+
+						name.innerHTML = object_icon(object);
+						name.appendChild(el("span", null, object_cell(object, column[0])));
+						cell.appendChild(name);
+					}
+					else
+						cell.textContent = object_cell(object, column[0]);
+
+					row.appendChild(cell);
+				}
+			);
+			row.draggable = true;
+			row.addEventListener("dragstart", function(event) { event.dataTransfer.setData("qp/object", object.id); });
+			row.addEventListener("dblclick", function() { object_window(object.id); });
+			row.addEventListener(
+				"contextmenu",
+				function(event)
+				{
+					const	items = action_menu_items(object);
+					const	maps = object_maps(object.id);
+
+					event.preventDefault();
+					items.push({label: t(800), icon: "open", run: function() { object_window(object.id); }});
+
+					if (maps.length)
+						items.push({label: t(227), icon: "map", run: function() { show_on_map(object.id); }});
+
+					items.push("-");
+					items.push({label: t(828), icon: "trash", danger: true, run: function() { object_delete_asked(object); }});
+					menu_open(event.clientX, event.clientY, items);
+				}
+			);
+			body.appendChild(row);
+		}
+	);
+}
+
+async function
+	object_delete_asked(object)
+{
+	const	sure = await ask(t(828), t(228, object_label(object)), [{text: t(901), value: false}, {text: t(828), value: true, kind: "danger"}]);
+
+	if (sure)
+		change(function() { object_delete(object.id); });
+}
+
+/* SWITCHES TO THE MAP THE OBJECT STANDS ON, SELECTS IT AND BRINGS IT INTO VIEW */
+function
+	show_on_map(object_id)
+{
+	const	map = object_maps(object_id)[0];
+
+	if (!map)
+		return ;
+
+	view_show("map");
+	map_show(map.id);
+
+	const	item = map.items.find(function(one) { return (one.object === object_id); });
+
+	select([item.id], false);
+	zoom_to({x: item.x - 200, y: item.y - 150, w: item.w + 400, h: item.h + 300});
+}
+
+async function
+	object_add()
+{
+	const	items = app.type_list
+		.slice()
+		.sort(function(a, b) { return (CATEGORIES.indexOf(a.meta.category) - CATEGORIES.indexOf(b.meta.category)); })
+		.map(
+			function(type)
+			{
+				return ({
+					label: local(type.meta.name),
+					icon: "plus",
+					run: function()
+					{
+						var		object = null;
+
+						change(function() { object = object_new(type.meta.id, null); });
+						object_window(object.id);
+					}
+				});
+			}
+		);
+	const	box = DOM.GET.ID("object_add").getBoundingClientRect();
+
+	if (!items.length)
+	{
+		toast(t(516), "error");
+		return ;
+	}
+
+	menu_open(box.left, box.bottom + 6, items);
+	menu_box.style.maxHeight = "60vh";
+	menu_box.style.overflow = "auto";
+}
+
+/* ************************ OBJECTS IN AND OUT ************************* */
+
+/* AN OBJECT AND EVERYTHING INSIDE IT (AND INSIDE THAT ...) */
+function
+	object_tree(object)
+{
+	var		list = [object];
+
+	object_children(object.id).forEach(function(child) { list = list.concat(object_tree(child)); });
+	return (list);
+}
+
+/* A FILE NAME FROM A LABEL: NO \ / : * ? " < > | */
+function
+	file_name_of(text)
+{
+	return (String(text).replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "object");
+}
+
+/* THE PICTURE OF AN OBJECT FILE: ITS TYPE'S ICON ON A DARK TILE, 256 X 256 */
+function
+	object_picture(type_id)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	type = type_of(type_id);
+			const	text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" + type.view + "\" style=\"color: #E6E8EE\">" + type.inner + "</svg>";
+			const	picture = new Image();
+
+			picture.onload = function()
+			{
+				try
+				{
+					const	canvas = document.createElement("canvas");
+					const	context = canvas.getContext("2d");
+					const	glow = context.createRadialGradient(190, 50, 4, 190, 50, 200);
+
+					canvas.width = 256;
+					canvas.height = 256;
+					context.beginPath();
+					context.roundRect(8, 8, 240, 240, 52);
+					context.fillStyle = "#1C1C21";
+					context.fill();
+					glow.addColorStop(0, "rgba(245, 161, 61, 0.30)");
+					glow.addColorStop(1, "rgba(245, 161, 61, 0)");
+					context.fillStyle = glow;
+					context.fill();
+					context.strokeStyle = "rgba(255, 255, 255, 0.10)";
+					context.lineWidth = 2;
+					context.stroke();
+					context.drawImage(picture, 48, 48, 160, 160);
+					resolve(canvas.toDataURL("image/png").split(",")[1]);
+				}
+				catch (error)
+				{
+					resolve(null);
+				}
+			};
+			picture.onerror = function() { resolve(null); };
+			picture.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+		}
+	));
+}
+
+/* WRITES ONE OBJECT (WITH WHAT IS INSIDE IT, ITS FILES AND PHOTOS) TO PATH */
+async function
+	object_export_to(object, path)
+{
+	const	tree = object_tree(object);
+	const	files = {};
+	const	types = {};
+	const	objects = tree.map(
+		function(one)
+		{
+			const	copy = JSON.parse(JSON.stringify(one));
+
+			if (one === object)
+				copy.parent = null;
+
+			delete copy.group_at;
+			(one.files || []).concat(one.photos || []).forEach(function(id) { if (app.doc.files[id]) files[id] = app.doc.files[id]; });
+
+			if (app.doc.types[one.type])
+				types[one.type] = app.doc.types[one.type];
+
+			return (copy);
+		}
+	);
+	const	json = {format: "quantum-plan-object", version: 1, root: object.id, objects: objects, files: files, types: types};
+
+	return (await call("object.export", {path: path, picture: await object_picture(object.type), json: JSON.stringify(json), files: Object.keys(files)}));
+}
+
+/* EXPORTS OBJECTS: ONE TO A FILE YOU NAME, MORE INTO A FOLDER */
+async function
+	objects_export(list)
+{
+	if (!list.length)
+		return ;
+
+	if (list.length === 1)
+	{
+		const	path = await window.qp.browse("save", file_name_of(object_label(list[0])) + ".png");
+
+		if (!path)
+			return ;
+
+		const	answer = await object_export_to(list[0], /\.png$/i.test(path) ? path : path + ".png");
+
+		if (!answer.ok)
+			toast_answer(answer);
+		else
+			toast(t(1171, 1), "good");
+
+		return ;
+	}
+
+	const	folder = await window.qp.browse("folder", t(1172));
+	const	used = {};
+	var		done = 0;
+
+	if (!folder)
+		return ;
+
+	for (const object of list)
+	{
+		var		name = file_name_of(object_label(object));
+
+		if (used[name.toLowerCase()])
+			name += " (" + (++used[name.toLowerCase()]) + ")";
+		else
+			used[name.toLowerCase()] = 1;
+
+		const	answer = await object_export_to(object, folder.replace(/[\\/]$/, "") + "\\" + name + ".png");
+
+		if (!answer.ok)
+		{
+			toast_answer(answer);
+			break ;
+		}
+
+		done++;
+	}
+
+	toast(t(1171, done), "good");
+}
+
+/*
+** ITEMS JUST PUT ON THE MAP TOGETHER, SIDE BY SIDE AS IN FIGMA: IN ROWS OF
+** UP TO SIX, AN EVEN GAP BETWEEN THEM (ROOM FOR THEIR NAMES UNDER THEM),
+** THE WHOLE GROUP CENTRED ON point. THEY END UP SELECTED.
+*/
+const	LAYOUT_GAP = 48;
+const	LAYOUT_ROW = 6;
+
+function
+	items_lay_out(items, point)
+{
+	const	columns = Math.min(LAYOUT_ROW, Math.max(1, Math.ceil(Math.sqrt(items.length * 1.6))));
+	const	rows = [];
+	var		total_h = 0;
+	var		widest = 0;
+
+	if (!items.length)
+		return ;
+
+	/* EACH ONE'S SPOT IS AS WIDE AS IT, OR AS ITS NAME UNDER IT (12 PX TEXT) */
+	items.forEach(
+		function(item)
+		{
+			const	name = item.kind === "object" ? object_label(object_of(item.object)) : "";
+
+			item.slot = Math.max(item.w, Math.min(260, name.length * 6.6));
+		}
+	);
+
+	for (var at = 0; at < items.length; at += columns)
+		rows.push(items.slice(at, at + columns));
+
+	rows.forEach(
+		function(row)
+		{
+			row.w = row.reduce(function(sum, item) { return (sum + item.slot); }, 0) + LAYOUT_GAP * (row.length - 1);
+			row.h = Math.max.apply(null, row.map(function(item) { return (item.h); })) + 34;
+			widest = Math.max(widest, row.w);
+			total_h += row.h;
+		}
+	);
+	total_h += LAYOUT_GAP * (rows.length - 1);
+
+	var		y = point.y - total_h / 2;
+
+	rows.forEach(
+		function(row)
+		{
+			var		x = point.x - widest / 2;
+
+			row.forEach(
+				function(item)
+				{
+					item.x = Math.round(x + (item.slot - item.w) / 2);
+					item.y = Math.round(y + (row.h - 34 - item.h) / 2);
+					x += item.slot + LAYOUT_GAP;
+					delete item.slot;
+				}
+			);
+			y += row.h + LAYOUT_GAP;
+		}
+	);
+	mark_dirty();
+	select(items.map(function(item) { return (item.id); }), false);
+	render_all();
+}
+
+/*
+** READS AN OBJECT FILE INTO THE PROJECT: NEW IDS FOR EVERY OBJECT, ITS
+** FILES ARE ALREADY IN (object.import), ITS OWN TYPES COME TOO. THE TOP ONE
+** STANDS ON THE MAP AT POINT (A WORLD POINT; NULL: THE MIDDLE OF THE VIEW).
+** "not_object": IT IS NOT ONE.
+*/
+async function
+	object_import_path(path, point, batch)
+{
+	const	answer = await call("object.import", {path: path});
+	var		data = null;
+
+	if (!answer.ok)
+	{
+		if (answer.code !== "not_object")
+			toast_answer(answer);
+
+		return (answer.code === "not_object" ? "not_object" : null);
+	}
+
+	try
+	{
+		data = JSON.parse(answer.data.json);
+	}
+	catch (error)
+	{
+		data = null;
+	}
+
+	if (!data || data.format !== "quantum-plan-object" || !Array.isArray(data.objects))
+	{
+		toast(t(1173), "error");
+		return (null);
+	}
+
+	const	ids = {};
+	const	file_ids = answer.data.files || {};
+	var		root = null;
+
+	data.objects.forEach(function(one) { ids[one.id] = uid(); });
+	change(
+		function()
+		{
+			Object.keys(data.types || {}).forEach(
+				function(type_id)
+				{
+					if (!app.types[type_id] && type_parse(data.types[type_id]))
+						app.doc.types[type_id] = data.types[type_id];
+				}
+			);
+			types_load();
+			Object.keys(data.files || {}).forEach(
+				function(old)
+				{
+					const	now = file_ids[old];
+
+					if (now)
+						app.doc.files[now] = {id: now, name: data.files[old].name, size: data.files[old].size, added: now_text()};
+				}
+			);
+			data.objects.forEach(
+				function(one)
+				{
+					const	object = Object.assign({fields: {}, note: "", files: [], history: []}, one);
+
+					object.id = ids[one.id];
+					object.parent = one.parent && ids[one.parent] ? ids[one.parent] : null;
+					object.files = (one.files || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
+					object.photos = (one.photos || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
+					object.history = (one.history || []).concat([{at: now_text(), text: "imported"}]);
+					app.doc.objects[object.id] = object;
+
+					if (one.id === data.root)
+						root = object;
+				}
+			);
+
+			const	type = root ? type_of(root.type) : null;
+			const	map = current_map();
+
+			if (root && map && type.meta.placeable !== false && app.view === "map")
+			{
+				const	at = point || to_world({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2});
+
+				const	item = {id: uid(), kind: "object", object: root.id, x: Math.round(at.x - type.meta.size[0] / 2), y: Math.round(at.y - type.meta.size[1] / 2), w: type.meta.size[0], h: type.meta.size[1]};
+
+				map.items.push(item);
+
+				/* MORE THAN ONE AT ONCE: THEY ARE LAID OUT TOGETHER AFTERWARDS */
+				if (batch)
+					batch.push(item);
+			}
+		}
+	);
+
+	if (root)
+		toast(t(1174, object_label(root)), "good");
+
+	return (root);
+}
+
+async function
+	objects_import()
+{
+	const	path = await window.qp.browse("open", t(1170));
+
+	if (path && (await object_import_path(path, null)) === "not_object")
+		toast(t(1173), "error");
+}
+
+/* THE LIST AS IT IS FOUND NOW, AS A CSV FILE EXCEL OPENS (UTF-8, ";") */
+async function
+	objects_csv()
+{
+	const	found = objects_found();
+	const	keys = {};
+	const	lines = [];
+
+	found.forEach(function(object) { Object.keys(object.fields).forEach(function(key) { keys[key] = true; }); });
+
+	const	columns = ["name", "type", "where"].concat(Object.keys(keys).filter(function(key) { return (key !== "user"); }));
+
+	function
+		quote(value)
+	{
+		return ("\"" + String(value === null || typeof(value) === "undefined" ? "" : value).replace(/"/g, "\"\"") + "\"");
+	}
+
+	lines.push(columns.map(quote).join(";"));
+	found.forEach(
+		function(object)
+		{
+			lines.push(
+				columns.map(
+					function(column)
+					{
+						if (column === "name" || column === "type" || column === "where")
+							return (quote(object_cell(object, column)));
+
+						return (quote(object.fields[column]));
+					}
+				).join(";")
+			);
+		}
+	);
+
+	const	path = await window.qp.browse("save", (app.doc.name || "objects") + ".csv");
+
+	if (!path)
+		return ;
+
+	const	answer = await call("disk.write_text", {path: path, text: "\ufeff" + lines.join("\r\n")});
+
+	if (answer.ok)
+		toast(t(861), "good");
+	else
+		toast_answer(answer);
+}
+
+/* ******************************* DRAWER ******************************* */
+
+function
+	drawer_draw()
+{
+	const	query = drawer_search.value.trim().toLowerCase();
+
+	drawer_list.innerHTML = "";
+
+	if (!app.doc)
+		return ;
+
+	const	entries = app.doc.drawer
+		.filter(function(entry) { return (!query || ((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(query) >= 0); })
+		.sort(function(a, b) { return (String(b.modified).localeCompare(String(a.modified))); });
+
+	if (!entries.length)
+	{
+		drawer_list.appendChild(el("p", "muted", t(310)));
+		return ;
+	}
+
+	entries.forEach(
+		function(entry)
+		{
+			const	node = el("div", "doc_card");
+			const	meta = el("div", "doc_meta");
+			const	file = entry.file ? app.doc.files[entry.file] : null;
+
+			node.appendChild(el("h3", null, entry.title || t(311)));
+			node.appendChild(el("p", null, entry.text || (file ? file.name : "")));
+			meta.appendChild(el("span", "pill quiet", date_text(entry.modified)));
+
+			if (file)
+				meta.appendChild(el("span", "pill", file.name.split(".").pop().toUpperCase() + " · " + size_text(file.size)));
+
+			(entry.links || []).forEach(
+				function(id)
+				{
+					if (object_of(id))
+						meta.appendChild(el("span", "pill quiet", object_label(object_of(id))));
+				}
+			);
+			node.appendChild(meta);
+			node.addEventListener("click", function() { drawer_open(entry); });
+			drawer_list.appendChild(node);
+		}
+	);
+}
+
+function
+	drawer_new_note()
+{
+	var		entry = null;
+
+	change(
+		function()
+		{
+			entry = {id: uid(), title: t(312), text: "", file: null, links: [], created: now_text(), modified: now_text()};
+			app.doc.drawer.push(entry);
+		}
+	);
+	drawer_open(entry);
+}
+
+async function
+	drawer_add_file(path)
+{
+	if (!path)
+		path = await window.qp.browse("open", t(303));
+
+	if (!path)
+		return ;
+
+	const	data = await file_add_path_to(null, path);
+
+	if (!data)
+		return ;
+
+	change(
+		function()
+		{
+			app.doc.drawer.push({id: uid(), title: data.name.replace(/\.[^.]+$/, ""), text: "", file: data.id, links: [], created: now_text(), modified: now_text()});
+		}
+	);
+}
+
+/* ONE ENTRY: ITS TITLE, TEXT, FILE AND THE OBJECTS IT IS ABOUT */
+function
+	drawer_open(entry)
+{
+	const	body = el("div", "stack");
+	const	title = el("input", "input");
+	const	text = el("textarea", "input");
+	const	links = el("div", "doc_meta");
+	const	file = entry.file ? app.doc.files[entry.file] : null;
+
+	title.value = entry.title || "";
+	text.value = entry.text || "";
+	text.style.minHeight = "260px";
+	title.disabled = app.readonly;
+	text.disabled = app.readonly;
+	body.appendChild(title);
+	body.appendChild(text);
+
+	if (file)
+	{
+		const	row = el("div", "file_row");
+
+		row.innerHTML = icon("file");
+		row.appendChild(el("span", null, file.name));
+		row.appendChild(el("small", null, size_text(file.size)));
+		row.appendChild(button("icon_button small", "down", null, function() { file_save_out(file.id); }));
+		body.appendChild(row);
+	}
+
+	function
+		links_draw()
+	{
+		links.innerHTML = "";
+		(entry.links || []).forEach(
+			function(id)
+			{
+				const	object = object_of(id);
+
+				if (!object)
+					return ;
+
+				const	chip = button("chip active", null, object_label(object) + " ×", function()
+				{
+					if (app.readonly)
+						return ;
+
+					entry.links = entry.links.filter(function(one) { return (one !== id); });
+					mark_dirty();
+					links_draw();
+				});
+
+				links.appendChild(chip);
+			}
+		);
+
+		if (!app.readonly)
+			links.appendChild(button("chip", null, "+ " + t(313), function() { palette_open(function(object) { entry.links = entry.links || []; if (entry.links.indexOf(object.id) < 0) entry.links.push(object.id); mark_dirty(); links_draw(); }); }));
+	}
+
+	body.appendChild(el("div", "card_sub", t(314)));
+	body.appendChild(links);
+	links_draw();
+	modal_open({
+		title: t(300),
+		body: body,
+		big: false,
+		buttons: app.readonly ? [] : [
+			{text: t(315), kind: "danger", icon: "trash", run: function() { modal_close(); change(function() { app.doc.drawer = app.doc.drawer.filter(function(one) { return (one.id !== entry.id); }); }); }},
+			{text: t(902), kind: "primary", run: function() { modal_close(); }}
+		],
+		on_close: function()
+		{
+			if (app.readonly)
+				return ;
+
+			if (title.value !== entry.title || text.value !== entry.text)
+			{
+				change(
+					function()
+					{
+						entry.title = title.value;
+						entry.text = text.value;
+						entry.modified = now_text();
+					}
+				);
+			}
+			else
+				render_all();
+		}
+	});
+	modal_layer.querySelector(".modal").style.width = "720px";
+}
+
+/* ******************************* TYPES ******************************** */
+
+function
+	types_draw()
+{
+	const	query = type_search.value.trim().toLowerCase();
+
+	type_grid.innerHTML = "";
+	app.type_list
+		.filter(function(type) { return (!query || local(type.meta.name).toLowerCase().indexOf(query) >= 0 || type.meta.id.indexOf(query) >= 0); })
+		.sort(function(a, b) { return (CATEGORIES.indexOf(a.meta.category) - CATEGORIES.indexOf(b.meta.category) || local(a.meta.name).localeCompare(local(b.meta.name))); })
+		.forEach(
+			function(type)
+			{
+				const	node = el("div", "type_card");
+				const	row = el("div", "row");
+
+				node.innerHTML = type_icon(type.meta.id);
+				node.appendChild(el("b", null, local(type.meta.name)));
+				node.appendChild(el("small", null, category_name(type.meta.category) + " · " + t(501 + 10, type.meta.fields.length) + (type.builtin ? "" : " · " + t(512))));
+				row.appendChild(button("button", "edit", t(1231), function() { type_editor_open(type, false); }));
+				row.appendChild(button("icon_button", "plus", null, function() { type_editor_open(type, true); })).title = t(1232);
+				row.appendChild(button("icon_button", "down", null, function() { type_export(type); })).title = t(513);
+
+				if (!type.builtin && !app.readonly)
+					row.appendChild(button("icon_button", "trash", null, function() { change(function() { delete app.doc.types[type.meta.id]; types_load(); }); }));
+
+				node.appendChild(row);
+				type_grid.appendChild(node);
+			}
+		);
+}
+
+async function
+	type_export(type)
+{
+	const	path = await window.qp.browse("save", type.meta.id + ".svg");
+
+	if (!path)
+		return ;
+
+	const	answer = await call("disk.write_text", {path: path, text: type.source || ""});
+
+	if (answer.ok)
+		toast(t(861), "good");
+	else
+		toast_answer(answer);
+}
+
+/* READS A TYPE FILE AND KEEPS IT IN THE PROJECT (IT TRAVELS WITH THE FILE) */
+async function
+	type_import(path)
+{
+	if (!path)
+		path = await window.qp.browse("open", t(501));
+
+	if (!path)
+		return ;
+
+	const	answer = await call("disk.read_text", {path: path});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return ;
+	}
+
+	const	type = type_parse(answer.data);
+
+	if (!type)
+	{
+		const	picture = svg_picture(answer.data);
+
+		if (picture)
+			type_picture_ask(path, picture);
+		else
+			toast(t(514), "error");
+
+		return ;
+	}
+
+	change(
+		function()
+		{
+			app.doc.types[type.meta.id] = answer.data;
+			types_load();
+		}
+	);
+	toast(t(515, local(type.meta.name)), "good");
+}
+
+/* A NEW TYPE'S ID FROM A FILE NAME: "Fax Machine.svg" -> "fax_machine" */
+function
+	type_id_from(name)
+{
+	var		id = name.toLowerCase().replace(/\.svg$/, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "type";
+	var		base = id;
+	var		count = 2;
+
+	while (app.types[id])
+		id = base + "_" + count++;
+
+	return (id);
+}
+
+/*
+** A PLAIN .svg WAS IMPORTED: IT HAS NO TYPE IN IT, ONLY A PICTURE. IT
+** BECOMES THE PICTURE OF A TYPE THAT IS THERE (ITS FIELDS STAY), OR OF A
+** NEW TYPE NAMED AFTER THE FILE.
+*/
+function
+	type_picture_ask(path, picture)
+{
+	const	file = path.split(/[\\/]/).pop();
+	const	name = file.replace(/\.svg$/i, "");
+	const	body = el("div", "stack");
+	const	preview = el("div", "type_picture_preview");
+	const	select = el("select", "input");
+	const	choice_new = el("option", null, t(518, name));
+
+	preview.innerHTML = "<svg viewBox=\"" + picture.view + "\">" + picture.inner + "</svg>";
+	body.appendChild(preview);
+	body.appendChild(el("p", "muted", t(517)));
+	choice_new.value = "";
+	select.appendChild(choice_new);
+	app.type_list
+		.slice()
+		.sort(function(a, b) { return (local(a.meta.name).localeCompare(local(b.meta.name))); })
+		.forEach(
+			function(type)
+			{
+				const	option = el("option", null, t(519, local(type.meta.name)));
+
+				option.value = type.meta.id;
+				select.appendChild(option);
+			}
+		);
+	body.appendChild(select);
+	modal_open({
+		title: file,
+		body: body,
+		buttons: [
+			{text: t(901), run: function() { modal_close(); }},
+			{
+				text: t(520),
+				kind: "primary",
+				run: function()
+				{
+					var		meta;
+
+					if (select.value)
+						meta = JSON.parse(JSON.stringify(app.types[select.value].meta));
+					else
+						meta = {
+							id: type_id_from(file),
+							name: {en: name, tr: name},
+							category: "other",
+							placeable: true,
+							size: [64, 64],
+							dblclick: "window",
+							fields: [
+								{key: "brand", label: {en: "Brand", tr: "Marka"}, type: "text"},
+								{key: "model", label: {en: "Model", tr: "Model"}, type: "text"},
+								{key: "serial", label: {en: "Serial number", tr: "Seri numarası"}, type: "text"},
+								{key: "ip", label: {en: "IP address", tr: "IP adresi"}, type: "ip"},
+								{key: "location", label: {en: "Where exactly", tr: "Tam yeri"}, type: "text"}
+							],
+							children: [],
+							actions: []
+						};
+
+					const	text = type_text(meta, picture);
+
+					modal_close();
+
+					if (!type_parse(text))
+					{
+						toast(t(514), "error");
+						return ;
+					}
+
+					change(
+						function()
+						{
+							app.doc.types[meta.id] = text;
+							types_load();
+						}
+					);
+					toast(t(515, local(meta.name)), "good");
+				}
+			}
+		]
+	});
+}
+
+/* ****************************** SETTINGS ****************************** */
+
+function
+	setting_row(title, hint, control)
+{
+	const	row = el("div", "setting");
+	const	text = el("div");
+
+	text.appendChild(el("b", null, title));
+
+	if (hint)
+		text.appendChild(el("small", null, hint));
+
+	row.appendChild(text);
+	row.appendChild(control);
+	return (row);
+}
+
+function
+	switch_control(on, on_change)
+{
+	const	node = el("button", "switch" + (on ? " on" : ""));
+
+	node.type = "button";
+	node.addEventListener(
+		"click",
+		function()
+		{
+			const	now = !DOM.CLASS.CHECK(node, "on");
+
+			DOM.CLASS[now ? "ADD" : "REMOVE"](node, "on");
+			on_change(now);
+		}
+	);
+	return (node);
+}
+
+/*
+** THE SETTINGS, IN A WINDOW OF THEIR OWN: SECTIONS ON THE LEFT, WHAT IS IN
+** ONE ON THE RIGHT. THE PICKED SECTION'S TAB SLIDES TO IT AND JOINS THE
+** RIGHT SIDE. TWO OF THEM: THE APP'S (THE GEAR, TOP RIGHT) AND THE OPEN
+** PROJECT'S (THE DOCK).
+*/
+const	SETTINGS_SECTIONS = {
+	app: [["general", 610, "settings"], ["look", 1140, "image"], ["about", 640, "info"]],
+	project: [["project", 630, "map"], ["protection", 1000, "shield"]]
+};
+
+function
+	settings_open(kind, section)
+{
+	const	layer = el("div", "settings_layer");
+	const	frame_node = el("div", "settings_window");
+	const	nav = el("nav", "settings_nav");
+	const	tab = el("div", "settings_tab");
+	const	pane = el("div", "settings_pane");
+	const	body = el("div", "settings_content");
+	const	close = el("button", "settings_close");
+	const	buttons = {};
+
+	if (kind === "project" && !app.doc)
+		return ;
+
+	settings_close(true);
+	nav.appendChild(el("div", "settings_title", t(kind === "app" ? 600 : 1300)));
+	nav.appendChild(tab);
+	SETTINGS_SECTIONS[kind].forEach(
+		function(one)
+		{
+			const	node = el("button", "settings_section");
+
+			node.type = "button";
+			node.innerHTML = icon(one[2]);
+			node.appendChild(el("span", null, t(one[1])));
+			node.addEventListener("click", function() { settings_section(one[0], true); });
+			buttons[one[0]] = node;
+			nav.appendChild(node);
+		}
+	);
+
+	/* THE OTHER SETTINGS, ONE CLICK AWAY */
+	if (kind === "app" && app.doc)
+		nav.appendChild(button("button settings_other", "map", t(1300), function() { settings_open("project"); }));
+	else if (kind === "project")
+		nav.appendChild(button("button settings_other", "settings", t(600), function() { settings_open("app"); }));
+
+	close.type = "button";
+	close.innerHTML = icon("close");
+	close.title = t(901);
+	close.addEventListener("click", function() { settings_close(false); });
+	pane.appendChild(body);
+	frame_node.appendChild(nav);
+	frame_node.appendChild(pane);
+	frame_node.appendChild(close);
+	layer.appendChild(frame_node);
+	layer.addEventListener("pointerdown", function(event) { if (event.target === layer) settings_close(false); });
+	document.body.appendChild(layer);
+	app.settings = {kind: kind, section: null, layer: layer, tab: tab, body: body, buttons: buttons};
+	settings_section(section || SETTINGS_SECTIONS[kind][0][0], false);
+	requestAnimationFrame(function() { DOM.CLASS.ADD(layer, "open"); });
+}
+
+/*
+** THE ABOUT PAGE'S ATOM: A GLOWING NUCLEUS, THREE ORBITS TURNED 60 DEGREES
+** APART, AND ON EACH AN ELECTRON WITH A FADING TAIL GOING ROUND (EACH AT
+** ITS OWN PACE). SVG'S OWN ANIMATION, SO IT CAN BE PAUSED (pauseAnimations).
+*/
+function
+	about_atom()
+{
+	const	rx = 92;
+	const	ry = 32;
+	const	length = 410; /* ABOUT THE ORBIT'S LENGTH (RAMANUJAN), FOR THE TAIL */
+	const	tail = 120;
+	const	orbit = "M" + rx + " 0A" + rx + " " + ry + " 0 1 1 " + (-rx) + " 0A" + rx + " " + ry + " 0 1 1 " + rx + " 0";
+	var		art = "<svg class=\"about_atom\" viewBox=\"-120 -120 240 240\" aria-hidden=\"true\">" +
+		"<defs>" +
+		"<radialGradient id=\"atom_core\"><stop offset=\"0\" stop-color=\"#FFE3A1\"/><stop offset=\".45\" stop-color=\"#F5B731\"/><stop offset=\"1\" stop-color=\"#E8712A\"/></radialGradient>" +
+		"<radialGradient id=\"atom_glow\"><stop offset=\"0\" stop-color=\"#F5B731\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F5B731\" stop-opacity=\"0\"/></radialGradient>" +
+		"</defs>" +
+		"<circle r=\"58\" fill=\"url(#atom_glow)\"><animate attributeName=\"r\" values=\"50;62;50\" dur=\"4s\" repeatCount=\"indefinite\"/></circle>";
+
+	[[0, 3.2, 0], [60, 4.1, -1.3], [-60, 3.6, -2.4]].forEach(
+		function(one)
+		{
+			art += "<g transform=\"rotate(" + one[0] + ")\">" +
+				"<path class=\"atom_orbit\" d=\"" + orbit + "\"/>" +
+				"<path class=\"atom_tail\" d=\"" + orbit + "\" stroke-dasharray=\"" + tail + " " + (length - tail) + "\">" +
+				"<animate attributeName=\"stroke-dashoffset\" from=\"" + tail + "\" to=\"" + (tail - length) + "\" dur=\"" + one[1] + "s\" begin=\"" + one[2] + "s\" repeatCount=\"indefinite\"/></path>" +
+				"<circle class=\"atom_electron\" r=\"4.2\"><animateMotion path=\"" + orbit + "\" dur=\"" + one[1] + "s\" begin=\"" + one[2] + "s\" repeatCount=\"indefinite\"/></circle>" +
+				"</g>";
+		}
+	);
+	return (art + "<circle r=\"17\" fill=\"url(#atom_core)\"/><circle r=\"17\" class=\"atom_shine\"/></svg>");
+}
+
+/* CLOSES THE SETTINGS WINDOW (now: AT ONCE, WITHOUT ITS FADE) */
+function
+	settings_close(now)
+{
+	const	open = app.settings;
+
+	if (!open)
+		return ;
+
+	app.settings = null;
+
+	if (now)
+	{
+		open.layer.remove();
+		return ;
+	}
+
+	DOM.CLASS.REMOVE(open.layer, "open");
+	setTimeout(function() { open.layer.remove(); }, 260);
+}
+
+/* SHOWS A SECTION: ITS TAB SLIDES THERE, ITS SETTINGS FADE IN */
+function
+	settings_section(name, animate)
+{
+	const	open = app.settings;
+	const	node = open ? open.buttons[name] : null;
+
+	if (!node)
+		return ;
+
+	open.section = name;
+	Object.keys(open.buttons).forEach(function(key) { DOM.CLASS[key === name ? "ADD" : "REMOVE"](open.buttons[key], "active"); });
+	open.tab.style.transform = "translateY(" + node.offsetTop + "px)";
+	open.tab.style.height = node.offsetHeight + "px";
+	DOM.CLASS[animate ? "ADD" : "REMOVE"](open.tab, "moving");
+	settings_fill();
+
+	if (animate)
+	{
+		DOM.CLASS.REMOVE(open.body, "fade");
+		void open.body.offsetWidth;
+		DOM.CLASS.ADD(open.body, "fade");
+	}
+}
+
+/* DRAWS THE OPEN SECTION AGAIN (AFTER A CHANGE); NOTHING WHEN THE WINDOW IS SHUT */
+function
+	settings_draw()
+{
+	if (!app.settings)
+		return ;
+
+	/* THE PROJECT WAS CLOSED: ITS SETTINGS GO TOO */
+	if (app.settings.kind === "project" && !app.doc)
+	{
+		settings_close(true);
+		return ;
+	}
+
+	settings_fill();
+}
+
+function
+	settings_fill()
+{
+	const	open = app.settings;
+	const	body = open.body;
+	const	settings = (app.state && app.state.settings) || {};
+	const	scroll = body.scrollTop;
+	const	add = function(node) { body.appendChild(node); return (node); };
+	const	group = function(title) { const node = add(el("div", "settings_group")); if (title) node.appendChild(el("div", "settings_group_title", title)); return (node); };
+
+	body.innerHTML = "";
+	add(el("h2", "settings_heading", t(SETTINGS_SECTIONS[open.kind].find(function(one) { return (one[0] === open.section); })[1])));
+
+	if (open.section === "general")
+	{
+		const	language = el("select", "input");
+		const	box = group(null);
+		const	updates = group(t(1301));
+
+		[["", 611], ["en", 612], ["tr", 613]].forEach(
+			function(pair)
+			{
+				const	option = el("option", null, t(pair[1]));
+
+				option.value = pair[0];
+				language.appendChild(option);
+			}
+		);
+		language.value = settings.language || "";
+		language.addEventListener(
+			"change",
+			async function()
+			{
+				app.state = await window.qp.setting("language", language.value);
+				lang_choose();
+				render_all();
+				settings_open(open.kind, open.section);
+			}
+		);
+		box.appendChild(setting_row(t(614), null, language));
+		updates.appendChild(setting_row(t(617), t(618), switch_control(settings.updates !== false, async function(on) { app.state = await window.qp.setting("updates", on ? "1" : "0"); })));
+		updates.appendChild(setting_row(t(619), null, button("button", "down", t(619), update_check)));
+	}
+	else if (open.section === "look")
+	{
+		const	theme = el("select", "input");
+		const	box = group(null);
+
+		[["system", 1141], ["dark", 1142], ["light", 1143]].forEach(
+			function(pair)
+			{
+				const	option = el("option", null, t(pair[1]));
+
+				option.value = pair[0];
+				theme.appendChild(option);
+			}
+		);
+		theme.value = app.page.theme || "system";
+		theme.addEventListener("change", function() { app.page.theme = theme.value; page_save(); look_apply(); });
+		box.appendChild(setting_row(t(1144), null, theme));
+		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
+		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); })));
+	}
+	else if (open.section === "about")
+	{
+		const	about = add(el("div", "about"));
+		const	links = el("div", "about_links");
+		const	tools = el("button", "about_tools", t(642));
+
+		body.querySelector(".settings_heading").remove();
+		about.innerHTML = about_atom();
+		about.appendChild(el("h2", "about_name", "Quantum Plan"));
+		about.appendChild(el("div", "about_version", "QUANTUM_PLAN · " + t(641, (app.state && app.state.version) || "?")));
+		about.appendChild(el("p", "about_text", t(1330)));
+		about.appendChild(el("p", "about_owner", "© 2026 Teoman Deniz · Maximum Tension Lab."));
+		about.appendChild(el("p", "about_small", t(1331)));
+		about.appendChild(el("p", "about_small", t(1332)));
+		links.appendChild(button("button", "web", t(1333), function() { send("app:github"); }));
+		links.appendChild(button("button", "help", t(1334) + " help@maximum-tension.com", function() { send("app:help"); }));
+		about.appendChild(links);
+		tools.type = "button";
+		tools.title = t(643);
+		tools.addEventListener("click", function() { send("app:devtools"); });
+		about.appendChild(tools);
+
+		/* ANIMATIONS OFF: THE ATOM STANDS STILL */
+		if (app.page.motion === false)
+			about.querySelector("svg").pauseAnimations();
+	}
+	else if (open.section === "project")
+	{
+		const	box = group(null);
+		const	file = group(t(1302));
+
+		box.appendChild(icon_row());
+		file.appendChild(setting_row(t(631), app.path || "", el("span")));
+		file.appendChild(setting_row(t(632), t(633), el("span", "pill quiet", "10")));
+		file.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; page_save(); })));
+	}
+	else if (open.section === "protection")
+		protect_card_fill(group(null));
+
+	body.scrollTop = scroll;
+}
+
+async function
+	update_check()
+{
+	toast(t(645));
+
+	const	result = await window.qp.update_check();
+
+	if (result && result.result === 1)
+	{
+		const	go = await ask(t(646), t(647, result.tag), [{text: t(901), value: false}, {text: t(648), value: true, kind: "primary"}]);
+
+		if (go && await project_close_asked())
+			send("app:restart");
+	}
+	else if (result && result.result === 2)
+		toast(t(649, result.tag));
+	else
+		toast(t(650), "good");
+}
+
+/*
+** THE LOOK: THE THEME (WINDOWS' OWN, DARK OR LIGHT), GLASS OR A SOLID
+** WINDOW, AND ANIMATIONS. CALLED AT START, ON EVERY STATE AND WHEN WINDOWS
+** CHANGES ITS THEME.
+*/
+function
+	look_apply()
+{
+	const	root = document.documentElement;
+	const	settings = (app.state && app.state.settings) || {};
+	var		theme = (app.page && app.page.theme) || "system";
+
+	if (theme === "system")
+		theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+
+	root.dataset.theme = theme;
+	root.dataset.glass = (settings.glass === false || (app.state && app.state.alpha === false)) ? "0" : "1";
+	root.dataset.motion = (app.page && app.page.motion === false) ? "0" : "1";
+
+	/* THE START'S FLOW FOLLOWS THE THEME AND THE ANIMATIONS SETTING */
+	if (typeof(start_bg_update) === "function")
+		start_bg_update();
+}
+
+/* THE PAGE'S OWN SETTINGS, KEPT BY MAIN.C IN THE REGISTRY */
+function
+	page_save()
+{
+	call("settings.page", {text: JSON.stringify(app.page)});
+}
+
+/* ************************** SEARCH (CTRL+K) *************************** */
+
+/*
+** ONE BOX FOR EVERYTHING: OBJECTS (ANY FIELD), MAPS AND DRAWER ENTRIES.
+** WITH A CALLBACK IT ONLY PICKS AN OBJECT (FOR LINKING ONE TO A REPORT).
+*/
+function
+	palette_open(on_pick)
+{
+	/* SEARCHING EVERYTHING HAPPENS IN THE TITLE BAR NOW; THIS BOX ONLY PICKS */
+	if (!on_pick)
+	{
+		search_focus();
+		return ;
+	}
+
+	const	body = el("div", "stack");
+	const	input = el("input", "input");
+	const	list = el("div", "palette_list");
+	var		results = [];
+	var		active = 0;
+
+	input.placeholder = t(14);
+	body.appendChild(input);
+	body.appendChild(list);
+
+	function
+		search()
+	{
+		const	query = input.value.trim();
+
+		results = [];
+
+		if (!on_pick)
+		{
+			app.doc.maps.forEach(
+				function(map)
+				{
+					if (!query || map.name.toLowerCase().indexOf(query.toLowerCase()) >= 0)
+						results.push({kind: "map", label: map.name, sub: t(100), icon: icon("map"), run: function() { view_show("map"); map_show(map.id); }});
+				}
+			);
+		}
+
+		Object.keys(app.doc.objects).forEach(
+			function(id)
+			{
+				const	object = app.doc.objects[id];
+
+				if (query && object_matches(object, query))
+					results.push({
+						kind: "object",
+						label: object_label(object),
+						sub: local(type_of(object.type).meta.name) + (object_sub(object) ? " · " + object_sub(object) : ""),
+						icon: object_icon(object),
+						run: function()
+						{
+							if (on_pick)
+								on_pick(object);
+							else if (object_maps(object.id).length)
+								show_on_map(object.id);
+							else
+								object_window(object.id);
+						}
+					});
+			}
+		);
+
+		if (!on_pick)
+		{
+			app.doc.drawer.forEach(
+				function(entry)
+				{
+					if (query && ((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(query.toLowerCase()) >= 0)
+						results.push({kind: "doc", label: entry.title, sub: t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
+				}
+			);
+		}
+
+		results = results.slice(0, 60);
+		active = 0;
+		draw();
+	}
+
+	function
+		draw()
+	{
+		list.innerHTML = "";
+		results.forEach(
+			function(result, index)
+			{
+				const	row = el("div", "palette_row" + (index === active ? " active" : ""));
+				const	text = el("div");
+
+				row.innerHTML = result.icon;
+				text.appendChild(el("b", null, result.label));
+				text.appendChild(el("small", null, result.sub));
+				row.appendChild(text);
+				row.addEventListener("click", function() { pick(index); });
+				list.appendChild(row);
+			}
+		);
+	}
+
+	function
+		pick(index)
+	{
+		const	result = results[index];
+
+		if (!result)
+			return ;
+
+		modal_close();
+		result.run();
+	}
+
+	input.addEventListener("input", search);
+	input.addEventListener(
+		"keydown",
+		function(event)
+		{
+			if (event.key === "ArrowDown")
+			{
+				active = Math.min(active + 1, results.length - 1);
+				draw();
+				event.preventDefault();
+			}
+			else if (event.key === "ArrowUp")
+			{
+				active = Math.max(active - 1, 0);
+				draw();
+				event.preventDefault();
+			}
+			else if (event.key === "Enter")
+				pick(active);
+		}
+	);
+	modal_open({title: on_pick ? t(313) : t(14), body: body, class_name: "palette"});
+	input.focus();
+	search();
+}
+
+/* ************************* THE TITLE BAR SEARCH ************************ */
+
+const	search_input = DOM.GET.ID("search_input");
+const	search_drop = DOM.GET.ID("search_drop");
+const	search_state = {results: [], active: 0};
+
+/* WHAT THE TEXT FINDS: MAPS, OBJECTS (WITH THE OBJECTS IT FOUND) AND DRAWER NOTES */
+function
+	search_find(query)
+{
+	const	results = [];
+	const	found = {};
+	const	lower = query.toLowerCase();
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			if (map.name.toLowerCase().indexOf(lower) >= 0)
+				results.push({label: map.name, sub: t(100), icon: icon("map"), run: function() { view_show("map"); map_show(map.id); }});
+		}
+	);
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			const	object = app.doc.objects[id];
+
+			if (!object_matches(object, query))
+				return ;
+
+			found[id] = true;
+			results.push({
+				label: object_label(object),
+				sub: local(type_of(object.type).meta.name) + (object_sub(object) ? " · " + object_sub(object) : ""),
+				icon: object_icon(object),
+				run: function()
+				{
+					if (object_maps(object.id).length)
+						show_on_map(object.id);
+					else
+						object_window(object.id);
+				}
+			});
+		}
+	);
+	app.doc.drawer.forEach(
+		function(entry)
+		{
+			if (((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(lower) >= 0)
+				results.push({label: entry.title, sub: t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
+		}
+	);
+	return ({results: results, found: found});
+}
+
+/* AS YOU TYPE: THE LIST UNDER THE BAR, AND WHAT IT FOUND LIGHTS UP ON THE MAP */
+function
+	search_run()
+{
+	const	query = search_input.value.trim();
+
+	if (!app.doc || !query)
+	{
+		search_drop.hidden = true;
+		map_highlight(null);
+		return ;
+	}
+
+	const	find = search_find(query);
+
+	search_state.results = find.results.slice(0, 60);
+	search_state.active = 0;
+	map_highlight(find.found);
+	search_draw(find.results.length);
+}
+
+function
+	search_draw(total)
+{
+	const	box = DOM.GET.ID("search_box").getBoundingClientRect();
+	const	head = el("div", "search_head");
+
+	search_drop.innerHTML = "";
+	search_drop.style.left = Math.round(box.left) + "px";
+	search_drop.style.top = Math.round(box.bottom + 6) + "px";
+	search_drop.style.width = Math.round(Math.max(box.width, 380)) + "px";
+	head.textContent = total ? t(1190, total) : t(1191);
+	search_drop.appendChild(head);
+	search_state.results.forEach(
+		function(result, index)
+		{
+			const	row = el("div", "palette_row" + (index === search_state.active ? " active" : ""));
+			const	text = el("div");
+
+			row.innerHTML = result.icon;
+			text.appendChild(el("b", null, result.label));
+			text.appendChild(el("small", null, result.sub));
+			row.appendChild(text);
+
+			/* mousedown: IT COMES BEFORE THE BOX LOSES FOCUS */
+			row.addEventListener("mousedown", function(event) { event.preventDefault(); search_pick(index); });
+			search_drop.appendChild(row);
+		}
+	);
+	search_drop.hidden = false;
+}
+
+function
+	search_pick(index)
+{
+	const	result = search_state.results[index];
+
+	if (!result)
+		return ;
+
+	search_drop.hidden = true;
+	search_input.blur();
+	result.run();
+}
+
+/* CTRL+K: TO THE BAR, ITS TEXT SELECTED */
+function
+	search_focus()
+{
+	if (!app.doc)
+		return ;
+
+	search_input.focus();
+	search_input.select();
+	search_run();
+}
+
+/* EMPTIES THE BAR: NOTHING IS LIT ANY MORE */
+function
+	search_clear()
+{
+	search_input.value = "";
+	search_drop.hidden = true;
+	map_highlight(null);
+}
+
+function
+	search_start()
+{
+	search_input.addEventListener("input", search_run);
+	search_input.addEventListener(
+		"focus",
+		function()
+		{
+			search_input.placeholder = t(14);
+
+			if (!app.doc)
+				search_input.blur();
+			else if (search_input.value.trim())
+				search_run();
+		}
+	);
+	search_input.addEventListener("blur", function() { setTimeout(function() { search_drop.hidden = true; }, 120); });
+	search_input.addEventListener(
+		"keydown",
+		function(event)
+		{
+			if (event.key === "ArrowDown" || event.key === "ArrowUp")
+			{
+				search_state.active = clamp(search_state.active + (event.key === "ArrowDown" ? 1 : -1), 0, Math.max(0, search_state.results.length - 1));
+				search_draw(search_state.results.length);
+				event.preventDefault();
+			}
+			else if (event.key === "Enter")
+				search_pick(search_state.active);
+			else if (event.key === "Escape")
+			{
+				search_clear();
+				search_input.blur();
+				event.stopPropagation();
+			}
+		}
+	);
+	search_input.placeholder = t(14);
+}
+
+function
+	views_start()
+{
+	DOM.GET.ID("map_add").addEventListener("click", function() { if (!app.readonly) map_add(); });
+	library_search.addEventListener("input", library_draw);
+	object_search.addEventListener("input", objects_draw);
+	drawer_search.addEventListener("input", drawer_draw);
+	type_search.addEventListener("input", types_draw);
+	DOM.GET.ID("type_new").addEventListener("click", function() { if (!app.readonly) type_editor_open(null, false); });
+	DOM.GET.ID("object_add").addEventListener("click", function() { if (!app.readonly) object_add(); });
+	DOM.GET.ID("object_csv").addEventListener("click", objects_csv);
+	DOM.GET.ID("object_import").addEventListener("click", function() { if (!app.readonly) objects_import(); });
+	DOM.GET.ID("drawer_note").addEventListener("click", function() { if (!app.readonly) drawer_new_note(); });
+	DOM.GET.ID("drawer_file").addEventListener("click", function() { if (!app.readonly) drawer_add_file(null); });
+	DOM.GET.ID("type_import").addEventListener("click", function() { if (!app.readonly) type_import(null); });
+	document.querySelectorAll(".tab").forEach(
+		function(tab)
+		{
+			tab.addEventListener(
+				"click",
+				function()
+				{
+					document.querySelectorAll(".tab").forEach(function(other) { DOM.CLASS[other === tab ? "ADD" : "REMOVE"](other, "active"); });
+					DOM.GET.ID("tab_layers").hidden = tab.dataset.tab !== "layers";
+					DOM.GET.ID("tab_library").hidden = tab.dataset.tab !== "library";
+				}
+			);
+		}
+	);
+}
+
+/* ***************************** TYPE EDITOR **************************** */
+
+/*
+** A TYPE'S PICTURE AND WHAT IT HOLDS, MADE OR CHANGED HERE: A SMALL DRAWING
+** BOARD (SHAPES, PEN, PENCIL, TEXT, COLOURS) AND ITS NAME, FIELDS AND PORTS.
+** IT IS SAVED INTO THE PROJECT (IT TRAVELS WITH THE FILE), AND CAN BE
+** EXPORTED AS A .svg FOR THE TYPES FOLDER (BUILT INTO THE NEXT BUILD).
+*/
+const	TE_SHAPES = ["rect", "circle", "ellipse", "line", "path", "polyline", "polygon", "text"];
+const	TE_FIELD_KINDS = ["text", "number", "date", "ip", "mac", "select", "secret", "person", "object", "textarea"];
+const	TE_WIDTHS = [1, 1.5, 2, 2.5, 3, 4];
+const	TE_ACCENT = "var(--qp_accent, #F5B731)";
+const	TE_COLORS = ["#3B82F6", "#22C55E", "#EF4444", "#A855F7", "#14B8A6", "#F97316", "#8E93A0", "#FFFFFF", "#000000"];
+const	TE_TOOLS = [
+	["select", "move", "V"],
+	["rect", "room", "R"],
+	["ellipse", "te_ellipse", "O"],
+	["line", "line", "L"],
+	["pen", "te_pen", "P"],
+	["pencil", "pencil", "B"],
+	["text", "text", "T"]
+];
+
+/*
+** OPENS THE EDITOR. base: A TYPE TO CHANGE (OR null FOR A NEW ONE);
+** as_variant: A NEW TYPE MADE FROM base, AS ITS VARIANT.
+*/
+function
+	type_editor_open(base, as_variant)
+{
+	var		meta;
+	var		picture;
+
+	if (base && base.meta.variant_of && as_variant && app.types[base.meta.variant_of])
+		base = app.types[base.meta.variant_of];
+
+	if (base)
+	{
+		meta = JSON.parse(JSON.stringify(base.meta));
+		picture = {view: base.view, inner: base.inner};
+	}
+	else
+	{
+		meta = {
+			id: "",
+			name: {en: "", tr: ""},
+			category: "devices",
+			placeable: true,
+			size: [64, 64],
+			dblclick: "window",
+			fields: [
+				{key: "brand", label: {en: "Brand", tr: "Marka"}, type: "text"},
+				{key: "model", label: {en: "Model", tr: "Model"}, type: "text"},
+				{key: "serial", label: {en: "Serial number", tr: "Seri numarası"}, type: "text"}
+			],
+			children: [],
+			actions: [],
+			ports: []
+		};
+		picture = {view: "0 0 64 64", inner: "<g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></g>"};
+	}
+
+	if (as_variant)
+	{
+		meta.variant_of = base.meta.id;
+		meta.name = {en: local(base.meta.name) + " 2", tr: (base.meta.name.tr || local(base.meta.name)) + " 2"};
+		meta.id = "";
+	}
+
+	meta.ports = Array.isArray(meta.ports) ? meta.ports : [];
+	app.te = {
+		meta: meta,
+		is_new: !base || as_variant,
+		was_builtin: !!(base && base.builtin && !as_variant),
+		view: picture.view,
+		tool: "select",
+		sel: null,
+		drag: null,
+		pen: null,
+		undo: [],
+		redo: []
+	};
+	te_build(picture);
+}
+
+/* THE EDITOR'S WINDOW: TOOLS ON THE LEFT, THE BOARD, THE TYPE ON THE RIGHT */
+function
+	te_build(picture)
+{
+	const	te = app.te;
+	const	layer = el("div", "te_layer");
+	const	frame = el("div", "te_window");
+	const	head = el("div", "te_head");
+	const	body = el("div", "te_body");
+	const	tools = el("div", "te_tools");
+	const	stage = el("div", "te_stage");
+	const	side = el("div", "te_side");
+	const	parts = te.view.split(/[\s,]+/).map(Number);
+
+	head.appendChild(el("h2", null, te.is_new ? (te.meta.variant_of ? t(1233, local(type_of(te.meta.variant_of).meta.name)) : t(1234)) : t(1235, local(te.meta.name))));
+	head.appendChild(el("div", "te_space"));
+	head.appendChild(button("button", "image", t(1236), te_import_picture));
+	head.appendChild(button("button", "down", t(513), te_export));
+	head.appendChild(button("button", null, t(901), te_close));
+	head.appendChild(button("button primary", "save", t(1237), te_save));
+	TE_TOOLS.forEach(
+		function(one)
+		{
+			const	node = button("icon_button te_tool" + (one[0] === te.tool ? " active" : ""), one[1], null, function() { te_tool(one[0]); });
+
+			node.dataset.tool = one[0];
+			node.title = t(1240 + TE_TOOLS.indexOf(one)) + " (" + one[2] + ")";
+			tools.appendChild(node);
+		}
+	);
+	tools.appendChild(el("div", "te_tools_gap"));
+	tools.appendChild(button("icon_button", "undo", null, te_undo)).title = t(1247) + " (Ctrl Z)";
+	tools.appendChild(button("icon_button", "redo", null, te_redo)).title = t(1248) + " (Ctrl Y)";
+
+	te.svg = svg("svg", {class: "te_canvas", viewBox: te.view});
+	te.grid = svg("g", {class: "te_grid"});
+	te.content = svg("g", {class: "te_content"});
+	te.overlay = svg("g", {class: "te_overlay"});
+
+	/* THE GRID: A LINE EVERY 4, STRONGER EVERY 16 */
+	for (var x = 0; x <= parts[2]; x += 4)
+		te.grid.appendChild(svg("line", {x1: parts[0] + x, y1: parts[1], x2: parts[0] + x, y2: parts[1] + parts[3], class: x % 16 ? "" : "strong"}));
+
+	for (var y = 0; y <= parts[3]; y += 4)
+		te.grid.appendChild(svg("line", {x1: parts[0], y1: parts[1] + y, x2: parts[0] + parts[2], y2: parts[1] + y, class: y % 16 ? "" : "strong"}));
+
+	te.content.innerHTML = picture.inner;
+	te.svg.appendChild(te.grid);
+	te.svg.appendChild(te.content);
+	te.svg.appendChild(te.overlay);
+	stage.appendChild(te.svg);
+	te.preview = el("div", "te_preview");
+	stage.appendChild(te.preview);
+	te.side = side;
+	body.appendChild(tools);
+	body.appendChild(stage);
+	body.appendChild(side);
+	frame.appendChild(head);
+	frame.appendChild(body);
+	layer.appendChild(frame);
+	document.body.appendChild(layer);
+	te.layer = layer;
+	te.svg.addEventListener("pointerdown", te_down);
+	te.svg.addEventListener("pointermove", te_move);
+	te.svg.addEventListener("pointerup", te_up);
+	te.svg.addEventListener("dblclick", te_double_click);
+	te_side_draw();
+	te_preview_draw();
+}
+
+function
+	te_close()
+{
+	if (!app.te)
+		return ;
+
+	app.te.layer.remove();
+	app.te = null;
+}
+
+function
+	te_tool(name)
+{
+	const	te = app.te;
+
+	te_pen_finish();
+	te.tool = name;
+	te.layer.querySelectorAll(".te_tool").forEach(function(node) { node.classList.toggle("active", node.dataset.tool === name); });
+	te.svg.dataset.tool = name;
+}
+
+/* ****** POINTS AND BOXES ON THE BOARD ****** */
+
+/* A MOUSE EVENT'S PLACE IN THE PICTURE'S OWN UNITS; ON THE GRID UNLESS ALT */
+function
+	te_point(event, free)
+{
+	const	at = new DOMPoint(event.clientX, event.clientY).matrixTransform(app.te.svg.getScreenCTM().inverse());
+
+	if (free || event.altKey)
+		return ({x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10});
+
+	return ({x: Math.round(at.x * 2) / 2, y: Math.round(at.y * 2) / 2});
+}
+
+/* FROM A SHAPE'S OWN UNITS TO THE PICTURE'S */
+function
+	te_to_canvas(node)
+{
+	return (DOMMatrix.fromMatrix(app.te.svg.getScreenCTM()).inverse().multiply(DOMMatrix.fromMatrix(node.getScreenCTM())));
+}
+
+/* A SHAPE'S BOX IN THE PICTURE'S UNITS */
+function
+	te_box(node)
+{
+	const	box = node.getBBox();
+	const	m = te_to_canvas(node);
+	const	corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]].map(
+		function(one)
+		{
+			return (new DOMPoint(one[0], one[1]).matrixTransform(m));
+		}
+	);
+	const	xs = corners.map(function(one) { return (one.x); });
+	const	ys = corners.map(function(one) { return (one.y); });
+	const	x = Math.min.apply(null, xs);
+	const	y = Math.min.apply(null, ys);
+
+	return ({x: x, y: y, w: Math.max.apply(null, xs) - x, h: Math.max.apply(null, ys) - y});
+}
+
+/* A SHAPE'S OWN transform AS A MATRIX */
+function
+	te_matrix(node)
+{
+	const	list = node.transform && node.transform.baseVal;
+	const	one = list && list.numberOfItems ? list.consolidate() : null;
+
+	return (one ? DOMMatrix.fromMatrix(one.matrix) : new DOMMatrix());
+}
+
+function
+	te_matrix_text(m)
+{
+	return ("matrix(" + [m.a, m.b, m.c, m.d, m.e, m.f].map(function(v) { return (Math.round(v * 1000) / 1000); }).join(" ") + ")");
+}
+
+/*
+** MOVES OR STRETCHES A SHAPE BY S (A MATRIX IN THE PICTURE'S UNITS), FROM
+** WHERE IT WAS WHEN THE DRAG BEGAN (start: ITS MATRIX, parent: P).
+*/
+function
+	te_apply(node, start, parent, s)
+{
+	const	next = parent.inverse().multiply(s).multiply(parent).multiply(start);
+
+	node.setAttribute("transform", te_matrix_text(next));
+}
+
+/*
+** A SHAPE THAT WAS ONLY MOVED OR STRETCHED (NO TURN) GETS ITS NEW PLACE
+** WRITTEN INTO ITS OWN NUMBERS, NOT AS A transform: THE PICTURE STAYS CLEAN
+** AND LINES KEEP THEIR WIDTH. A SHAPE INSIDE A MOVED GROUP KEEPS ITS transform.
+*/
+function
+	te_bake(node)
+{
+	const	m = te_matrix(node);
+	const	tag = node.tagName.toLowerCase();
+	const	r = function(v) { return (Math.round(v * 100) / 100); };
+	const	px = function(x) { return (r(m.a * x + m.e)); };
+	const	py = function(y) { return (r(m.d * y + m.f)); };
+	const	num = function(name) { return (parseFloat(node.getAttribute(name)) || 0); };
+
+	if (Math.abs(m.b) > 1e-6 || Math.abs(m.c) > 1e-6 || m.isIdentity)
+		return ;
+
+	if (tag === "rect")
+	{
+		const	x1 = px(num("x"));
+		const	x2 = px(num("x") + num("width"));
+		const	y1 = py(num("y"));
+		const	y2 = py(num("y") + num("height"));
+
+		node.setAttribute("x", Math.min(x1, x2));
+		node.setAttribute("y", Math.min(y1, y2));
+		node.setAttribute("width", r(Math.abs(x2 - x1)));
+		node.setAttribute("height", r(Math.abs(y2 - y1)));
+	}
+	else if (tag === "circle" && Math.abs(Math.abs(m.a) - Math.abs(m.d)) < 1e-3)
+	{
+		node.setAttribute("cx", px(num("cx")));
+		node.setAttribute("cy", py(num("cy")));
+		node.setAttribute("r", r(num("r") * Math.abs(m.a)));
+	}
+	else if (tag === "ellipse")
+	{
+		node.setAttribute("cx", px(num("cx")));
+		node.setAttribute("cy", py(num("cy")));
+		node.setAttribute("rx", r(num("rx") * Math.abs(m.a)));
+		node.setAttribute("ry", r(num("ry") * Math.abs(m.d)));
+	}
+	else if (tag === "line")
+	{
+		node.setAttribute("x1", px(num("x1")));
+		node.setAttribute("y1", py(num("y1")));
+		node.setAttribute("x2", px(num("x2")));
+		node.setAttribute("y2", py(num("y2")));
+	}
+	else if (tag === "polyline" || tag === "polygon")
+	{
+		const	list = (node.getAttribute("points") || "").trim().split(/[\s,]+/).map(Number);
+		const	out = [];
+
+		for (var i = 0; i + 1 < list.length; i += 2)
+			out.push(px(list[i]) + "," + py(list[i + 1]));
+
+		node.setAttribute("points", out.join(" "));
+	}
+	else if (tag === "path")
+	{
+		const	d = te_path_scale(node.getAttribute("d") || "", m);
+
+		if (d === null)
+			return ;
+
+		node.setAttribute("d", d);
+	}
+	else if (tag === "text" && Math.abs(Math.abs(m.a) - Math.abs(m.d)) < 1e-3)
+	{
+		node.setAttribute("x", px(num("x")));
+		node.setAttribute("y", py(num("y")));
+		node.setAttribute("font-size", r((num("font-size") || 10) * Math.abs(m.d)));
+	}
+	else
+		return ;
+
+	node.removeAttribute("transform");
+}
+
+/*
+** A PATH'S d, MOVED AND STRETCHED BY m (NO TURN): ABSOLUTE POINTS GO
+** THROUGH m, RELATIVE ONES ONLY STRETCH; ARCS STRETCH THEIR RADII.
+*/
+function
+	te_path_scale(d, m)
+{
+	const	tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g);
+	const	sizes = {m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0};
+	const	r = function(v) { return (Math.round(v * 100) / 100); };
+	var		out = "";
+	var		index = 0;
+	var		command = "";
+
+	if (!tokens)
+		return (null);
+
+	while (index < tokens.length)
+	{
+		if (/[a-zA-Z]/.test(tokens[index]))
+		{
+			command = tokens[index++];
+			out += command;
+
+			if (command.toLowerCase() === "z")
+				continue ;
+		}
+
+		const	lower = command.toLowerCase();
+		const	size = sizes[lower];
+		const	rel = command !== command.toUpperCase();
+		const	args = tokens.slice(index, index + size).map(Number);
+
+		if (typeof(size) === "undefined" || args.length < size || args.some(isNaN))
+			return (null);
+
+		index += size;
+
+		if (lower === "a")
+		{
+			const	sweep = m.a * m.d < 0 ? 1 - args[4] : args[4];
+
+			args[0] = r(args[0] * Math.abs(m.a));
+			args[1] = r(args[1] * Math.abs(m.d));
+			args[4] = sweep;
+			args[5] = r(rel ? args[5] * m.a : args[5] * m.a + m.e);
+			args[6] = r(rel ? args[6] * m.d : args[6] * m.d + m.f);
+		}
+		else if (lower === "h")
+			args[0] = r(rel ? args[0] * m.a : args[0] * m.a + m.e);
+		else if (lower === "v")
+			args[0] = r(rel ? args[0] * m.d : args[0] * m.d + m.f);
+		else
+		{
+			for (var i = 0; i < size; i += 2)
+			{
+				args[i] = r(rel ? args[i] * m.a : args[i] * m.a + m.e);
+				args[i + 1] = r(rel ? args[i + 1] * m.d : args[i + 1] * m.d + m.f);
+			}
+		}
+
+		out += args.join(" ") + " ";
+
+		/* AFTER A MOVE, MORE NUMBERS ARE LINES */
+		if (lower === "m")
+			command = rel ? "l" : "L";
+	}
+
+	return (out.trim());
+}
+
+/* ****** DRAWING AND PICKING ****** */
+
+/* THE SHAPE A CLICK IS ON (THE DEEPEST ONE), OR null */
+function
+	te_shape_at(event)
+{
+	var		node = event.target;
+
+	while (node && node !== app.te.content && node !== app.te.svg)
+	{
+		if (TE_SHAPES.indexOf(node.tagName.toLowerCase()) >= 0)
+			return (node);
+
+		node = node.parentNode;
+	}
+
+	return (null);
+}
+
+/* WHERE NEW SHAPES GO: THE PICTURE'S OWN GROUP (ITS LINE STYLE) WHEN IT HAS ONE */
+function
+	te_holder()
+{
+	const	first = app.te.content.firstElementChild;
+
+	if (app.te.content.children.length === 1 && first && first.tagName.toLowerCase() === "g" && !first.getAttribute("transform"))
+		return (first);
+
+	return (app.te.content);
+}
+
+/* A NEW SHAPE WITH THE USUAL LOOK: AN OUTLINE IN THE THEME'S COLOUR */
+function
+	te_new_shape(tag, attrs)
+{
+	const	node = svg(tag, attrs);
+
+	if (te_holder() === app.te.content && tag !== "text")
+	{
+		node.setAttribute("fill", "none");
+		node.setAttribute("stroke", "currentColor");
+		node.setAttribute("stroke-width", "2.5");
+		node.setAttribute("stroke-linecap", "round");
+		node.setAttribute("stroke-linejoin", "round");
+	}
+
+	te_holder().appendChild(node);
+	return (node);
+}
+
+function
+	te_down(event)
+{
+	const	te = app.te;
+	const	at = te_point(event, false);
+	const	handle = event.target.dataset ? event.target.dataset.handle : null;
+
+	te.svg.setPointerCapture(event.pointerId);
+
+	/* A CORNER OF THE SELECTED SHAPE: STRETCH IT */
+	if (handle && te.sel)
+	{
+		te_keep();
+		te.drag = {kind: "size", handle: handle, start: at, box: te_box(te.sel), matrix: te_matrix(te.sel), parent: te_to_canvas(te.sel).multiply(te_matrix(te.sel).inverse())};
+		return ;
+	}
+
+	if (te.tool === "select")
+	{
+		const	shape = te_shape_at(event);
+
+		te.sel = shape;
+		te_side_draw();
+
+		if (shape)
+		{
+			te_keep();
+			te.drag = {kind: "move", start: at, matrix: te_matrix(shape), parent: te_to_canvas(shape).multiply(te_matrix(shape).inverse()), moved: false};
+		}
+
+		te_overlay_draw();
+		return ;
+	}
+
+	if (te.tool === "pen")
+	{
+		te_pen_click(at, event);
+		return ;
+	}
+
+	te_keep();
+
+	if (te.tool === "rect")
+		te.drag = {kind: "draw", start: at, node: te_new_shape("rect", {x: at.x, y: at.y, width: 0, height: 0, rx: 2})};
+	else if (te.tool === "ellipse")
+		te.drag = {kind: "draw", start: at, node: te_new_shape("ellipse", {cx: at.x, cy: at.y, rx: 0, ry: 0})};
+	else if (te.tool === "line")
+		te.drag = {kind: "draw", start: at, node: te_new_shape("line", {x1: at.x, y1: at.y, x2: at.x, y2: at.y})};
+	else if (te.tool === "pencil")
+	{
+		const	free = te_point(event, true);
+
+		te.drag = {kind: "pencil", points: [[free.x, free.y]], follow: {}, end: [free.x, free.y], node: te_new_shape("path", {d: "M" + free.x + " " + free.y})};
+		pencil_follow(te.drag.follow, {x: event.clientX, y: event.clientY}, event.timeStamp);
+	}
+	else if (te.tool === "text")
+	{
+		te.undo.pop();
+		te_text_add(at);
+	}
+}
+
+function
+	te_move(event)
+{
+	const	te = app.te;
+	const	drag = te ? te.drag : null;
+
+	if (!drag)
+	{
+		if (te && te.pen)
+		{
+			te.pen.now = te_point(event, false);
+			te_overlay_draw();
+		}
+
+		return ;
+	}
+
+	const	at = te_point(event, false);
+
+	if (drag.kind === "move")
+	{
+		var		dx = at.x - drag.start.x;
+		var		dy = at.y - drag.start.y;
+
+		if (event.shiftKey)
+		{
+			if (Math.abs(dx) > Math.abs(dy))
+				dy = 0;
+			else
+				dx = 0;
+		}
+
+		drag.moved = drag.moved || dx !== 0 || dy !== 0;
+		te_apply(te.sel, drag.matrix, drag.parent, new DOMMatrix().translate(dx, dy));
+	}
+	else if (drag.kind === "size")
+	{
+		const	b = drag.box;
+		var		x1 = b.x;
+		var		y1 = b.y;
+		var		x2 = b.x + b.w;
+		var		y2 = b.y + b.h;
+
+		if (drag.handle.indexOf("w") >= 0)
+			x1 = at.x;
+		else
+			x2 = at.x;
+
+		if (drag.handle.indexOf("n") >= 0)
+			y1 = at.y;
+		else
+			y2 = at.y;
+
+		/* SHIFT KEEPS ITS SHAPE (THE SAME RATIO) */
+		if (event.shiftKey && b.w > 0 && b.h > 0)
+		{
+			const	scale = Math.max(Math.abs(x2 - x1) / b.w, Math.abs(y2 - y1) / b.h);
+
+			if (drag.handle.indexOf("w") >= 0)
+				x1 = x2 - b.w * scale;
+			else
+				x2 = x1 + b.w * scale;
+
+			if (drag.handle.indexOf("n") >= 0)
+				y1 = y2 - b.h * scale;
+			else
+				y2 = y1 + b.h * scale;
+		}
+
+		const	sx = b.w > 0.01 ? (x2 - x1) / b.w : 1;
+		const	sy = b.h > 0.01 ? (y2 - y1) / b.h : 1;
+		const	s = new DOMMatrix().translate(x1, y1).scale(sx || 0.01, sy || 0.01).translate(-b.x, -b.y);
+
+		te_apply(te.sel, drag.matrix, drag.parent, s);
+	}
+	else if (drag.kind === "draw")
+	{
+		const	node = drag.node;
+		var		w = at.x - drag.start.x;
+		var		h = at.y - drag.start.y;
+		const	tag = node.tagName.toLowerCase();
+
+		/* SHIFT: A SQUARE, A CIRCLE, A LINE IN 8 DIRECTIONS */
+		if (event.shiftKey && tag !== "line")
+		{
+			const	side = Math.max(Math.abs(w), Math.abs(h));
+
+			w = w < 0 ? -side : side;
+			h = h < 0 ? -side : side;
+		}
+
+		if (tag === "rect")
+		{
+			node.setAttribute("x", Math.min(drag.start.x, drag.start.x + w));
+			node.setAttribute("y", Math.min(drag.start.y, drag.start.y + h));
+			node.setAttribute("width", Math.abs(w));
+			node.setAttribute("height", Math.abs(h));
+		}
+		else if (tag === "ellipse")
+		{
+			node.setAttribute("cx", drag.start.x + w / 2);
+			node.setAttribute("cy", drag.start.y + h / 2);
+			node.setAttribute("rx", Math.abs(w / 2));
+			node.setAttribute("ry", Math.abs(h / 2));
+		}
+		else
+		{
+			const	end = event.shiftKey ? angle_lock(drag.start, at) : at;
+
+			node.setAttribute("x2", end.x);
+			node.setAttribute("y2", end.y);
+		}
+	}
+	else if (drag.kind === "pencil")
+	{
+		/* THE SAME PEN ON A STRING AS ON THE MAP */
+		const	pen = pencil_follow(drag.follow, {x: event.clientX, y: event.clientY}, event.timeStamp);
+		const	at_pen = te_point({clientX: pen.x, clientY: pen.y, altKey: true}, true);
+		const	last = drag.points[drag.points.length - 1];
+
+		drag.end = [te_point(event, true).x, te_point(event, true).y];
+
+		if (Math.hypot(at_pen.x - last[0], at_pen.y - last[1]) < 0.25)
+			return ;
+
+		drag.points.push([at_pen.x, at_pen.y]);
+		drag.node.setAttribute("d", draw_path(drag.points));
+	}
+
+	te_overlay_draw();
+}
+
+function
+	te_up(event)
+{
+	const	te = app.te;
+	const	drag = te ? te.drag : null;
+
+	if (!drag)
+		return ;
+
+	te.drag = null;
+
+	if (drag.kind === "pencil")
+		drag.node.setAttribute("d", draw_path(pencil_finish(drag.points, drag.end, 0.15)));
+
+	if (drag.kind === "draw" || drag.kind === "pencil")
+	{
+		const	box = drag.node.getBBox();
+
+		/* A CLICK, NOT A DRAG: NOTHING IS DRAWN */
+		if (box.width < 0.5 && box.height < 0.5)
+		{
+			drag.node.remove();
+			te.undo.pop();
+			te_overlay_draw();
+			return ;
+		}
+
+		te.sel = drag.node;
+		te_tool("select");
+	}
+	else if (drag.kind === "move" && !drag.moved)
+		te.undo.pop();
+	else if (te.sel)
+		te_bake(te.sel);
+
+	te_side_draw();
+	te_overlay_draw();
+	te_preview_draw();
+}
+
+/* A DOUBLE CLICK: THE PEN ENDS ITS LINE; ON A TEXT, ITS WORDS CHANGE */
+async function
+	te_double_click(event)
+{
+	const	te = app.te;
+
+	if (te.pen)
+	{
+		te_pen_finish();
+		return ;
+	}
+
+	const	shape = te_shape_at(event);
+
+	if (shape && shape.tagName.toLowerCase() === "text")
+	{
+		const	text = await ask_text(t(1246), t(1246), shape.textContent, false);
+
+		if (text === null || !app.te)
+			return ;
+
+		te_keep();
+		shape.textContent = text;
+		te_overlay_draw();
+		te_preview_draw();
+	}
+}
+
+async function
+	te_text_add(at)
+{
+	const	text = await ask_text(t(1246), t(1246), "", false);
+
+	if (!text || !app.te)
+		return ;
+
+	te_keep();
+
+	const	node = svg("text", {x: at.x, y: at.y, "font-size": 10, "font-weight": 700, "font-family": "Segoe UI, Arial, sans-serif", fill: "currentColor", stroke: "none"});
+
+	node.textContent = text;
+	te_holder().appendChild(node);
+	te.sel = node;
+	te_tool("select");
+	te_side_draw();
+	te_overlay_draw();
+	te_preview_draw();
+}
+
+/* THE PEN: EACH CLICK A CORNER (SHIFT: 8 DIRECTIONS); ON THE FIRST ONE IT CLOSES */
+function
+	te_pen_click(at, event)
+{
+	const	te = app.te;
+
+	if (!te.pen)
+	{
+		te_keep();
+		te.pen = {points: [at], now: at, node: te_new_shape("path", {d: "M" + at.x + " " + at.y})};
+		return ;
+	}
+
+	const	last = te.pen.points[te.pen.points.length - 1];
+	const	first = te.pen.points[0];
+	const	point = event.shiftKey ? angle_lock(last, at) : at;
+
+	if (te.pen.points.length > 2 && Math.hypot(point.x - first.x, point.y - first.y) < 1.2)
+	{
+		te.pen.closed = true;
+		te_pen_finish();
+		return ;
+	}
+
+	te.pen.points.push(point);
+	te.pen.node.setAttribute("d", "M" + te.pen.points.map(function(one) { return (one.x + " " + one.y); }).join("L"));
+	te_overlay_draw();
+}
+
+function
+	te_pen_finish()
+{
+	const	te = app.te;
+	const	pen = te ? te.pen : null;
+
+	if (!pen)
+		return ;
+
+	te.pen = null;
+
+	if (pen.points.length < 2)
+	{
+		pen.node.remove();
+		te.undo.pop();
+	}
+	else
+	{
+		pen.node.setAttribute("d", "M" + pen.points.map(function(one) { return (one.x + " " + one.y); }).join("L") + (pen.closed ? "Z" : ""));
+		te.sel = pen.node;
+	}
+
+	te_side_draw();
+	te_overlay_draw();
+	te_preview_draw();
+}
+
+/* THE SELECTED SHAPE'S BOX AND CORNERS, AND THE PEN'S NEXT LINE */
+function
+	te_overlay_draw()
+{
+	const	te = app.te;
+	const	zoom = te.svg.getScreenCTM() ? te.svg.getScreenCTM().a : 8;
+	const	size = 9 / zoom;
+
+	te.overlay.innerHTML = "";
+
+	if (te.pen)
+	{
+		const	last = te.pen.points[te.pen.points.length - 1];
+
+		te.overlay.appendChild(svg("line", {class: "te_pen_next", x1: last.x, y1: last.y, x2: te.pen.now.x, y2: te.pen.now.y, "stroke-width": 1.5 / zoom}));
+	}
+
+	if (!te.sel || !te.sel.isConnected)
+	{
+		te.sel = null;
+		return ;
+	}
+
+	const	b = te_box(te.sel);
+
+	te.overlay.appendChild(svg("rect", {class: "te_sel", x: b.x, y: b.y, width: b.w, height: b.h, "stroke-width": 1.5 / zoom}));
+	[["nw", b.x, b.y], ["ne", b.x + b.w, b.y], ["sw", b.x, b.y + b.h], ["se", b.x + b.w, b.y + b.h]].forEach(
+		function(one)
+		{
+			const	node = svg("rect", {class: "te_handle", x: one[1] - size / 2, y: one[2] - size / 2, width: size, height: size, "stroke-width": 1.2 / zoom});
+
+			node.dataset.handle = one[0];
+			te.overlay.appendChild(node);
+		}
+	);
+}
+
+/* THE PICTURE AS IT WILL BE: ON THE MAP'S SIZE, AND SMALL */
+function
+	te_preview_draw()
+{
+	const	te = app.te;
+	const	inner = te.content.innerHTML;
+
+	te.preview.innerHTML = "";
+	[64, 32].forEach(
+		function(px)
+		{
+			te.preview.insertAdjacentHTML("beforeend", "<svg viewBox=\"" + te.view + "\" width=\"" + px + "\" height=\"" + px + "\">" + inner + "</svg>");
+		}
+	);
+}
+
+/* ****** UNDO ****** */
+
+function
+	te_snapshot()
+{
+	return ({inner: app.te.content.innerHTML, meta: JSON.stringify(app.te.meta)});
+}
+
+/* KEEPS HOW IT IS NOW, BEFORE A CHANGE */
+function
+	te_keep()
+{
+	const	te = app.te;
+
+	te.undo.push(te_snapshot());
+
+	if (te.undo.length > 100)
+		te.undo.shift();
+
+	te.redo = [];
+}
+
+function
+	te_restore(state)
+{
+	const	te = app.te;
+
+	te.content.innerHTML = state.inner;
+	te.meta = JSON.parse(state.meta);
+	te.sel = null;
+	te_side_draw();
+	te_overlay_draw();
+	te_preview_draw();
+}
+
+function
+	te_undo()
+{
+	const	te = app.te;
+
+	if (!te.undo.length)
+		return ;
+
+	te.redo.push(te_snapshot());
+	te_restore(te.undo.pop());
+}
+
+function
+	te_redo()
+{
+	const	te = app.te;
+
+	if (!te.redo.length)
+		return ;
+
+	te.undo.push(te_snapshot());
+	te_restore(te.redo.pop());
+}
+
+/* THE EDITOR'S KEYS (THE MAP'S DO NOTHING WHILE IT IS OPEN) */
+function
+	te_key(event)
+{
+	const	te = app.te;
+	const	ctrl = event.ctrlKey || event.metaKey;
+	const	key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+	if (modal_is_open())
+	{
+		if (key === "Escape")
+			modal_close();
+
+		return ;
+	}
+
+	if (typing(event))
+		return ;
+
+	if (ctrl && key === "z")
+	{
+		event.preventDefault();
+
+		if (event.shiftKey)
+			te_redo();
+		else
+			te_undo();
+
+		return ;
+	}
+
+	if (ctrl && key === "y")
+	{
+		event.preventDefault();
+		te_redo();
+		return ;
+	}
+
+	if (ctrl && key === "s")
+	{
+		event.preventDefault();
+		te_save();
+		return ;
+	}
+
+	if (ctrl && key === "d" && te.sel)
+	{
+		event.preventDefault();
+		te_keep();
+
+		const	copy = te.sel.cloneNode(true);
+
+		te.sel.parentNode.insertBefore(copy, te.sel.nextSibling);
+		te.sel = copy;
+		te_apply(copy, te_matrix(copy), te_to_canvas(copy).multiply(te_matrix(copy).inverse()), new DOMMatrix().translate(2, 2));
+		te_bake(copy);
+		te_overlay_draw();
+		te_preview_draw();
+		return ;
+	}
+
+	if (key === "Escape")
+	{
+		if (te.pen)
+			te_pen_finish();
+		else if (te.sel)
+		{
+			te.sel = null;
+			te_side_draw();
+			te_overlay_draw();
+		}
+		else
+			te_close();
+
+		return ;
+	}
+
+	if (key === "Enter" && te.pen)
+	{
+		te_pen_finish();
+		return ;
+	}
+
+	if ((key === "Delete" || key === "Backspace") && te.sel)
+	{
+		te_keep();
+		te.sel.remove();
+		te.sel = null;
+		te_side_draw();
+		te_overlay_draw();
+		te_preview_draw();
+		return ;
+	}
+
+	/* ARROWS NUDGE THE SELECTED SHAPE (SHIFT: 4) */
+	if (te.sel && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].indexOf(key) >= 0)
+	{
+		const	step = event.shiftKey ? 4 : 0.5;
+		const	dx = key === "ArrowLeft" ? -step : (key === "ArrowRight" ? step : 0);
+		const	dy = key === "ArrowUp" ? -step : (key === "ArrowDown" ? step : 0);
+
+		event.preventDefault();
+		te_keep();
+		te_apply(te.sel, te_matrix(te.sel), te_to_canvas(te.sel).multiply(te_matrix(te.sel).inverse()), new DOMMatrix().translate(dx, dy));
+		te_bake(te.sel);
+		te_overlay_draw();
+		te_preview_draw();
+		return ;
+	}
+
+	if (ctrl || event.altKey)
+		return ;
+
+	TE_TOOLS.forEach(
+		function(one)
+		{
+			if (one[2].toLowerCase() === key)
+				te_tool(one[0]);
+		}
+	);
+}
+
+/* ****** THE RIGHT SIDE: THE SHAPE, THEN THE TYPE ****** */
+
+/* A COLOUR CHOICE: NONE, THE THEME'S, THE ACCENT, OR A COLOUR */
+function
+	te_colour_row(current, on_pick, with_none)
+{
+	const	row = el("div", "swatches");
+	const	choices = (with_none ? ["none"] : []).concat(["currentColor", TE_ACCENT], TE_COLORS);
+
+	choices.forEach(
+		function(value)
+		{
+			const	one = el("button", "swatch te_swatch" + (current === value ? " active" : ""));
+
+			one.type = "button";
+			one.title = value === "none" ? t(1250) : (value === "currentColor" ? t(1251) : (value === TE_ACCENT ? t(1252) : value));
+
+			if (value === "none")
+				one.classList.add("none");
+			else if (value === "currentColor")
+				one.style.background = "var(--icon)";
+			else
+				one.style.background = value;
+
+			one.addEventListener("click", function() { on_pick(value); });
+			row.appendChild(one);
+		}
+	);
+	return (row);
+}
+
+/* WHAT A SHAPE'S fill OR stroke IS SET TO ITSELF (NOT INHERITED), OR "" */
+function
+	te_paint(node, name)
+{
+	return (node.style.getPropertyValue(name) || node.getAttribute(name) || "");
+}
+
+function
+	te_paint_set(node, name, value)
+{
+	node.style.removeProperty(name);
+
+	if (value === TE_ACCENT)
+		node.style.setProperty(name, value);
+	else
+		node.setAttribute(name, value);
+}
+
+function
+	te_side_draw()
+{
+	const	te = app.te;
+
+	te.side.innerHTML = "";
+
+	if (te.sel)
+		te.side.appendChild(te_shape_card(te.sel));
+
+	te.side.appendChild(te_type_card());
+	te.side.appendChild(te_fields_card());
+	te.side.appendChild(te_ports_card());
+}
+
+/* THE SELECTED SHAPE: ITS FILL, LINE, WIDTH, SEE-THROUGH, CORNERS, ORDER */
+function
+	te_shape_card(node)
+{
+	const	te = app.te;
+	const	box = card(t(1253));
+	const	grid = el("div", "fields");
+	const	widths = el("div", "swatches");
+	const	opacity = el("input", "input");
+	const	order = el("div", "row");
+	const	redraw = function() { te_side_draw(); te_overlay_draw(); te_preview_draw(); };
+
+	grid.appendChild(el("label", null, t(1254)));
+	grid.appendChild(te_colour_row(te_paint(node, "fill"), function(value) { te_keep(); te_paint_set(node, "fill", value); redraw(); }, true));
+	grid.appendChild(el("label", null, t(1255)));
+	grid.appendChild(te_colour_row(te_paint(node, "stroke"), function(value) { te_keep(); te_paint_set(node, "stroke", value); redraw(); }, true));
+	TE_WIDTHS.forEach(
+		function(width)
+		{
+			const	one = el("button", "swatch width" + (Number(node.getAttribute("stroke-width")) === width ? " active" : ""));
+
+			one.type = "button";
+			one.title = String(width);
+			one.style.setProperty("--w", Math.max(1.5, width) + "px");
+			one.addEventListener("click", function() { te_keep(); node.setAttribute("stroke-width", width); redraw(); });
+			widths.appendChild(one);
+		}
+	);
+	grid.appendChild(el("label", null, t(1256)));
+	grid.appendChild(widths);
+	opacity.type = "range";
+	opacity.min = 0.1;
+	opacity.max = 1;
+	opacity.step = 0.05;
+	opacity.value = node.getAttribute("opacity") || 1;
+	opacity.addEventListener("pointerdown", te_keep);
+	opacity.addEventListener("input", function() { node.setAttribute("opacity", opacity.value); te_preview_draw(); });
+	grid.appendChild(el("label", null, t(1257)));
+	grid.appendChild(opacity);
+
+	if (node.tagName.toLowerCase() === "rect")
+	{
+		const	corner = el("input", "input");
+
+		corner.type = "number";
+		corner.min = 0;
+		corner.step = 0.5;
+		corner.value = node.getAttribute("rx") || 0;
+		corner.addEventListener("change", function() { te_keep(); node.setAttribute("rx", Math.max(0, Number(corner.value) || 0)); redraw(); });
+		grid.appendChild(el("label", null, t(1258)));
+		grid.appendChild(corner);
+	}
+
+	box.appendChild(grid);
+	order.appendChild(button("button", "up", t(1259), function() { te_keep(); if (node.nextElementSibling) node.parentNode.insertBefore(node.nextElementSibling, node); redraw(); }));
+	order.appendChild(button("button", "down", t(1260), function() { te_keep(); if (node.previousElementSibling) node.parentNode.insertBefore(node, node.previousElementSibling); redraw(); }));
+	order.appendChild(button("icon_button", "trash", null, function() { te_keep(); node.remove(); te.sel = null; redraw(); }));
+	box.appendChild(order);
+	return (box);
+}
+
+/* THE TYPE: ITS NAMES, ID, CATEGORY, WHAT IT IS A VARIANT OF, ITS SIZE */
+function
+	te_type_card()
+{
+	const	te = app.te;
+	const	meta = te.meta;
+	const	box = card(t(1261));
+	const	grid = el("div", "fields");
+	const	name_en = el("input", "input");
+	const	name_tr = el("input", "input");
+	const	id = el("input", "input");
+	const	category = el("select", "input");
+	const	variant = el("select", "input");
+	const	none = el("option", null, "—");
+	const	size_row = el("div", "row");
+	const	width = el("input", "input");
+	const	height = el("input", "input");
+
+	name_en.value = meta.name.en || "";
+	name_tr.value = meta.name.tr || "";
+	name_en.addEventListener("change", function() { te_keep(); meta.name.en = name_en.value.trim(); });
+	name_tr.addEventListener("change", function() { te_keep(); meta.name.tr = name_tr.value.trim(); });
+	grid.appendChild(el("label", null, t(1262)));
+	grid.appendChild(name_en);
+	grid.appendChild(el("label", null, t(1263)));
+	grid.appendChild(name_tr);
+
+	/* ITS ID ONLY WHILE IT IS NEW (OBJECTS POINT TO IT) */
+	id.value = meta.id;
+	id.placeholder = t(1264);
+	id.disabled = !te.is_new;
+	id.addEventListener("change", function() { meta.id = id.value.toLowerCase().replace(/[^a-z0-9_]+/g, "_").slice(0, 40); id.value = meta.id; });
+	grid.appendChild(el("label", null, "ID"));
+	grid.appendChild(id);
+	CATEGORIES.forEach(
+		function(name)
+		{
+			const	option = el("option", null, category_name(name));
+
+			option.value = name;
+			category.appendChild(option);
+		}
+	);
+	category.value = meta.category;
+	category.addEventListener("change", function() { te_keep(); meta.category = category.value; });
+	grid.appendChild(el("label", null, t(1265)));
+	grid.appendChild(category);
+	none.value = "";
+	variant.appendChild(none);
+	app.type_list
+		.filter(function(type) { return (!type.meta.variant_of && type.meta.id !== meta.id && type.meta.placeable !== false); })
+		.sort(function(a, b) { return (local(a.meta.name).localeCompare(local(b.meta.name))); })
+		.forEach(
+			function(type)
+			{
+				const	option = el("option", null, local(type.meta.name));
+
+				option.value = type.meta.id;
+				variant.appendChild(option);
+			}
+		);
+	variant.value = meta.variant_of || "";
+	variant.addEventListener("change", function() { te_keep(); meta.variant_of = variant.value || undefined; });
+	grid.appendChild(el("label", null, t(1266)));
+	grid.appendChild(variant);
+	[width, height].forEach(
+		function(node, index)
+		{
+			node.type = "number";
+			node.min = 16;
+			node.max = 512;
+			node.value = meta.size[index];
+			node.addEventListener("change", function() { te_keep(); meta.size[index] = clamp(Number(node.value) || 64, 16, 512); });
+			size_row.appendChild(node);
+		}
+	);
+	grid.appendChild(el("label", null, t(1267)));
+	grid.appendChild(size_row);
+	box.appendChild(grid);
+
+	if (te.was_builtin)
+		box.appendChild(el("p", "muted small", t(1268)));
+
+	return (box);
+}
+
+/* WHAT ITS OBJECTS HOLD: A ROW EACH (NAME, KIND, CHOICES, ENDS ON A DATE) */
+function
+	te_fields_card()
+{
+	const	te = app.te;
+	const	meta = te.meta;
+	const	box = card(t(841));
+	const	list = el("div", "stack");
+
+	meta.fields.forEach(
+		function(field, index)
+		{
+			const	row = el("div", "te_row");
+			const	label = el("input", "input");
+			const	kind = el("select", "input");
+
+			label.value = local(field.label);
+			label.addEventListener(
+				"change",
+				function()
+				{
+					te_keep();
+					field.label = {en: label.value.trim(), tr: label.value.trim()};
+
+					if (!field.key)
+						field.key = te_field_key(label.value);
+				}
+			);
+			TE_FIELD_KINDS.forEach(
+				function(name)
+				{
+					const	option = el("option", null, t(1270 + TE_FIELD_KINDS.indexOf(name)));
+
+					option.value = name;
+					kind.appendChild(option);
+				}
+			);
+			kind.value = field.type || "text";
+			kind.addEventListener("change", function() { te_keep(); field.type = kind.value; te_side_draw(); });
+			row.appendChild(label);
+			row.appendChild(kind);
+			row.appendChild(button("icon_button small", "up", null, function() { if (index) { te_keep(); meta.fields.splice(index - 1, 0, meta.fields.splice(index, 1)[0]); te_side_draw(); } }));
+			row.appendChild(button("icon_button small", "trash", null, function() { te_keep(); meta.fields.splice(index, 1); te_side_draw(); }));
+			list.appendChild(row);
+
+			/* A LIST OF CHOICES, COMMAS BETWEEN */
+			if (field.type === "select")
+			{
+				const	options = el("input", "input te_sub");
+
+				options.value = (field.options || []).join(", ");
+				options.placeholder = t(1269);
+				options.addEventListener("change", function() { te_keep(); field.options = options.value.split(",").map(function(one) { return (one.trim()); }).filter(Boolean); });
+				list.appendChild(options);
+			}
+
+			/* A DATE CAN BE AN END (WARRANTY, LICENSE): IT IS WARNED ABOUT */
+			if (field.type === "date")
+			{
+				const	line = el("label", "te_sub te_check");
+				const	check = el("input");
+
+				check.type = "checkbox";
+				check.checked = !!field.expiry;
+				check.addEventListener("change", function() { te_keep(); field.expiry = check.checked || undefined; });
+				line.appendChild(check);
+				line.appendChild(el("span", null, t(1280)));
+				list.appendChild(line);
+			}
+		}
+	);
+	box.appendChild(list);
+	box.appendChild(el("div", "row end")).appendChild(button("button", "plus", t(1281), function() { te_keep(); meta.fields.push({key: "", label: {en: "", tr: ""}, type: "text"}); te_side_draw(); }));
+	return (box);
+}
+
+/* A FIELD'S KEY FROM ITS NAME, NOT USED YET IN THIS TYPE */
+function
+	te_field_key(text)
+{
+	const	base = text.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "field";
+	var		key = base;
+	var		count = 2;
+
+	while (app.te.meta.fields.some(function(field) { return (field.key === key); }))
+		key = base + "_" + count++;
+
+	return (key);
+}
+
+/* ITS PORTS: THE PLUG, WHICH WAY, HOW MANY, A NAME */
+function
+	te_ports_card()
+{
+	const	te = app.te;
+	const	meta = te.meta;
+	const	box = card(t(1208));
+	const	list = el("div", "stack");
+
+	meta.ports.forEach(
+		function(port, index)
+		{
+			const	row = el("div", "te_row te_port");
+			const	dir = el("select", "input");
+			const	count = el("input", "input");
+			const	label = el("input", "input");
+
+			row.appendChild(connector_button(port.connector, function(id) { te_keep(); port.connector = id; te_side_draw(); }, false));
+			[["in", 1210], ["out", 1211], ["both", 1212]].forEach(
+				function(pair)
+				{
+					const	option = el("option", null, t(pair[1]));
+
+					option.value = pair[0];
+					dir.appendChild(option);
+				}
+			);
+			dir.value = port.dir || "both";
+			dir.addEventListener("change", function() { te_keep(); port.dir = dir.value; });
+			count.type = "number";
+			count.min = 1;
+			count.max = 64;
+			count.value = port.count || 1;
+			count.title = t(1215);
+			count.addEventListener("change", function() { te_keep(); port.count = clamp(Number(count.value) || 1, 1, 64); });
+			label.value = port.label ? local(port.label) : "";
+			label.placeholder = t(1224);
+			label.addEventListener("change", function() { te_keep(); port.label = label.value.trim() ? {en: label.value.trim(), tr: label.value.trim()} : undefined; });
+			row.appendChild(dir);
+			row.appendChild(count);
+			row.appendChild(label);
+			row.appendChild(button("icon_button small", "trash", null, function() { te_keep(); meta.ports.splice(index, 1); te_side_draw(); }));
+			list.appendChild(row);
+		}
+	);
+	box.appendChild(list);
+	box.appendChild(el("div", "row end")).appendChild(
+		button(
+			"button",
+			"plus",
+			t(1213),
+			function()
+			{
+				te_keep();
+				meta.ports.push({id: "port_" + uid().slice(0, 6), connector: "usb_a", dir: "both", count: 1});
+				te_side_draw();
+			}
+		)
+	);
+	return (box);
+}
+
+/* ****** SAVING ****** */
+
+/* THE TYPE FILE'S TEXT FROM WHAT IS IN THE EDITOR, OR null (AFTER SAYING WHY) */
+function
+	te_text()
+{
+	const	te = app.te;
+	const	meta = JSON.parse(JSON.stringify(te.meta));
+
+	te_pen_finish();
+	meta.name.en = meta.name.en || meta.name.tr;
+	meta.name.tr = meta.name.tr || meta.name.en;
+
+	if (!meta.name.en)
+	{
+		toast(t(1282), "error");
+		return (null);
+	}
+
+	if (te.is_new && !meta.id)
+		meta.id = type_id_from(meta.name.en);
+
+	if (!/^[a-z0-9_]{1,40}$/.test(meta.id) || (te.is_new && app.types[meta.id]))
+	{
+		toast(t(1283), "error");
+		return (null);
+	}
+
+	meta.fields = meta.fields.filter(function(field) { return (local(field.label)); });
+	meta.fields.forEach(function(field) { field.key = field.key || te_field_key(local(field.label)); });
+
+	if (!meta.ports.length)
+		delete meta.ports;
+
+	if (!meta.variant_of)
+		delete meta.variant_of;
+
+	te.meta.id = meta.id;
+	return (type_text(meta, {view: te.view, inner: te.content.innerHTML}));
+}
+
+/* INTO THE PROJECT: IT TRAVELS WITH THE FILE, AND REPLACES A BUILT-IN OF THE SAME ID */
+function
+	te_save()
+{
+	const	text = te_text();
+
+	if (!text)
+		return ;
+
+	const	type = type_parse(text);
+
+	if (!type)
+	{
+		toast(t(514), "error");
+		return ;
+	}
+
+	change(
+		function()
+		{
+			app.doc.types[type.meta.id] = text;
+			types_load();
+		}
+	);
+	te_close();
+	library_draw();
+	types_draw();
+	toast(t(515, local(type.meta.name)), "good");
+}
+
+/* AS A .svg FILE (FOR THE TYPES FOLDER, OR TO SHARE) */
+async function
+	te_export()
+{
+	const	text = te_text();
+
+	if (!text)
+		return ;
+
+	const	path = await window.qp.browse("save", app.te.meta.id + ".svg");
+
+	if (!path)
+		return ;
+
+	const	answer = await call("disk.write_text", {path: path, text: text});
+
+	if (answer.ok)
+		toast(t(861), "good");
+	else
+		toast_answer(answer);
+}
+
+/* A PLAIN .svg (FONTAWESOME ...) ADDED INTO THE PICTURE, FITTED IN THE MIDDLE */
+async function
+	te_import_picture()
+{
+	const	path = await window.qp.browse("open", t(501));
+
+	if (!path || !app.te)
+		return ;
+
+	const	answer = await call("disk.read_text", {path: path});
+	const	picture = answer.ok ? svg_picture(answer.data) : null;
+
+	if (!picture)
+	{
+		toast(t(514), "error");
+		return ;
+	}
+
+	const	te = app.te;
+	const	view = picture.view.split(/[\s,]+/).map(Number);
+	const	space = te.view.split(/[\s,]+/).map(Number);
+	const	scale = Math.min(space[2] * 0.75 / view[2], space[3] * 0.75 / view[3]);
+	const	x = space[0] + (space[2] - view[2] * scale) / 2 - view[0] * scale;
+	const	y = space[1] + (space[3] - view[3] * scale) / 2 - view[1] * scale;
+	const	group = svg("g", {transform: "translate(" + x.toFixed(2) + " " + y.toFixed(2) + ") scale(" + scale.toFixed(4) + ")", stroke: "none"});
+
+	te_keep();
+	group.innerHTML = picture.inner;
+	te.content.appendChild(group);
+	te.sel = group.querySelector(TE_SHAPES.join(","));
+	te_side_draw();
+	te_overlay_draw();
+	te_preview_draw();
+}

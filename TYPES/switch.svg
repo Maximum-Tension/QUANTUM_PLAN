@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "switch",
+ "name": {"en": "Switch", "tr": "Switch"},
+ "category": "network",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "hostname", "label": {"en": "Hostname", "tr": "Bilgisayar adı"}, "type": "text"},
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "ip_mode", "label": {"en": "IP mode", "tr": "IP türü"}, "type": "select", "options": ["DHCP", "Static"]},
+  {"key": "mac", "label": {"en": "MAC address", "tr": "MAC adresi"}, "type": "mac"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "port_count", "label": {"en": "Ports", "tr": "Port sayısı"}, "type": "number"},
+  {"key": "firmware", "label": {"en": "Firmware", "tr": "Yazılım sürümü"}, "type": "text"},
+  {"key": "login", "label": {"en": "Admin login", "tr": "Yönetici girişi"}, "type": "secret"},
+  {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ],
+ "ports": [
+  {"id": "port", "connector": "rj45", "dir": "both", "count": 24, "label": {"en": "Port", "tr": "Port"}},
+  {"id": "sfp", "connector": "sfp", "dir": "both", "count": 2},
+  {"id": "power", "connector": "c13", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="22" width="56" height="20" rx="3"/>
+  <path d="M10 29h4M17 29h4M24 29h4M31 29h4M38 29h4M10 35h4M17 35h4M24 35h4M31 35h4M38 35h4"/>
+  <circle cx="52" cy="32" r="3" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

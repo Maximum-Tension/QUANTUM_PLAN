@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "camera_box",
+ "name": {"en": "Camera box", "tr": "Kamera kutusu"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "cameras", "label": {"en": "Cameras on it", "tr": "Bağlı kameralar"}, "type": "text"},
+  {"key": "power", "label": {"en": "Power", "tr": "Güç"}, "type": "select", "options": ["PoE", "Adapter 12V", "Adapter 24V", "230V"]},
+  {"key": "switch_port", "label": {"en": "Switch / port", "tr": "Switch / port"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"},
+  {"key": "installed", "label": {"en": "Installed on", "tr": "Kurulum tarihi"}, "type": "date"}
+ ],
+ "children": ["camera"],
+ "actions": [],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 2},
+  {"id": "power", "connector": "schuko", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="12" y="12" width="40" height="40" rx="4"/>
+  <path d="M12 22h40"/>
+  <path d="M20 30h8v8h-8z" style="stroke: var(--qp_accent, #F5B731)"/>
+  <path d="M36 32h8M36 38h8"/>
+  <path d="M26 52v6M38 52v6"/>
+  <circle cx="46" cy="17" r="1.8" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

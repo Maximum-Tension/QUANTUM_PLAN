@@ -1,0 +1,1177 @@
+/******************************************************************************\
+# JS - core                                      #       Maximum Tension       #
+################################################################################
+#                                                #      -__            __-     #
+# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
+# maximum-tension.com                            #  ::                      :: #
+#                                                #  :!:    : :: : :  :  ::::!: #
+# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
+# : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
+# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
+# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# +.....................++.....................+ #       ::::!::!:::!::::      #
+\******************************************************************************/
+
+/*
+** THE PROJECT ITSELF: ITS DATA (app.doc), THE TYPES, UNDO AND REDO, AND THE
+** TEXTS. EVERYTHING ON A MAP IS AN OBJECT OF A TYPE; A MAP ONLY SAYS WHERE
+** IT STANDS. ONE OBJECT CAN STAND ON SEVERAL MAPS, OR ON NONE (IN STOCK, OR
+** INSIDE ANOTHER ONE: A RAM STICK IN A PC).
+*/
+
+const	DOC_FORMAT = 1;
+const	HISTORY_LIMIT = 80;
+
+const	app = {
+	state: null, /* WHAT MAIN.C SAYS: SETTINGS, VERSION, GLASS */
+	page: {recent: [], file_preview: false}, /* ONLY THE PAGE READS IT */
+	doc: null,
+	path: null,
+	readonly: false,
+	dirty: false,
+	map_id: null,
+	view: "map",
+	lang: "en",
+	types: {},
+	type_list: [],
+	undo: [],
+	redo: [],
+	locked_path: null
+};
+
+/* ******************************* TEXTS ******************************** */
+
+/* THE TEXT OF A KEY IN THE PAGE'S LANGUAGE, {0} {1} FILLED IN */
+function
+	t(key)
+{
+	const	table = lang_table[app.lang] || lang_table.en;
+	var		text = table[key];
+	var		index;
+
+	if (typeof(text) === "undefined")
+		text = lang_table.en[key];
+
+	if (typeof(text) === "undefined")
+		return ("#" + key);
+
+	for (index = 1; index < arguments.length; index++)
+		text = text.split("{" + (index - 1) + "}").join(String(arguments[index]));
+
+	return (text);
+}
+
+/* A {"en": .., "tr": ..} OBJECT (FROM A TYPE FILE) IN THE PAGE'S LANGUAGE */
+function
+	local(value)
+{
+	if (value === null || typeof(value) === "undefined")
+		return ("");
+
+	if (typeof(value) === "string")
+		return (value);
+
+	return (value[app.lang] || value.en || "");
+}
+
+function
+	apply_lang()
+{
+	document.documentElement.lang = app.lang;
+	document.querySelectorAll("[data-lang]").forEach(
+		function(node)
+		{
+			node.textContent = t(Number(node.dataset.lang));
+		}
+	);
+	document.querySelectorAll("[data-lang-title]").forEach(
+		function(node)
+		{
+			node.title = t(Number(node.dataset.langTitle));
+		}
+	);
+	document.querySelectorAll("[data-lang-placeholder]").forEach(
+		function(node)
+		{
+			node.placeholder = t(Number(node.dataset.langPlaceholder));
+		}
+	);
+}
+
+/* ****************************** HELPERS ******************************* */
+
+/* A SHORT RANDOM ID: 12 LETTERS AND DIGITS */
+function
+	uid()
+{
+	const	letters = "abcdefghijklmnopqrstuvwxyz0123456789";
+	const	bytes = new Uint8Array(12);
+	var		text = "";
+	var		index;
+
+	crypto.getRandomValues(bytes);
+
+	for (index = 0; index < bytes.length; index++)
+		text += letters[bytes[index] % letters.length];
+
+	return (text);
+}
+
+function
+	now_text()
+{
+	return (new Date().toISOString());
+}
+
+function
+	clamp(value, min, max)
+{
+	if (value < min)
+		return (min);
+
+	if (value > max)
+		return (max);
+
+	return (value);
+}
+
+function
+	escape_html(text)
+{
+	return (
+		String(text === null || typeof(text) === "undefined" ? "" : text)
+			.replace(/&/g, "&amp;")
+			.replace(/</g, "&lt;")
+			.replace(/>/g, "&gt;")
+			.replace(/"/g, "&quot;")
+	);
+}
+
+function
+	size_text(bytes)
+{
+	if (bytes < 1024)
+		return (bytes + " B");
+
+	if (bytes < 1024 * 1024)
+		return ((bytes / 1024).toFixed(1) + " KB");
+
+	if (bytes < 1024 * 1024 * 1024)
+		return ((bytes / 1024 / 1024).toFixed(1) + " MB");
+
+	return ((bytes / 1024 / 1024 / 1024).toFixed(1) + " GB");
+}
+
+function
+	date_text(iso)
+{
+	if (!iso)
+		return ("");
+
+	const	date = new Date(iso);
+
+	if (isNaN(date.getTime()))
+		return (String(iso));
+
+	return (date.toLocaleDateString(app.lang === "tr" ? "tr-TR" : "en-GB"));
+}
+
+/* DAYS FROM TODAY TO A "YYYY-MM-DD" DATE (NEGATIVE: PAST), OR null */
+function
+	days_until(value)
+{
+	if (!value)
+		return (null);
+
+	const	date = new Date(value + "T00:00:00");
+	const	today = new Date();
+
+	if (isNaN(date.getTime()))
+		return (null);
+
+	today.setHours(0, 0, 0, 0);
+	return (Math.round((date - today) / 86400000));
+}
+
+/* ******************************* TYPES ******************************** */
+
+/*
+** A TYPE FILE IS AN SVG. ITS <metadata> HOLDS THE TYPE AS JSON, THE REST IS
+** ITS PICTURE. IT IS PUT INTO THE PAGE AS IT IS, SO IT IS CLEANED FIRST:
+** NO SCRIPTS, NO EVENT ATTRIBUTES, NO LINKS OUT OF THE FILE, NO <style>
+** (WHICH WOULD CHANGE THE WHOLE PAGE).
+*/
+const	SVG_ALLOWED = [
+	"svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline",
+	"polygon", "text", "tspan", "defs", "lineargradient", "radialgradient",
+	"stop", "clippath", "mask", "use", "title", "desc", "symbol"
+];
+
+function
+	svg_clean(node)
+{
+	var		index;
+
+	for (index = node.children.length - 1; index >= 0; index--)
+	{
+		const	child = node.children[index];
+
+		if (SVG_ALLOWED.indexOf(child.tagName.toLowerCase()) < 0)
+		{
+			child.remove();
+			continue ;
+		}
+
+		svg_clean(child);
+	}
+
+	for (index = node.attributes.length - 1; index >= 0; index--)
+	{
+		const	name = node.attributes[index].name.toLowerCase();
+		const	value = node.attributes[index].value;
+
+		if (
+			name.indexOf("on") === 0 ||
+			((name === "href" || name === "xlink:href") && value.charAt(0) !== "#") ||
+			/javascript:|url\(\s*['"]?\s*[a-z]+:/i.test(value)
+		)
+			node.removeAttribute(node.attributes[index].name);
+	}
+}
+
+/* {meta, inner, source} FROM A TYPE FILE'S TEXT, OR null */
+function
+	type_parse(text)
+{
+	try
+	{
+		const	parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+		const	root = parsed.documentElement;
+		const	data = root.querySelector("metadata#qp_type") || root.querySelector("metadata");
+
+		if (root.tagName.toLowerCase() !== "svg" || !data)
+			return (null);
+
+		/*
+		** ONLY THE JSON IN IT: OTHER TOOLS PUT THEIR OWN THINGS IN <metadata>
+		** TOO (A "CONTENT CREDENTIALS" BLOCK, AN EDITOR'S RDF ...)
+		*/
+		const	raw = data.textContent;
+		const	meta = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+
+		if (!meta || typeof(meta.id) !== "string" || !/^[a-z0-9_]{1,40}$/.test(meta.id))
+			return (null);
+
+		root.querySelectorAll("metadata").forEach(function(node) { node.remove(); });
+		svg_clean(root);
+		meta.fields = Array.isArray(meta.fields) ? meta.fields : [];
+		meta.children = Array.isArray(meta.children) ? meta.children : [];
+		meta.actions = Array.isArray(meta.actions) ? meta.actions : [];
+		meta.size = Array.isArray(meta.size) ? meta.size : [64, 64];
+		meta.category = meta.category || "other";
+		return ({
+			meta: meta,
+			inner: root.innerHTML,
+			view: root.getAttribute("viewBox") || "0 0 64 64",
+			source: text
+		});
+	}
+	catch (error)
+	{
+		return (null);
+	}
+}
+
+/*
+** A PLAIN .svg (A PICTURE, NO TYPE IN IT): {inner, view}, CLEANED, OR null.
+** WITHOUT A viewBox ITS width AND height ARE USED.
+*/
+function
+	svg_picture(text)
+{
+	try
+	{
+		const	parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+		const	root = parsed.documentElement;
+		var		view = root.getAttribute("viewBox");
+
+		if (root.tagName.toLowerCase() !== "svg" || parsed.querySelector("parsererror"))
+			return (null);
+
+		if (!view)
+			view = "0 0 " + (parseFloat(root.getAttribute("width")) || 64) + " " + (parseFloat(root.getAttribute("height")) || 64);
+
+		root.querySelectorAll("metadata").forEach(function(node) { node.remove(); });
+		svg_clean(root);
+
+		if (!root.innerHTML.trim())
+			return (null);
+
+		/* FONTAWESOME AND MOST ICON SETS DRAW IN BLACK: HERE THEY TAKE THE THEME */
+		return ({inner: "<g fill=\"" + (root.getAttribute("fill") || "currentColor") + "\">" + root.innerHTML + "</g>", view: view});
+	}
+	catch (error)
+	{
+		return (null);
+	}
+}
+
+/* A TYPE FILE'S TEXT: META AS JSON IN <metadata>, THEN THE PICTURE */
+function
+	type_text(meta, picture)
+{
+	const	json = JSON.stringify(meta, null, 1).replace(/\]\]>/g, "]]\\u003e");
+
+	return (
+		"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"" + picture.view + "\">\n" +
+		" <metadata id=\"qp_type\"><![CDATA[\n" + json + "\n ]]></metadata>\n" +
+		picture.inner + "\n</svg>\n"
+	);
+}
+
+/* ***************************** CONNECTORS ***************************** */
+
+/*
+** EVERY KIND OF CABLE END. group: ITS FAMILY (COLOUR OF THE CABLE). plug:
+** THE FACE OF THE PLUG, AS IF IT POINTED AT US, DRAWN AROUND 0,0 IN ABOUT
+** 24 x 16 (B: THE BODY, DARK; P: A PIN OR A HOLE, FILLED). NO plug: A
+** CABLE WITHOUT A PLUG (RADIO, VPN), DRAWN DASHED.
+*/
+const	PLUG_B = "class=\"plug_body\"";
+const	PLUG_P = "class=\"plug_pin\"";
+const	CONNECTOR_GROUPS = ["network", "video", "usb", "power", "audio", "other", "wireless"];
+const	CONNECTORS = {
+	rj45: {name: {en: "Ethernet (RJ45)", tr: "Ethernet (RJ45)"}, group: "network", plug:
+		"<path " + PLUG_B + " d=\"M-9 -8h18v12h-4v4h-10v-4h-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-6.5 -6h1v4.5h-1zM-4.8 -6h1v4.5h-1zM-3.1 -6h1v4.5h-1zM-1.4 -6h1v4.5h-1zM0.3 -6h1v4.5h-1zM2.0 -6h1v4.5h-1zM3.7 -6h1v4.5h-1zM5.4 -6h1v4.5h-1z\"/>"},
+	rj11: {name: {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, group: "network", plug:
+		"<path " + PLUG_B + " d=\"M-7 -7h14v10h-3v3h-8v-3h-3z\"/>" +
+		"<path " + PLUG_P + " d=\"M-3.8 -5h1.2v3.5h-1.2zM-1.8 -5h1.2v3.5h-1.2zM0.2 -5h1.2v3.5h-1.2zM2.2 -5h1.2v3.5h-1.2z\"/>"},
+	fiber: {name: {en: "Fiber (LC)", tr: "Fiber (LC)"}, group: "network", plug:
+		"<rect " + PLUG_B + " x=\"-11\" y=\"-6\" width=\"10\" height=\"12\" rx=\"1.5\"/><rect " + PLUG_B + " x=\"1\" y=\"-6\" width=\"10\" height=\"12\" rx=\"1.5\"/>" +
+		"<circle " + PLUG_P + " cx=\"-6\" cy=\"0\" r=\"2\"/><circle " + PLUG_P + " cx=\"6\" cy=\"0\" r=\"2\"/>"},
+	sfp: {name: {en: "SFP module", tr: "SFP modülü"}, group: "network", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-6\" width=\"20\" height=\"12\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-7\" y=\"-3\" width=\"5\" height=\"6\" rx=\"1\"/><rect " + PLUG_P + " x=\"2\" y=\"-3\" width=\"5\" height=\"6\" rx=\"1\"/>"},
+	hdmi: {name: {en: "HDMI", tr: "HDMI"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-11 -5h22v5l-3 4h-16l-3-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-8 -2.5h16v2.2l-1.6 2h-12.8l-1.6-2z\"/>"},
+	mini_hdmi: {name: {en: "Mini / micro HDMI", tr: "Mini / mikro HDMI"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-8 -4h16v3l-3 4h-10l-3-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-5 -1.6h10v1l-1.4 1.6h-7.2l-1.4-1.6z\"/>"},
+	dp: {name: {en: "DisplayPort", tr: "DisplayPort"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-10 -5h20v10h-16l-4-4z\"/>" +
+		"<path " + PLUG_P + " d=\"M-7 -2h14v3.5h-11.5l-2.5-2z\"/>"},
+	mini_dp: {name: {en: "Mini DisplayPort", tr: "Mini DisplayPort"}, group: "video", plug:
+		"<path " + PLUG_B + " d=\"M-7 -4h14v5l-3 3h-8l-3-3z\"/>" +
+		"<rect " + PLUG_P + " x=\"-4.5\" y=\"-1.5\" width=\"9\" height=\"2\" rx=\".6\"/>"},
+	vga: {name: {en: "VGA (D-sub)", tr: "VGA (D-sub)"}, group: "video", plug:
+		"<circle " + PLUG_B + " cx=\"-14\" cy=\"0\" r=\"2.4\"/><circle " + PLUG_B + " cx=\"14\" cy=\"0\" r=\"2.4\"/>" +
+		"<path " + PLUG_B + " d=\"M-11 -6h22l-2.5 12h-17z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-6\" cy=\"-3\" r=\".9\"/><circle cx=\"-3\" cy=\"-3\" r=\".9\"/><circle cx=\"0\" cy=\"-3\" r=\".9\"/><circle cx=\"3\" cy=\"-3\" r=\".9\"/><circle cx=\"6\" cy=\"-3\" r=\".9\"/>" +
+		"<circle cx=\"-5.5\" cy=\"0\" r=\".9\"/><circle cx=\"-2.5\" cy=\"0\" r=\".9\"/><circle cx=\"0.5\" cy=\"0\" r=\".9\"/><circle cx=\"3.5\" cy=\"0\" r=\".9\"/><circle cx=\"6.5\" cy=\"0\" r=\".9\" opacity=\"0\"/>" +
+		"<circle cx=\"-5\" cy=\"3\" r=\".9\"/><circle cx=\"-2\" cy=\"3\" r=\".9\"/><circle cx=\"1\" cy=\"3\" r=\".9\"/><circle cx=\"4\" cy=\"3\" r=\".9\"/></g>"},
+	dvi: {name: {en: "DVI", tr: "DVI"}, group: "video", plug:
+		"<circle " + PLUG_B + " cx=\"-15\" cy=\"0\" r=\"2.4\"/><circle " + PLUG_B + " cx=\"15\" cy=\"0\" r=\"2.4\"/>" +
+		"<path " + PLUG_B + " d=\"M-12 -6h24v9l-3 3h-18l-3-3z\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-9\" y=\"-3.5\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"-0.7\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"2.1\" width=\"11\" height=\"1.4\"/><rect x=\"5\" y=\"-0.7\" width=\"5\" height=\"1.4\"/></g>"},
+	usb_a: {name: {en: "USB-A", tr: "USB-A"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-5\" width=\"20\" height=\"10\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-8\" y=\"-3.5\" width=\"16\" height=\"3.5\"/>"},
+	usb_b: {name: {en: "USB-B (printer)", tr: "USB-B (yazıcı)"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-6 -4l2-3h8l2 3v10h-12z\"/>" +
+		"<path " + PLUG_P + " d=\"M-3 -2l1-1.5h4l1 1.5v5h-6z\"/>"},
+	usb_c: {name: {en: "USB-C", tr: "USB-C"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-9\" y=\"-4\" width=\"18\" height=\"8\" rx=\"4\"/>" +
+		"<rect " + PLUG_P + " x=\"-5.5\" y=\"-1\" width=\"11\" height=\"2\" rx=\"1\"/>"},
+	micro_usb: {name: {en: "Micro USB", tr: "Mikro USB"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-8 -3.5h16l-2 7h-12z\"/>" +
+		"<rect " + PLUG_P + " x=\"-5\" y=\"-1.5\" width=\"10\" height=\"1.6\"/>"},
+	mini_usb: {name: {en: "Mini USB", tr: "Mini USB"}, group: "usb", plug:
+		"<path " + PLUG_B + " d=\"M-8 -4h16v3l-2 2v3h-12v-3l-2-2z\"/>" +
+		"<rect " + PLUG_P + " x=\"-5\" y=\"-1.5\" width=\"10\" height=\"1.8\"/>"},
+	lightning: {name: {en: "Lightning", tr: "Lightning"}, group: "usb", plug:
+		"<rect " + PLUG_B + " x=\"-9\" y=\"-3\" width=\"18\" height=\"6\" rx=\"3\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-5\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"-2\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"1\" y=\"-1\" width=\"1.4\" height=\"2\"/><rect x=\"4\" y=\"-1\" width=\"1.4\" height=\"2\"/></g>"},
+	receiver: {name: {en: "Wireless receiver (USB)", tr: "Kablosuz alıcı (USB)"}, group: "wireless", plug:
+		"<rect " + PLUG_B + " x=\"-10\" y=\"-5\" width=\"20\" height=\"10\" rx=\"1\"/>" +
+		"<rect " + PLUG_P + " x=\"-8\" y=\"-3.5\" width=\"16\" height=\"3.5\"/>" +
+		"<path class=\"plug_wave\" d=\"M-4 -9a6 6 0 0 1 8 0M-2 -7a3 3 0 0 1 4 0\"/>"},
+	schuko: {name: {en: "Power plug (Schuko)", tr: "Priz fişi (Schuko)"}, group: "power", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"8\"/>" +
+		"<circle " + PLUG_P + " cx=\"-3.5\" cy=\"0\" r=\"1.5\"/><circle " + PLUG_P + " cx=\"3.5\" cy=\"0\" r=\"1.5\"/>" +
+		"<path " + PLUG_P + " d=\"M-1.5 -8h3v2h-3zM-1.5 8h3v-2h-3z\"/>"},
+	c13: {name: {en: "Power (IEC C13 / C14)", tr: "Güç (IEC C13 / C14)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-9 -6h18v7l-4 5h-10l-4-5z\"/>" +
+		"<g " + PLUG_P + "><rect x=\"-5.5\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"3.9\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"-0.8\" y=\"1\" width=\"1.6\" height=\"3.5\"/></g>"},
+	c5: {name: {en: "Power (cloverleaf C5)", tr: "Güç (yonca C5)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-2.6 -5.2a4 4 0 0 1 5.2 0a4 4 0 0 1 3.6 6.8a4 4 0 0 1 -6.2 3.6a4 4 0 0 1 -6.2 -3.6a4 4 0 0 1 3.6 -6.8z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"0\" cy=\"-3.5\" r=\"1.2\"/><circle cx=\"-3.5\" cy=\"1.5\" r=\"1.2\"/><circle cx=\"3.5\" cy=\"1.5\" r=\"1.2\"/></g>"},
+	c7: {name: {en: "Power (figure 8, C7)", tr: "Güç (8 şekli, C7)"}, group: "power", plug:
+		"<path " + PLUG_B + " d=\"M-4 -5h8a5 5 0 0 1 0 10h-8a5 5 0 0 1 0-10z\"/>" +
+		"<circle " + PLUG_P + " cx=\"-4\" cy=\"0\" r=\"1.4\"/><circle " + PLUG_P + " cx=\"4\" cy=\"0\" r=\"1.4\"/>"},
+	dc: {name: {en: "DC barrel (adapter)", tr: "DC jak (adaptör)"}, group: "power", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"6.5\"/>" +
+		"<circle class=\"plug_wave\" cx=\"0\" cy=\"0\" r=\"3.2\"/><circle " + PLUG_P + " cx=\"0\" cy=\"0\" r=\"1.1\"/>"},
+	jack: {name: {en: "Audio jack (3.5 mm)", tr: "Ses jakı (3.5 mm)"}, group: "audio", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"6\"/>" +
+		"<circle " + PLUG_P + " cx=\"0\" cy=\"0\" r=\"2.2\"/>"},
+	xlr: {name: {en: "XLR", tr: "XLR"}, group: "audio", plug:
+		"<circle " + PLUG_B + " cx=\"0\" cy=\"0\" r=\"8\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-3.5\" cy=\"-2\" r=\"1.3\"/><circle cx=\"3.5\" cy=\"-2\" r=\"1.3\"/><circle cx=\"0\" cy=\"3.5\" r=\"1.3\"/><rect x=\"-1\" y=\"-8\" width=\"2\" height=\"2.5\"/></g>"},
+	serial: {name: {en: "Serial (RS-232, DB9)", tr: "Seri (RS-232, DB9)"}, group: "other", plug:
+		"<circle " + PLUG_B + " cx=\"-12\" cy=\"0\" r=\"2.2\"/><circle " + PLUG_B + " cx=\"12\" cy=\"0\" r=\"2.2\"/>" +
+		"<path " + PLUG_B + " d=\"M-9 -5h18l-2.2 10h-13.6z\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-5\" cy=\"-2\" r=\".9\"/><circle cx=\"-2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"0\" cy=\"-2\" r=\".9\"/><circle cx=\"2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"5\" cy=\"-2\" r=\".9\"/>" +
+		"<circle cx=\"-3.7\" cy=\"1.8\" r=\".9\"/><circle cx=\"-1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"3.7\" cy=\"1.8\" r=\".9\"/></g>"},
+	sata: {name: {en: "SATA", tr: "SATA"}, group: "other", plug:
+		"<path " + PLUG_B + " d=\"M-10 -3h20v6h-17l-3-2z\"/>" +
+		"<rect " + PLUG_P + " x=\"-7\" y=\"-1\" width=\"14\" height=\"2\"/>"},
+	wifi: {name: {en: "Wi-Fi", tr: "Wi-Fi"}, group: "wireless"},
+	bluetooth: {name: {en: "Bluetooth", tr: "Bluetooth"}, group: "wireless", sign: "<path class=\"plug_wave\" d=\"M-7 -5a7 7 0 0 0 0 10M7 -5a7 7 0 0 1 0 10M-3.5 -2.5a3.5 3.5 0 0 0 0 5M3.5 -2.5a3.5 3.5 0 0 1 0 5\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"0\" r=\"1.6\"/>"},
+	vpn: {name: {en: "VPN / tunnel", tr: "VPN / tünel"}, group: "wireless", sign: "<path class=\"plug_wave\" d=\"M-3.5 -1v-3a3.5 3.5 0 0 1 7 0v3\"/><rect class=\"plug_body\" x=\"-5.5\" y=\"-1\" width=\"11\" height=\"8\" rx=\"1.5\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"3\" r=\"1.3\"/>"}
+};
+
+/* WHAT AN OLD PROJECT CALLED ITS CABLES */
+const	CONNECTOR_OLD = {ethernet: "rj45", power: "schuko", phone: "rj11"};
+
+/*
+** WHAT A PLUG FITS BESIDES A PORT OF ITS OWN KIND: A WIRELESS RECEIVER IS
+** A USB STICK (IT GOES INTO A USB-A PORT).
+*/
+const	CONNECTOR_FITS = {receiver: ["usb_a"]};
+
+/* 1 = A PLUG OF THIS KIND GOES INTO A PORT OF THAT KIND */
+function
+	connector_fits(plug, port)
+{
+	plug = connector_id(plug);
+	port = connector_id(port);
+	return (plug === port || (CONNECTOR_FITS[plug] || []).indexOf(port) >= 0);
+}
+
+/* THE CONNECTOR OF A NAME, OLD NAMES TOO (AN UNKNOWN ONE IS ETHERNET) */
+function
+	connector_id(name)
+{
+	if (CONNECTORS[name])
+		return (name);
+
+	if (CONNECTOR_OLD[name])
+		return (CONNECTOR_OLD[name]);
+
+	return ("rj45");
+}
+
+function
+	connector_of(name)
+{
+	return (CONNECTORS[connector_id(name)]);
+}
+
+/* THE SIGN OF A CABLE WITHOUT A PLUG (WI-FI WAVES, A LOCK FOR VPN ...) */
+function
+	connector_sign(id)
+{
+	const	one = CONNECTORS[connector_id(id)];
+
+	if (one.sign)
+		return (one.sign);
+
+	return ("<path class=\"plug_wave\" d=\"M-8 -1a11 11 0 0 1 16 0M-5 2.5a6.5 6.5 0 0 1 10 0\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"6\" r=\"1.6\"/>");
+}
+
+/* A CONNECTOR'S PLUG AS A SMALL <svg> (FOR LISTS AND BUTTONS) */
+function
+	connector_icon(name)
+{
+	const	id = connector_id(name);
+	const	one = CONNECTORS[id];
+
+	if (!one.plug)
+		return ("<svg viewBox=\"-12 -12 24 24\" class=\"plug group_" + one.group + "\">" + connector_sign(id) + "</svg>");
+
+	return ("<svg viewBox=\"-17 -12 34 24\" class=\"plug group_" + one.group + "\">" + one.plug + "</svg>");
+}
+
+/* ******************************** PORTS ******************************* */
+
+/*
+** A TYPE LISTS ITS PORTS: [{id, connector, dir, count, label}], dir IS "in",
+** "out" OR "both". AN OBJECT MAY ADD ITS OWN (object.ports, THE SAME WAY).
+** EACH ONE COUNTED APART HAS A KEY: "hdmi:1", "hdmi:2" ... A CABLE END
+** REMEMBERS THE KEY IT IS PLUGGED INTO (link.from_port, link.to_port).
+*/
+function
+	ports_of(object)
+{
+	const	out = [];
+
+	if (!object)
+		return (out);
+
+	const	own = Array.isArray(object.ports) ? object.ports : [];
+	const	type_ports = Array.isArray(type_of(object.type).meta.ports) ? type_of(object.type).meta.ports : [];
+
+	type_ports.concat(own).forEach(
+		function(def)
+		{
+			const	count = Math.max(1, Math.min(64, Number(def.count) || 1));
+
+			if (!def || !def.id)
+				return ;
+
+			for (var n = 1; n <= count; n++)
+			{
+				/* A PORT THIS ONE DOES NOT HAVE (A MONITOR WITH ONLY VGA): TAKEN AWAY ON IT, NOT ON ITS TYPE */
+				if (Array.isArray(object.ports_off) && object.ports_off.indexOf(def.id + ":" + n) >= 0)
+					continue ;
+
+				out.push({key: def.id + ":" + n, def: def, n: n, count: count, connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
+			}
+		}
+	);
+	return (out);
+}
+
+/*
+** TAKES A PORT AWAY FROM AN OBJECT: AN OWN PORT OF ONE GOES; ANY OTHER IS
+** LEFT OUT ON THIS OBJECT (object.ports_off). A CABLE IN IT IS UNPLUGGED.
+*/
+function
+	port_remove(object, port)
+{
+	const	user = port_user(object.id, port.key, null);
+
+	if (user)
+		user.link[user.end + "_port"] = null;
+
+	if (port.own && port.count === 1)
+	{
+		object.ports = object.ports.filter(function(def) { return (def !== port.def); });
+		return ;
+	}
+
+	object.ports_off = Array.isArray(object.ports_off) ? object.ports_off : [];
+	object.ports_off.push(port.key);
+}
+
+/* A PORT'S NAME: ITS LABEL OR ITS CONNECTOR, ITS NUMBER WHEN THERE ARE MORE */
+function
+	port_text(port)
+{
+	var		name = port.def.label ? local(port.def.label) : local(CONNECTORS[port.connector].name);
+
+	if (port.count > 1)
+		name += " " + port.n;
+
+	return (name);
+}
+
+/* THE PORT OF A KEY ON AN OBJECT, OR null */
+function
+	port_find(object, key)
+{
+	return (ports_of(object).find(function(port) { return (port.key === key); }) || null);
+}
+
+/* THE CONNECTOR AT ONE END OF A CABLE ("from" OR "to"; AN ADAPTER CABLE DIFFERS) */
+function
+	link_connector(link, end)
+{
+	if (end === "to" && link.kind_b)
+		return (connector_id(link.kind_b));
+
+	return (connector_id(link.kind));
+}
+
+/* THE CABLE PLUGGED INTO A PORT OF AN OBJECT, ON ANY MAP (BUT except), OR null */
+function
+	port_user(object_id, key, except)
+{
+	var		found = null;
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			map.links.forEach(
+				function(link)
+				{
+					if (found || link === except)
+						return ;
+
+					["from", "to"].forEach(
+						function(end)
+						{
+							const	item = map.items.find(function(one) { return (one.id === link[end]); });
+
+							if (item && item.object === object_id && link[end + "_port"] === key)
+								found = {link: link, map: map, end: end};
+						}
+					);
+				}
+			);
+		}
+	);
+	return (found);
+}
+
+/*
+** A FREE PORT FOR A CABLE END: THE SAME CONNECTOR, THE WAY IT WANTS FIRST
+** ("out" FOR THE START, "in" FOR THE END), ELSE ANY FREE ONE OF IT. OR null.
+*/
+function
+	port_pick(object, connector, want, except)
+{
+	const	free = ports_of(object).filter(
+		function(port)
+		{
+			return (connector_fits(connector, port.connector) && !port_user(object.id, port.key, except));
+		}
+	);
+	const	best = free.find(function(port) { return (port.dir === want || port.dir === "both"); });
+
+	return (best || free[0] || null);
+}
+
+/* PLUGS A CABLE'S EMPTY ENDS INTO FREE PORTS OF THE OBJECTS THEY TOUCH */
+function
+	link_ports_auto(link)
+{
+	if (!CONNECTORS[link_connector(link, "from")].plug && !CONNECTORS[link_connector(link, "to")].plug)
+		return ;
+
+	[["from", "out"], ["to", "in"]].forEach(
+		function(pair)
+		{
+			const	end = pair[0];
+			const	item = link[end] ? item_of(link[end]) : null;
+			const	object = item ? object_of(item.object) : null;
+
+			if (!object || link[end + "_port"])
+				return ;
+
+			const	port = port_pick(object, link_connector(link, end), pair[1], link);
+
+			if (port)
+				link[end + "_port"] = port.key;
+		}
+	);
+}
+
+/* THE BUILT-IN TYPES, THEN THE PROJECT'S OWN (WHICH MAY REPLACE ONE) */
+function
+	types_load()
+{
+	app.types = {};
+	qp_builtin_types.forEach(
+		function(text)
+		{
+			const	type = type_parse(text);
+
+			if (type)
+			{
+				type.builtin = true;
+				app.types[type.meta.id] = type;
+			}
+		}
+	);
+
+	if (app.doc && app.doc.types)
+	{
+		Object.keys(app.doc.types).forEach(
+			function(id)
+			{
+				const	type = type_parse(app.doc.types[id]);
+
+				if (type)
+				{
+					type.builtin = false;
+					app.types[type.meta.id] = type;
+				}
+			}
+		);
+	}
+
+	app.type_list = Object.keys(app.types).map(
+		function(id)
+		{
+			return (app.types[id]);
+		}
+	);
+}
+
+/* THE TYPE OF AN ID; AN UNKNOWN ONE (FROM A NEWER PROJECT) STILL DRAWS */
+function
+	type_of(id)
+{
+	if (app.types[id])
+		return (app.types[id]);
+
+	return ({
+		meta: {
+			id: id,
+			name: {en: id},
+			category: "other",
+			fields: [],
+			children: [],
+			actions: [],
+			size: [64, 64],
+			placeable: true
+		},
+		inner: "<rect x=\"8\" y=\"8\" width=\"48\" height=\"48\" rx=\"8\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.5\" stroke-dasharray=\"6 5\"/>",
+		view: "0 0 64 64",
+		builtin: true
+	});
+}
+
+/* THE TYPE'S PICTURE AS AN <svg> TEXT */
+function
+	type_icon(id, extra)
+{
+	const	type = type_of(id);
+
+	return (
+		"<svg viewBox=\"" + type.view + "\" " + (extra || "") + ">" +
+		type.inner + "</svg>"
+	);
+}
+
+/*
+** THE PICTURE OF ONE OBJECT: ITS TYPE'S, BUT A GROUP SHOWS WHAT IS IN IT,
+** SMALL (UP TO FOUR). {view, inner, key}: KEY CHANGES WHEN IT MUST BE DRAWN
+** AGAIN.
+*/
+function
+	object_art(object)
+{
+	const	type = type_of(object ? object.type : "");
+
+	if (!object || !type.meta.group)
+		return ({view: type.view, inner: type.inner, key: object ? object.type : ""});
+
+	const	kids = object_children(object.id).slice(0, 4);
+	const	cells = [
+		[],
+		[[12, 12, 40]],
+		[[5, 19, 26], [33, 19, 26]],
+		[[6, 6, 24], [34, 6, 24], [20, 34, 24]],
+		[[6, 6, 24], [34, 6, 24], [6, 34, 24], [34, 34, 24]]
+	][kids.length];
+	var		inner = "<rect x=\"2.5\" y=\"2.5\" width=\"59\" height=\"59\" rx=\"10\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-dasharray=\"5 4\" opacity=\".5\"/>";
+
+	if (!kids.length)
+		return ({view: type.view, inner: type.inner, key: "group:"});
+
+	kids.forEach(
+		function(kid, index)
+		{
+			const	kid_type = type_of(kid.type);
+			const	cell = cells[index];
+
+			inner += "<svg x=\"" + cell[0] + "\" y=\"" + cell[1] + "\" width=\"" + cell[2] + "\" height=\"" + cell[2] + "\" viewBox=\"" + kid_type.view + "\">" + kid_type.inner + "</svg>";
+		}
+	);
+	return ({view: "0 0 64 64", inner: inner, key: "group:" + kids.map(function(kid) { return (kid.type); }).join(",")});
+}
+
+/* THE SAME, AS AN <svg> TEXT FOR LISTS AND CARDS */
+function
+	object_icon(object, extra)
+{
+	const	art = object_art(object);
+
+	return ("<svg viewBox=\"" + art.view + "\" " + (extra || "") + ">" + art.inner + "</svg>");
+}
+
+const	CATEGORIES = [
+	"computers", "servers", "network", "devices", "factory", "furniture",
+	"people", "components", "other"
+];
+
+function
+	category_name(id)
+{
+	const	index = CATEGORIES.indexOf(id);
+
+	if (index < 0)
+		return (id);
+
+	return (t(50 + index));
+}
+
+/* ****************************** THE DOC ******************************* */
+
+function
+	doc_new(name)
+{
+	const	map_id = uid();
+
+	return ({
+		format: DOC_FORMAT,
+		name: name,
+		created: now_text(),
+		modified: now_text(),
+		types: {},
+		objects: {},
+		maps: [{id: map_id, name: t(700), kind: "network", items: [], links: []}],
+		files: {},
+		drawer: [],
+		counters: {}
+	});
+}
+
+/* AN OLDER OR PARTLY BROKEN DOC GETS WHAT IT IS MISSING */
+function
+	doc_repair(doc)
+{
+	doc.types = doc.types || {};
+	doc.objects = doc.objects || {};
+	doc.maps = Array.isArray(doc.maps) && doc.maps.length ? doc.maps : doc_new(doc.name || "Project").maps;
+	doc.files = doc.files || {};
+	doc.drawer = Array.isArray(doc.drawer) ? doc.drawer : [];
+	doc.counters = doc.counters || {};
+
+	/* AN OBJECT'S OLD "inway" ACTIONS ARE COMMANDS NOW (action_old) */
+	Object.keys(doc.objects).forEach(
+		function(key)
+		{
+			const	object = doc.objects[key];
+
+			if (object && Array.isArray(object.actions))
+				object.actions = object.actions.map(action_old);
+		}
+	);
+	doc.maps.forEach(
+		function(map)
+		{
+			map.items = Array.isArray(map.items) ? map.items : [];
+			map.links = Array.isArray(map.links) ? map.links : [];
+
+			/* OLD CABLE KINDS (ethernet, power, phone) ARE CONNECTORS NOW */
+			map.links.forEach(function(link) { link.kind = connector_id(link.kind); });
+		}
+	);
+	return (doc);
+}
+
+function
+	current_map()
+{
+	var		index;
+
+	if (!app.doc)
+		return (null);
+
+	for (index = 0; index < app.doc.maps.length; index++)
+		if (app.doc.maps[index].id === app.map_id)
+			return (app.doc.maps[index]);
+
+	app.map_id = app.doc.maps[0].id;
+	return (app.doc.maps[0]);
+}
+
+function
+	object_of(id)
+{
+	if (!app.doc || !id)
+		return (null);
+
+	return (app.doc.objects[id] || null);
+}
+
+/* A NEW OBJECT OF A TYPE: "DESKTOP PC 3", WITH ITS DEFAULT FIELD VALUES */
+function
+	object_new(type_id, parent)
+{
+	const	type = type_of(type_id);
+	const	object = {
+		id: uid(),
+		type: type_id,
+		name: "",
+		parent: parent || null,
+		fields: {},
+		note: "",
+		files: [],
+		history: [{at: now_text(), text: "created"}]
+	};
+
+	app.doc.counters[type_id] = (app.doc.counters[type_id] || 0) + 1;
+	object.name = local(type.meta.name) + " " + app.doc.counters[type_id];
+	type.meta.fields.forEach(
+		function(field)
+		{
+			if (typeof(field.default) !== "undefined")
+				object.fields[field.key] = field.default;
+		}
+	);
+	app.doc.objects[object.id] = object;
+	return (object);
+}
+
+function
+	object_children(id)
+{
+	return (
+		Object.keys(app.doc.objects)
+			.map(function(key) { return (app.doc.objects[key]); })
+			.filter(function(object) { return (object.parent === id); })
+	);
+}
+
+/* THE NAME TO SHOW: ITS OWN NAME, OR ITS HOSTNAME, OR ITS TYPE */
+function
+	object_label(object)
+{
+	if (!object)
+		return ("?");
+
+	return (object.name || object.fields.hostname || local(type_of(object.type).meta.name));
+}
+
+/* THE SECOND LINE UNDER AN OBJECT ON THE MAP: ITS IP, NUMBER OR HOSTNAME */
+function
+	object_sub(object)
+{
+	const	fields = object.fields || {};
+
+	return (fields.ip || fields.number || fields.extension || fields.wan_ip || "");
+}
+
+/* EVERY MAP AN OBJECT STANDS ON */
+function
+	object_maps(id)
+{
+	return (
+		app.doc.maps.filter(
+			function(map)
+			{
+				return (map.items.some(function(item) { return (item.object === id); }));
+			}
+		)
+	);
+}
+
+/* DELETES AN OBJECT, WHAT IS INSIDE IT, AND ITS PLACES AND LINKS ON MAPS */
+function
+	object_delete(id)
+{
+	object_children(id).forEach(
+		function(child)
+		{
+			object_delete(child.id);
+		}
+	);
+	app.doc.maps.forEach(
+		function(map)
+		{
+			const	gone = map.items
+				.filter(function(item) { return (item.object === id); })
+				.map(function(item) { return (item.id); });
+
+			map.items = map.items.filter(function(item) { return (gone.indexOf(item.id) < 0); });
+			map.links = map.links.filter(
+				function(link)
+				{
+					return (gone.indexOf(link.from) < 0 && gone.indexOf(link.to) < 0);
+				}
+			);
+		}
+	);
+	delete app.doc.objects[id];
+}
+
+/* "Created", "Moved to Accounting" ... ON THE OBJECT'S TIMELINE */
+function
+	object_note_history(object, text)
+{
+	object.history = object.history || [];
+	object.history.push({at: now_text(), text: text});
+
+	if (object.history.length > 200)
+		object.history.splice(0, object.history.length - 200);
+}
+
+/*
+** A TYPE'S TEXT WITH FIELDS IN IT: "{hostname|ip}" IS THE HOSTNAME, OR THE
+** IP WHEN THERE IS NONE; "{web_url|https://{ip}}" A WHOLE TEXT WITH A FIELD
+** INSIDE; "{parent.hostname}" A FIELD OF THE OBJECT IT IS IN. "" WHEN A
+** NEEDED FIELD IS EMPTY.
+*/
+function
+	fill_template(text, object)
+{
+	var		result = "";
+	var		at = 0;
+
+	while (at < text.length)
+	{
+		const	open = text.indexOf("{", at);
+
+		if (open < 0)
+		{
+			result += text.slice(at);
+			break ;
+		}
+
+		result += text.slice(at, open);
+
+		var		depth = 0;
+		var		end = open;
+
+		for (; end < text.length; end++)
+		{
+			if (text[end] === "{")
+				depth++;
+			else if (text[end] === "}" && --depth === 0)
+				break ;
+		}
+
+		const	value = fill_choices(text.slice(open + 1, end), object);
+
+		if (value === "")
+			return ("");
+
+		result += value;
+		at = end + 1;
+	}
+
+	return (result);
+}
+
+function
+	fill_choices(inside, object)
+{
+	const	choices = [];
+	var		depth = 0;
+	var		start = 0;
+	var		index;
+
+	for (index = 0; index <= inside.length; index++)
+	{
+		if (index === inside.length || (inside[index] === "|" && depth === 0))
+		{
+			choices.push(inside.slice(start, index));
+			start = index + 1;
+		}
+		else if (inside[index] === "{")
+			depth++;
+		else if (inside[index] === "}")
+			depth--;
+	}
+
+	for (index = 0; index < choices.length; index++)
+	{
+		const	choice = choices[index];
+		var		value = "";
+
+		if (choice.indexOf("{") >= 0 || choice.indexOf(":") >= 0)
+			value = fill_template(choice, object);
+		else if (choice.indexOf("parent.") === 0)
+		{
+			const	parent = object_of(object.parent);
+
+			value = parent ? String(parent.fields[choice.slice(7)] || "") : "";
+		}
+		else
+			value = String(object.fields[choice] || "");
+
+		if (value !== "")
+			return (value);
+	}
+
+	return ("");
+}
+
+/* *************************** UNDO AND REDO **************************** */
+
+/*
+** BEFORE EVERY CHANGE THE WHOLE DOC IS KEPT AS TEXT (A PROJECT IS SMALL).
+** change() IS THE ONE WAY TO CHANGE IT: IT KEEPS, CHANGES, MARKS IT AS NOT
+** SAVED AND DRAWS AGAIN.
+*/
+function
+	history_keep()
+{
+	app.undo.push(JSON.stringify({doc: app.doc, map: app.map_id}));
+
+	if (app.undo.length > HISTORY_LIMIT)
+		app.undo.shift();
+
+	app.redo = [];
+}
+
+function
+	change(work, keep)
+{
+	if (!app.doc || app.readonly)
+		return ;
+
+	if (keep !== false)
+		history_keep();
+
+	work();
+	mark_dirty();
+	render_all();
+}
+
+function
+	mark_dirty()
+{
+	app.dirty = true;
+	app.doc.modified = now_text();
+	show_title();
+}
+
+function
+	history_step(from, to)
+{
+	if (!from.length || app.readonly)
+		return ;
+
+	to.push(JSON.stringify({doc: app.doc, map: app.map_id}));
+
+	const	state = JSON.parse(from.pop());
+
+	app.doc = state.doc;
+	app.map_id = state.map;
+	types_load();
+	editor_selection_clean();
+	mark_dirty();
+	render_all();
+}
+
+function
+	undo()
+{
+	history_step(app.undo, app.redo);
+}
+
+function
+	redo()
+{
+	history_step(app.redo, app.undo);
+}
+
+/* THE FILE IDS THE DOC STILL USES: THE OTHERS ARE DROPPED WHEN IT IS SAVED */
+function
+	doc_file_ids()
+{
+	const	used = {};
+
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			(app.doc.objects[id].files || []).forEach(function(file) { used[file] = true; });
+			(app.doc.objects[id].photos || []).forEach(function(file) { used[file] = true; });
+		}
+	);
+	app.doc.drawer.forEach(
+		function(entry)
+		{
+			if (entry.file)
+				used[entry.file] = true;
+		}
+	);
+	return (Object.keys(used));
+}

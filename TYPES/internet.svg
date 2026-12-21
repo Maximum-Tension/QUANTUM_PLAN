@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "internet",
+ "name": {"en": "Internet / VPN", "tr": "İnternet / VPN"},
+ "category": "network",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "provider", "label": {"en": "Provider", "tr": "Sağlayıcı"}, "type": "text"},
+  {"key": "wan_ip", "label": {"en": "Static IP", "tr": "Sabit IP"}, "type": "ip"},
+  {"key": "speed", "label": {"en": "Speed", "tr": "Hız"}, "type": "text"},
+  {"key": "contract_until", "label": {"en": "Contract until", "tr": "Sözleşme bitişi"}, "type": "date", "expiry": true},
+  {"key": "support_phone", "label": {"en": "Support phone", "tr": "Destek telefonu"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M18 46a10 10 0 01-1-20 14 14 0 0127-4 11 11 0 012 24z"/>
+  <path d="M24 38h16M32 30v16" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

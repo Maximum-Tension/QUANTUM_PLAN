@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "cpu",
+ "name": {"en": "Processor", "tr": "İşlemci"},
+ "category": "components",
+ "placeable": false,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "cores", "label": {"en": "Cores / threads", "tr": "Çekirdek / iş parçacığı"}, "type": "text"},
+  {"key": "speed", "label": {"en": "Speed", "tr": "Hız"}, "type": "text"},
+  {"key": "socket", "label": {"en": "Socket", "tr": "Soket"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="16" y="16" width="32" height="32" rx="3"/>
+  <rect x="24" y="24" width="16" height="16" rx="1.5" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M24 16V8M32 16V8M40 16V8M24 56v-8M32 56v-8M40 56v-8M16 24H8M16 32H8M16 40H8M56 24h-8M56 32h-8M56 40h-8"/>
+ </g>
+</svg>

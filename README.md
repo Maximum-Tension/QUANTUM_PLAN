@@ -1,0 +1,408 @@
+# QUANTUM_PLAN
+Quantum Plan - IT Planner
+
+<p align="center">
+ <img src="https://raw.githubusercontent.com/Maximum-Tension/QUANTUM_PLAN/main/IMG/CONTENT.png" alt="CONTENT" style="width: 100%;"/>
+</p>
+
+**QUANTUM_PLAN (Quantum Plan)** is the map of a company's IT: every PC, server, switch, printer, phone and machine, where it stands, what is inside it and how it is connected, in one file (encrypted once you protect it), in one small exe built on **webview-c**.
+
+I had the network in a Visual Paradigm drawing, the IPs in my head and the reports in folders. When an access point died nobody knew which controller managed it, and a server lost its address because nothing said it had to be static. This puts all of it in one place I can search.
+
+* **Everything is an object of a type.** A PC, a RAM stick, a person, a loom. A map only says where it stands, so one object can stand on several maps, or on none (in stock, or inside another one).
+* **Types are files, not code.** Each type is one .svg: its picture, and in its metadata its fields, what can go inside it and what a double click does. A new monitor, a new machine: a new file.
+* **Edits like Figma.** The wheel scrolls, `CTRL` + wheel zooms at the mouse, dragging snaps to the others with red guides, eight handles resize.
+* **The project file is a PNG.** `NAME.qplan.png` shows the project's own icon in Explorer; the project is inside it.
+* **Protected when you say so.** A password, your USB keys and a recovery code: **any one of them opens it**, and a USB key plugged in opens it without asking anything.
+* **One person edits, the others read.** A hidden `.lock` file next to it says who has it open; the next one opens it read-only, or takes it over. Keep it on the server's SMB share and everyone sees the same project.
+* **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, printers) and saves each one as an object file to drop on Quantum Plan.
+* **Double click connects.** INWAY, Remote Desktop, the firewall's page or the shared folders, from the object itself.
+* **One exe.** The page and the types are compiled in. It updates itself from the GitHub releases when it starts.
+
+<details>
+  <summary><strong>Table of Contents</strong></summary>
+
+- [Build](#build)
+- [Updates](#updates)
+- [How To Use](#how-to-use)
+  - [The Map](#the-map)
+  - [Objects In Objects](#objects-in-objects)
+  - [Cables And Ports](#cables-and-ports)
+  - [Packs](#packs)
+  - [Photos](#photos)
+  - [Objects In And Out](#objects-in-and-out)
+  - [Search](#search)
+  - [Drawer](#drawer)
+  - [Locking](#locking)
+  - [Protection](#protection)
+  - [The Icon](#the-icon)
+  - [Appearance](#appearance)
+- [The Project File](#the-project-file)
+- [Types](#types)
+  - [Variants](#variants)
+  - [The Type Editor](#the-type-editor)
+  - [Actions](#actions)
+- [SCOPE](#scope)
+- [What Comes Next](#what-comes-next)
+- [Files](#files)
+- [Licenses](#licenses)
+- [Extras](#extras)
+
+</details>
+
+---
+
+# Build
+
+Everything it needs is in this folder. You need MinGW-w64 (64-bit) with `gcc` and `windres` on the PATH.
+
+```sh
+MAKE.bat
+```
+
+> **The result is `bin\QUANTUM_PLAN.exe`.**
+>
+> **Set `DEBUG=1` at the top of `MAKE.bat` for `F12` and right click > Inspect.**
+
+For the 32-bit exe, set `MINGW32` at the top of `MAKE32.bat` to the `bin` folder of a 32-bit MinGW-w64 (i686), then run `MAKE32.bat`. The result is `bin32\QUANTUM_PLAN32.exe`.
+
+It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already have. There is no Internet Explorer window: it runs on the IT team's own PCs.
+
+**SCOPE** builds the same way from its own folder: `SCOPE\MAKE.bat` gives `SCOPE\bin\QUANTUM_PLAN_SCOPE.exe`, `SCOPE\MAKE32.bat` the 32-bit `QUANTUM_PLAN_SCOPE32.exe`.
+
+`QUANTUM_PLAN.exe -debug` writes the web library's log to `QUANTUM_PLAN_LOG.txt` and turns on `F12`.
+
+---
+
+# Updates
+
+The same updater as USRMNGR and INWAY: **only when it opens, before the window, never while you work.** It asks GitHub for the latest release and compares the SHA-256 GitHub gives for `QUANTUM_PLAN.exe` (`QUANTUM_PLAN32.exe` for the 32-bit one) with its own. A release with an older date is never installed, and an exe in `bin\` or `bin32\` next to the source never updates itself. `-noupdate` skips it once.
+
+To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_VERSION` in `MODULES\UPDATER.H` (`20.26.12.19`), build both exes, and upload them to a GitHub release whose tag starts with the same date, named exactly `QUANTUM_PLAN.exe` and `QUANTUM_PLAN32.exe`.
+
+> **A private repository answers nobody without a token,** so the updater finds nothing there and the app just opens. It works once the releases are public.
+
+---
+
+# How To Use
+
+**Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom, the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
+
+The start screen has a slow flow of light behind it (off with **Animations**). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
+
+Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
+
+## The Map
+
+Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is usually the INWAY command), its fields, what is inside it, its connections, notes, files, history and position.
+
+| Key                                   | What it does                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------- |
+| `V`                                   | Move: select, drag, resize                                                   |
+| `H`, or hold `SPACE`                  | Hand: drag the view                                                          |
+| `F`                                   | Draw a frame: everything inside it moves with it                             |
+| `L`, `SHIFT`, `CTRL`                  | Line, it snaps; `SHIFT`: 8 directions, `CTRL`: free                          |
+| `P`                                   | Pencil: draw or write anything                                               |
+| `T`                                   | Write a text on the map                                                      |
+| `C`                                   | Cable: click an object, click the map for every bend, click the other object |
+| `SHIFT`, `CTRL` while drawing a cable | 8 directions; a right angle                                                  |
+| `BACKSPACE` while drawing a cable     | Take back the last bend                                                      |
+| Wheel, `SHIFT` + wheel                | Scroll up and down, left and right                                           |
+| `CTRL` + wheel                        | Zoom at the mouse                                                            |
+| **`SHIFT` + `1`**                     | Fit everything                                                               |
+| `SHIFT` + `2`                         | Fit the selection                                                            |
+| `CTRL` + `0`                          | Zoom to 100%                                                                 |
+| `SHIFT` + click, drag a box           | Select more                                                                  |
+| `ALT` + drag                          | Duplicate while dragging                                                     |
+| `SHIFT` while dragging                | Only straight across or down                                                 |
+| `CTRL` while dragging                 | No snapping                                                                  |
+| Arrows, `SHIFT` + arrows              | Nudge by 1, by 10                                                            |
+| `CTRL` + `D`                          | Duplicate                                                                    |
+| `CTRL` + `C`, `CTRL` + `V`            | Copy, paste at the mouse                                                     |
+| `CTRL` + `]`, `CTRL` + `[`            | Bring to front, send to back                                                 |
+| `DEL`                                 | Delete                                                                       |
+| `ENTER`, double click                 | Open the object window                                                       |
+| `F2`                                  | Rename                                                                       |
+| `CTRL` + `Z`, `CTRL` + `SHIFT` + `Z`  | Undo, redo                                                                   |
+| **`CTRL` + `S`**                      | Save                                                                         |
+| `CTRL` + `K`                          | Search everything (the top bar)                                              |
+| `ESC`                                 | Back to Move, then select nothing                                            |
+| `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Group lines and texts, or pack objects; undo it                              |
+| `CTRL` + `SHIFT` + `L`                | Lock or unlock what is selected                                              |
+| `ENTER` on a frame                    | Edit its shape (`ENTER` or `ESC` when done)                                  |
+
+Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected. **A line has two ends instead**: drag one, and it snaps like the line tool (`SHIFT`: 8 directions, `CTRL`: free). **Drawing or resizing a frame snaps** its corner and edges to the other items' edges and middles (`CTRL`: free, `SHIFT` while drawing: a square).
+
+**Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). **What is in it turns with it**: lines and frames turn, cable bends go along, and objects move around with it but stay upright (`ALT`: the frame alone). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (it lines up with the others; `SHIFT`: straight), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
+
+**Lock** what you are done with (`CTRL` + `SHIFT` + `L`, right click, the lock in **Layers**, or the switch in the right panel): it can no longer be picked on the map, moved or deleted, and a drag over it selects around it. Layers can still pick it, and right clicking it on the map offers **Unlock**.
+
+**Several object files dropped at once** stand side by side where they were dropped, in rows of up to six with room for their names, and stay selected.
+
+**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **The cable tool stays on** for the next cable (`ESC` or `V` stops it), and the panel shows the last cable to open it. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
+
+**Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
+
+## Objects In Objects
+
+Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
+
+## Cables And Ports
+
+A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial, SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
+
+**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. An **adapter cable** has another plug on its **other end** (HDMI to DVI). A wireless receiver is a USB stick: it goes into a USB-A port.
+
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+
+## Packs
+
+**Lines snap** like in Figma: an end jumps onto the end of another line or stroke, or onto the corners, edge middles and centres of frames and objects (a small ring shows it), else it lines up on the same X or Y. Hold `SHIFT` for 8 directions (it still snaps along that direction), `CTRL` to draw freely. Select a few lines, strokes, texts or frames and press **`CTRL` + `G`**: they become **one group** that is picked and moved as one. Double click one line inside it to pick it alone. In **Layers** the group is one row with its items under it: the row picks the whole group, an item's row picks only that item, and **`CTRL` + `SHIFT` + `G`** takes the group apart.
+
+For things packed together: select a few objects on the map (a case, its monitor, its keyboard) and press **`CTRL` + `G`** (or right click > **Pack together**). They go into one **pack** where they stood; its picture is small copies of what is in it, and their connections now end at the pack.
+
+**Double click the pack**: a small box beside it lists what is inside. Double click one there: a PC goes one step deeper (its RAM, processor ...), anything else does what its own double click does. **`CTRL` + `SHIFT` + `G`** puts them back on the map where they were.
+
+## Photos
+
+Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. Drop a photo from Explorer on a selected object and it becomes its photo too.
+
+## Objects In And Out
+
+Right click objects > **Export as file**: each one becomes `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.
+
+**Drop such a file on the window** (or **Objects > Import objects**) and it comes into the project with new ids; its files come in too. SCOPE writes the same files.
+
+## Search
+
+**Type in the search bar at the top** (`CTRL` + `K`): the list opens under it, and **what it finds lights up on the map while the rest dims**. `unifi router` lights only the UniFi routers. A pack lights up when something inside it is found. `ESC` clears it. **Objects** lists everything in the project too.
+
+| Search         | Finds                                                       |
+| -------------- | ----------------------------------------------------------- |
+| `atlas srv01`  | Every word somewhere: name, type, any field, notes          |
+| `type:printer` | A type, by its id, its name or its category                 |
+| `has:mikro`    | Objects with something inside them called Mikro             |
+| `ip:10.40.0`   | One field: any field's key, then what it holds              |
+| `expires:60`   | A warranty, license or contract ending in 60 days, or ended |
+| `in:office`    | Standing on a map whose name has "office"                   |
+| `nomap:`       | On no map and inside nothing: in stock                      |
+
+**Save as CSV** writes the list as it is found now, for Excel.
+
+## Drawer
+
+Reports, manuals and notes, each one linked to the objects it is about. A file dropped on the window goes into the project, encrypted. Dropped while a PC is selected, it goes to that PC (a driver to its printer, a picture to its desk).
+
+## Locking
+
+The `.lock` file is hidden, so Explorer does not show it. It stays next to the project (not in `%TEMP%`) because the other PCs must see it.
+
+The lock button, and **`WIN` + `L`**, save what can be saved, close the project and forget its key. Opening it again tries the USB keys plugged in first; only when none opens it does it ask for the password (or the recovery code). Closing the window with changes not saved asks first.
+
+## Protection
+
+**Project settings > Protection > Protect this project** asks for a password, encrypts every part of the file and shows a **recovery code once**: print it, keep it in the safe. The old backups were not encrypted, so they are deleted.
+
+| Way in            | How                                                                      |
+| ----------------- | ------------------------------------------------------------------------ |
+| A USB key         | Plugged in: the project opens by itself, nothing is asked                |
+| The password      | When no USB key is at hand                                               |
+| The recovery code | `XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`, when the password is forgotten too      |
+
+Changing the password, a new recovery code, adding or removing a USB key: each one asks for proof first (the password, the recovery code, or a key of this project plugged in), so nobody at an unlocked PC can change them. **They are instant**: only the small `qpKy` chunk is written again, and the backups get it too.
+
+### Making A USB Key
+
+**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on), asks whose key it is and wants `ERASE` typed. Windows asks for permission, then DiskPart **erases the stick**, gives it one big normal exFAT partition again and a small hidden `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. **One stick can open every project** you add it to. Reading it needs no administrator.
+
+> **Try it on a spare stick first.** It needs Windows 10 1703 or newer (sticks with more than one partition), and some cheap sticks refuse GPT.
+
+A hidden partition is out of sight, not a safe: anyone with the stick and Disk Management can copy the key. Keep the sticks like keys.
+
+## The Icon
+
+**Project settings > This project > Icon**: any picture, cut to a square and made 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
+
+
+## Appearance
+
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window) and **Animations**.
+---
+
+# The Project File
+
+A real PNG. Explorer shows the project's icon as its picture; without one, the app's icon (or, when **Project settings > Map as the file's picture** is on, a small picture of the first map). **Anyone sees that picture without the password.**
+
+The project is in PNG chunks of its own, which every picture viewer skips:
+
+* **`qpHd`** the head: the magic, the version, whether it is protected, and the project's random id.
+* **`qpKy`** only when protected: the project key, locked once for each way in (PBKDF2-SHA256, 600 000 rounds for a password or the recovery code, then AES-256-GCM).
+* **`qpSc`** one per part: the data (the maps and every object, as JSON) and every file put in it. Not protected, a part is kept as it is. Protected, **each one is encrypted on its own with AES-256-GCM** with the project key, with its own nonce, and checked together with the head and its own id: a part copied into another project does not open.
+
+Saving writes the data again and **copies the files as they are**, so a 500 MB driver is never encrypted twice. Turning protection on or off is the one time every part is written again. A file nobody uses any more is dropped at the next save. A file added goes in at once, where `IEND` was.
+
+Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map's last ten states, each one a project of its own with the same ways in. **They are in `%TEMP%\QUANTUM_PLAN\` on the PC that saved**, named after the project with a number from its folder (`test.qplan.png.76581222.bak1`), so two projects of the same name stay apart. Backups an older version left next to a project move there on the next save. To go back, copy one out and rename it to `.qplan.png`. Windows' disk cleanup can empty `%TEMP%`, so copy out the ones you want to keep.
+
+---
+
+# Types
+
+The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** writes one out, **Import .svg types** reads one back into the project (it travels inside the file).
+
+**A plain picture works too** (a FontAwesome icon, anything from a drawing program): import it and pick what it is for, **the picture of a type that is there** (its fields stay) or **a new type** named after the file. Black icons take the theme's colour.
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "switch",
+ "name": {"en": "Switch", "tr": "Switch"},
+ "category": "network",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "ip", "label": {"en": "IP address", "tr": "IP adresi"}, "type": "ip"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true}
+ ],
+ "children": [],
+ "actions": [
+  {"id": "web", "label": {"en": "Open admin page", "tr": "Yönetim sayfasını aç"}, "run": "url", "url": "{web_url|https://{ip}}", "icon": "web"}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5">...</g>
+</svg>
+```
+
+* **Field types:** `text`, `ip`, `mac`, `number`, `date`, `select` (with `options`), `textarea`, `person`, `object` and `secret` (in the vault). A date with `"expiry": true` shows up under **Ending soon**.
+* **`children`** are the type ids that can go inside it. **`placeable: false`** keeps a part (a RAM stick) off the maps.
+* **Draw with `currentColor`**, so the picture follows the theme. `style="fill: var(--qp_accent, #F5B731)"` is the amber.
+* **What goes into the page is cleaned first**: no scripts, no event attributes, no `<style>`, no links out of the file.
+* **`ports`** are its plugs: `{"id": "hdmi", "connector": "hdmi", "dir": "out", "count": 2}`. `dir` is `in`, `out` or `both`; a `label` names it (`WAN`, `PoE`).
+* **`variant_of`** makes it a variant of another type (an HP printer of `printer`).
+
+## Variants
+
+**Right click a type in Library** to see its variants: Printer has **HP printer**, **Brother printer** and **Label printer**. Drag one onto the map or double click it, the same as any type. A small number on a tile says how many variants it has, and a search finds them too.
+
+## The Type Editor
+
+**Types > New type**, **Edit** on a type, or **New variant** in its right click box opens the type editor. On the left a small drawing board: **rectangle** (`R`), **ellipse** (`O`), **line** (`L`), **pen** (`P`, click the corners, click the first one to close it, `ENTER` to end), **pencil** (`B`) and **text** (`T`). It draws on a 64 x 64 grid (`ALT`: off the grid, `SHIFT`: a square, a circle, 8 directions). Drag a shape to move it and its corners to stretch it; it keeps clean numbers, not transforms. Pick its fill and line (**the theme's colour**, **the accent** or a colour), thickness, see-through and corners, and bring it forward or back. **Add SVG picture** puts a FontAwesome icon (any plain .svg) in the middle.
+
+| Key                                      | What it does                     |
+| ---------------------------------------- | -------------------------------- |
+| `CTRL` + `Z`, `CTRL` + `Y`               | Undo, redo                       |
+| `CTRL` + `D`                             | A copy of the shape              |
+| Arrows, `SHIFT` + arrows                 | Nudge the shape                  |
+| `DELETE`                                 | Remove the shape                 |
+| `CTRL` + `S`                             | Save to the project              |
+| `ESC`                                    | Let go of the shape, then close  |
+
+On the right: its **names** (English, Turkish), **category**, **what it is a variant of**, its size on the map, its **fields** (name, kind, choices, an end date that is warned about) and its **ports**. **Save to project** keeps it in this project (over a built-in type of the same id); **Export** writes the .svg, so it can go into `TYPES\` and be built into the app for every project.
+
+## Actions
+
+`"{hostname|ip}"` is the hostname, or the IP when there is none. `"{web_url|https://{ip}}"` a whole text with a field in it. `"{parent.hostname}"` a field of the object it is inside. `"dblclick"` names the action a double click runs (`"window"` opens the object window).
+
+| `run`     | What it starts                                           | Fields it uses    |
+| --------- | -------------------------------------------------------- | ----------------- |
+| `command` | A program with its arguments (`INWAY -c {hostname\|ip}`) | `program`, `args` |
+| `rdp`     | Windows' Remote Desktop                                  | `target`          |
+| `url`     | The default browser, http:// and https:// only           | `url`             |
+| `folder`  | A shared folder in Explorer, \\\\PC\\share only          | `path`            |
+
+Every object has an **Actions** card: its type's actions, and **its own**. **New action** makes one (a command such as `INWAY.exe` `-c OFIS-PC {hostname}`, a web page, a folder ...), and the star picks what a double click runs.
+
+**A command runs a program, and a project can come from someone else**, so the first time a command runs, the whole line is shown and asked: **Only now**, or **Always** (kept on this PC). A program named without a folder is looked for next to Quantum Plan first (`INWAY` where INWAY is found), then where Windows looks.
+
+An object in another factory gets **Reach through (INWAY)**: the Tailscale address of a PC there. Use it in its command, `INWAY -c {via} {hostname}`, for INWAY's own "through another PC". There is no separate INWAY action any more: an older project's INWAY actions become this same command when it opens.
+
+---
+
+# SCOPE
+
+**`QUANTUM_PLAN_SCOPE.exe` goes to a PC on a stick.** It installs nothing and needs no administrator. It looks at the PC and lists what it found:
+
+| What                       | How it is found                                                                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                            |
+| Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs     |
+| Monitors                   | Maker, model, serial, size, year and cable, from the monitor itself (EDID); a laptop's own screen is left out        |
+| Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**            |
+| Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers |
+
+Each line has a check box (all checked). **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
+
+---
+
+# What Comes Next
+
+* **The vault**: every `secret` field of the project in one list, and **force connect** with the INWAY code. The window leaves screen captures (INWAY too) while a password is on it, and a copied password stays out of clipboard history (`MODULES\CLIPBOARD.H` is already in).
+* **NAS**: the project on the NAS, as on the SMB share.
+* **More types from photos of the real setups.**
+
+---
+
+# Files
+
+| File                     | What it is                                                           |
+| ------------------------ | -------------------------------------------------------------------- |
+| `main.c`                 | The window, the bindings, Explorer drop, Win+L, the updater at start |
+| `MODULES/COMMANDS.H`     | The list of commands the page can call                               |
+| `MODULES/PROJECT.H`      | The project file: PNG chunks, protection, key slots, lock, backups   |
+| `MODULES/USBKEY.H`       | USB keys: finding them, making one with DiskPart                     |
+| `MODULES/CRYPTO.H`       | BCrypt: PBKDF2-SHA256 key, AES-256-GCM, random bytes                 |
+| `MODULES/LAUNCH.H`       | Commands (INWAY too), Remote Desktop, web pages, shared folders      |
+| `MODULES/CLIPBOARD.H`    | Copying a secret, kept out of clipboard history, cleared in 30 s     |
+| `MODULES/DISK.H`         | CSV and .svg out, a type file in                                     |
+| `MODULES/ANSWER.H`       | The {ok, code, error, data} answers                                  |
+| `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
+| `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
+| `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
+| `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |
+| `SCOPE/main.c`           | SCOPE's window and its calls                                         |
+| `SCOPE/MODULES/SCAN.H`   | What is in the PC: WMI, the registry, USB names                      |
+| `SCOPE/MODULES/WMI.H`    | Asking Windows (WMI) from C                                          |
+| `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |
+| `SCOPE/frontend/`        | SCOPE's page (it uses Quantum Plan's style.css)                      |
+| `TYPES/`                 | The built-in types, one .svg each                                    |
+| `frontend/index.html`    | The page, with markers main.c fills                                  |
+| `frontend/style.css`     | The look: dark glass and amber                                       |
+| `frontend/lang.js`       | Every text, English and Turkish                                      |
+| `frontend/app/`          | bridge, core, ui, editor, inspector, views, project, script          |
+| `frontend/js/JS.js`      | My JS framework                                                      |
+| `TOOLS/html2c.c`         | Turns the page's files into C strings                                |
+| `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array                               |
+| `RESOURCES/`             | Icon, manifest, version details, the WebView2 loader                 |
+| `WEBVIEW/`               | webview-c, as USRMNGR uses it                                        |
+| `MAKE.bat`, `MAKE32.bat` | Build the 64-bit and the 32-bit exe                                  |
+
+---
+
+# Licenses
+
+**QUANTUM_PLAN is MIT licensed.** The parts it carries keep their own licenses:
+
+| Part                         | Where                                      | License                                              |
+| ---------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| webview-c                    | `WEBVIEW/`                                 | MIT (`WEBVIEW/LICENSE`)                              |
+| MemoryModule (Joachim Bauch) | `WEBVIEW/MemoryModule.c`, `MEMORYMODULE.H` | MPL 2.0                                              |
+| WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
+| Auto updater (Teoman Deniz)  | `MODULES/updater.c`, `UPDATER.H`           | GPL-3.0, as written in its files                     |
+
+> **`QUANTUM_PLAN.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
+>
+> Copyright (C) Microsoft Corporation. All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions in `WEBVIEW/ms.webview2/LICENSE` are met. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+
+---
+
+# Extras
+
+`bin\`, `bin32\` and `FRONTEND.H` are not in the repository: `MAKE.bat` and `MAKE32.bat` make them.
+
+If something is wrong, open an issue: **[Issues][__ISSUES__]**
+
+© 2026 Teoman Deniz
+
+[__ISSUES__]: https://github.com/Maximum-Tension/QUANTUM_PLAN/issues

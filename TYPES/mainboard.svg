@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "mainboard",
+ "name": {"en": "Mainboard", "tr": "Anakart"},
+ "category": "components",
+ "placeable": false,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "bios", "label": {"en": "BIOS version", "tr": "BIOS sürümü"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="6" width="48" height="52" rx="2"/>
+  <rect x="16" y="14" width="14" height="14" rx="1" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M38 14v22M44 14v22M16 38h20M16 44h20M16 50h10"/>
+ </g>
+</svg>

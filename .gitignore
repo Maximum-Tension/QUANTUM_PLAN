@@ -1,0 +1,27 @@
+# BUILD OUTPUT: MAKE.bat AND MAKE32.bat MAKE ALL OF THESE AGAIN
+bin/
+bin32/
+FRONTEND.H
+*.o
+*.res
+
+# PROJECT FILES NEVER GO INTO THE REPOSITORY, NOT EVEN ENCRYPTED: THEY ARE
+# THE MAP OF A WHOLE COMPANY. TEST WITH MADE-UP DATA, OUTSIDE THIS FOLDER.
+*.qplan
+*.qplan.png
+*.qplan.png.*
+*.bak[0-9]*
+*.lock
+*.saving
+*.qscope
+QUANTUM_PLAN_LOG.txt
+
+# EDITORS AND SYSTEM FILES
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+Thumbs.db
+desktop.ini
+.DS_Store

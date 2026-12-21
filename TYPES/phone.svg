@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "phone",
+ "name": {"en": "Desk phone", "tr": "Masa telefonu"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "number", "label": {"en": "Number / extension", "tr": "Numara / dahili"}, "type": "text"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text", "default": "Gigaset A270H"},
+  {"key": "base", "label": {"en": "Base station", "tr": "Baz ünitesi"}, "type": "object"},
+  {"key": "line", "label": {"en": "Line", "tr": "Hat"}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "lan", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "LAN", "tr": "LAN"}},
+  {"id": "pc", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "PC", "tr": "PC"}},
+  {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="20" y="6" width="24" height="52" rx="6"/>
+  <rect x="25" y="12" width="14" height="10" rx="1.5" style="fill: currentColor; stroke: none" opacity=".15"/>
+  <path d="M26 30h2M31 30h2M36 30h2M26 36h2M31 36h2M36 36h2M26 42h2M31 42h2M36 42h2"/>
+  <path d="M28 50h8" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>
