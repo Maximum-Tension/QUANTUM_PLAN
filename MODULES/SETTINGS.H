@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -20,7 +20,7 @@
 |*| HKEY_CURRENT_USER\SOFTWARE\MAXIMUM TENSION\QUANTUM_PLAN. A VALUE THAT IS |*|
 |*| NOT THERE IS ITS DEFAULT: GLASS ON, UPDATES ON, THE LANGUAGE OF WINDOWS. |*|
 |*| IT ALSO KEEPS WHERE THE WINDOW WAS AND HOW BIG, AND ONE TEXT THAT ONLY   |*|
-|*| THE PAGE READS ("Page": INWAY'S PLACE, THE LAST PROJECTS).               |*|
+|*| THE PAGE READS ("Page": THE THEME, THE LAST PROJECTS).                   |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -30,7 +30,7 @@
 |* : 3| SETTINGS_SET("glass", "0");                                         : *|
 |* : 4| SETTINGS_SET("language", "tr");                                     : *|
 |* : 5| SETTINGS_JSON(&JSON);                                               : *|
-|* : 6| SETTINGS_PAGE_SET("{\"inway\":\"\"}");                              : *|
+|* : 6| SETTINGS_PAGE_SET("{\"recent\":[]}");                               : *|
 |* : 7| SETTINGS_WINDOW_RESTORE(HWND, 800, 500);                            : *|
 |* : 8| SETTINGS_WINDOW_SAVE(HWND);                                         : *|
 |* : 9|                                                                     : *|
@@ -258,8 +258,8 @@ static void
 
 /* ************************* [v] THE PAGE'S OWN [v] ************************* */
 /*
- * WHAT ONLY THE PAGE READS (THE PLACE OF INWAY.exe, THE LAST PROJECTS, THE
- * SITES' TAILSCALE PCS ...), AS ONE JSON TEXT IN "Page" (REG_SZ). NEVER A
+ * WHAT ONLY THE PAGE READS (THE THEME, THE LAST PROJECTS, THE ANIMATIONS
+ * SETTING ...), AS ONE JSON TEXT IN "Page" (REG_SZ). NEVER A
  * PASSWORD: THOSE LIVE IN THE PROJECT'S VAULT.
  */
 #define SETTINGS_PAGE_MAX 65536

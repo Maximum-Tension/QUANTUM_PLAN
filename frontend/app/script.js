@@ -260,11 +260,21 @@ function
 		}
 		else if (link_drawing_back(true))
 			return ;
+		else if (ed.shape_edit)
+			shape_edit(null);
 		else if (ed.tool !== "move")
 			tool_set("move");
 		else if (ed.selection.length || ed.link)
 			select([], false);
 
+		return ;
+	}
+
+	/* CTRL + SHIFT + L: LOCKS WHAT IS SELECTED, OR UNLOCKS IT */
+	if (ctrl && event.shiftKey && key === "l" && app.doc && app.view === "map" && !typing(event))
+	{
+		event.preventDefault();
+		lock_selection();
 		return ;
 	}
 
@@ -388,6 +398,30 @@ function
 		return ;
 	}
 
+	/* A FRAME'S SHAPE BEING EDITED: DELETE TAKES ITS PICKED CORNER, ENTER IS DONE */
+	if (ed.shape_edit && !typing(event) && app.view === "map")
+	{
+		if (key === "Delete" || key === "Backspace")
+		{
+			event.preventDefault();
+			shape_point_delete();
+			return ;
+		}
+
+		if (key === "Enter")
+		{
+			shape_edit(null);
+			return ;
+		}
+	}
+
+	/* ENTER ON ONE FRAME: ITS SHAPE CAN BE EDITED */
+	if (key === "Enter" && !typing(event) && app.view === "map" && selected_items().length === 1 && selected_items()[0].kind === "room")
+	{
+		shape_edit(selected_items()[0]);
+		return ;
+	}
+
 	/* A CABLE BEING DRAWN: BACKSPACE TAKES BACK ITS LAST BEND POINT */
 	if ((key === "Backspace" || key === "Delete") && ed.drawing && !typing(event))
 	{
@@ -465,7 +499,22 @@ function
 
 	window.addEventListener("dragenter", function(event) { if (has_files(event)) { depth++; drop_veil.hidden = false; } });
 	window.addEventListener("dragleave", function(event) { if (has_files(event) && --depth <= 0) { depth = 0; drop_veil.hidden = true; } });
-	window.addEventListener("dragover", function(event) { if (has_files(event)) event.preventDefault(); });
+	window.addEventListener(
+		"dragover",
+		function(event)
+		{
+			if (!has_files(event))
+				return ;
+
+			event.preventDefault();
+
+			/* WHERE FILES ARE DROPPED ON THE MAP: THEIR OBJECTS STAND THERE */
+			if (viewport.contains(event.target))
+				app.drop_at = {world: to_world(screen_point(event)), time: Date.now()};
+			else
+				app.drop_at = null;
+		}
+	);
 	window.addEventListener(
 		"drop",
 		function(event)

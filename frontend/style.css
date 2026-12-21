@@ -1022,7 +1022,7 @@ select.input option
 {
 	        fill: none;
 	      stroke: var(--cable, #7C8190);
-	stroke-width: 1.6;
+	stroke-width: var(--cable_w, 1.4);
 }
 
 .link path.link_hit
@@ -1081,7 +1081,7 @@ select.input option
 .link.selected path.link_line
 {
 	      stroke: var(--blue);
-	stroke-width: 2.4;
+	stroke-width: calc(var(--cable_w, 1.4) + .8);
 }
 
 .link > circle
@@ -3053,7 +3053,7 @@ html[data-icon="1"] .app_logo
 .link:hover path.link_line
 {
 	      filter: drop-shadow(0 0 3px rgba(245, 183, 49, 0.55));
-	stroke-width: 3.2;
+	stroke-width: calc(var(--cable_w, 1.4) + 1.4);
 }
 
 /* A CABLE'S NAME, ON ITS LONGEST PIECE */
@@ -3930,4 +3930,121 @@ html[data-theme="light"] .settings_layer
 {
 	  top: 72px;
 	right: 0;
+}
+
+/* THE PARTS OF A CARD (A LIST, ITS BUTTONS, A NOTE) KEEP A LITTLE ROOM BETWEEN THEM */
+.card > :not(.card_title) + .row,
+.card > :not(.card_title) + .stack,
+.card > :not(.card_title) + .fields,
+.card > :not(.card_title) + p,
+.card > :not(.card_title) + .connector_grid
+{
+	margin-top: 12px;
+}
+
+/* A CARD'S BUTTONS GO ON A SECOND LINE BEFORE THEY EVER SPILL OUT OF IT */
+.card > .row
+{
+	flex-wrap: wrap;
+}
+
+/* A FRAME'S CORNER RADIUS HANDLE */
+.overlay .ov_radius
+{
+	        fill: #FFF;
+	      stroke: var(--blue);
+	stroke-width: 1.2;
+}
+
+/* A FRAME'S SHAPE BEING EDITED: ITS OUTLINE, CORNERS AND SIDE MIDDLES */
+.overlay .ov_shape
+{
+	        fill: none;
+	      stroke: var(--blue);
+	stroke-width: 1.2;
+}
+
+.overlay .ov_vertex
+{
+	        fill: #FFF;
+	      stroke: var(--blue);
+	stroke-width: 1.4;
+}
+
+.overlay .ov_vertex.active
+{
+	fill: var(--blue);
+}
+
+.overlay .ov_mid
+{
+	        fill: var(--blue);
+	fill-opacity: .55;
+}
+
+/* A LOCKED ITEM: NO HOVER, AND A LOCK IN THE LAYERS LIST */
+.layer_row .layer_lock
+{
+	    opacity: 0;
+	margin-left: auto;
+}
+
+.layer_row:hover .layer_lock,
+.layer_row .layer_lock.on
+{
+	opacity: 1;
+}
+
+.layer_row small + .layer_lock
+{
+	margin-left: 6px;
+}
+
+.layer_row.locked > span
+{
+	opacity: .65;
+}
+
+/* A PORT'S REMOVE BUTTON: FAINT UNTIL ITS ROW IS HOVERED */
+.port_row .port_remove
+{
+	   opacity: .35;
+	transition: opacity .15s ease;
+}
+
+.port_row:hover .port_remove
+{
+	opacity: 1;
+}
+
+/* SMALL, MEDIUM OR LARGE: THREE BUTTONS IN A ROW */
+.size_pick
+{
+	          gap: 4px;
+	      display: inline-flex;
+	      padding: 3px;
+	   background: rgba(var(--ink), 0.05);
+	border-radius: 10px;
+}
+
+.size_pick button
+{
+	         font: inherit;
+	        color: var(--muted);
+	       height: 28px;
+	       border: 0;
+	       cursor: pointer;
+	      padding: 0 10px;
+	    min-width: 34px;
+	    font-size: 12.5px;
+	   background: none;
+	  font-weight: 600;
+	border-radius: 8px;
+}
+
+.size_pick button.active
+{
+	     color: var(--text);
+	background: var(--pop);
+	box-shadow: 0 0 0 1px var(--line_hi);
 }

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -49,7 +49,6 @@
  */
 #include "LAUNCH.H"
 /******* "^^^^^^^^"
- * static char	*LAUNCH_INWAY(wv_value *);
  * static char	*LAUNCH_RDP(wv_value *);
  * static char	*LAUNCH_URL(wv_value *);
  * static char	*LAUNCH_FOLDER(wv_value *);
@@ -139,7 +138,6 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{ "file.add_data", &PROJECT_FILE_ADD_DATA },
 	{ "file.extract", &PROJECT_FILE_EXTRACT },
 	{ "file.read", &PROJECT_FILE_READ },
-	{ "launch.inway", &LAUNCH_INWAY },
 	{ "launch.rdp", &LAUNCH_RDP },
 	{ "launch.url", &LAUNCH_URL },
 	{ "launch.folder", &LAUNCH_FOLDER },

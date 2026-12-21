@@ -228,6 +228,18 @@ function
 		if (detail)
 			row.appendChild(el("small", null, detail));
 
+		/* ITS LOCK: SHOWN WHEN LOCKED, ELSE ON HOVER; A CLICK TURNS IT */
+		if (!app.readonly)
+		{
+			const	lock = button("icon_button small layer_lock" + (item.locked ? " on" : ""), item.locked ? "lock" : "unlock", null, function(event) { event.stopPropagation(); select_exact([item.id], false); lock_selection(); });
+
+			lock.title = t(item.locked ? 1310 : 1309);
+			row.appendChild(lock);
+		}
+
+		if (item.locked)
+			row.classList.add("locked");
+
 		row.addEventListener(
 			"click",
 			function(event)
@@ -890,13 +902,80 @@ async function
 }
 
 /*
+** ITEMS JUST PUT ON THE MAP TOGETHER, SIDE BY SIDE AS IN FIGMA: IN ROWS OF
+** UP TO SIX, AN EVEN GAP BETWEEN THEM (ROOM FOR THEIR NAMES UNDER THEM),
+** THE WHOLE GROUP CENTRED ON point. THEY END UP SELECTED.
+*/
+const	LAYOUT_GAP = 48;
+const	LAYOUT_ROW = 6;
+
+function
+	items_lay_out(items, point)
+{
+	const	columns = Math.min(LAYOUT_ROW, Math.max(1, Math.ceil(Math.sqrt(items.length * 1.6))));
+	const	rows = [];
+	var		total_h = 0;
+	var		widest = 0;
+
+	if (!items.length)
+		return ;
+
+	/* EACH ONE'S SPOT IS AS WIDE AS IT, OR AS ITS NAME UNDER IT (12 PX TEXT) */
+	items.forEach(
+		function(item)
+		{
+			const	name = item.kind === "object" ? object_label(object_of(item.object)) : "";
+
+			item.slot = Math.max(item.w, Math.min(260, name.length * 6.6));
+		}
+	);
+
+	for (var at = 0; at < items.length; at += columns)
+		rows.push(items.slice(at, at + columns));
+
+	rows.forEach(
+		function(row)
+		{
+			row.w = row.reduce(function(sum, item) { return (sum + item.slot); }, 0) + LAYOUT_GAP * (row.length - 1);
+			row.h = Math.max.apply(null, row.map(function(item) { return (item.h); })) + 34;
+			widest = Math.max(widest, row.w);
+			total_h += row.h;
+		}
+	);
+	total_h += LAYOUT_GAP * (rows.length - 1);
+
+	var		y = point.y - total_h / 2;
+
+	rows.forEach(
+		function(row)
+		{
+			var		x = point.x - widest / 2;
+
+			row.forEach(
+				function(item)
+				{
+					item.x = Math.round(x + (item.slot - item.w) / 2);
+					item.y = Math.round(y + (row.h - 34 - item.h) / 2);
+					x += item.slot + LAYOUT_GAP;
+					delete item.slot;
+				}
+			);
+			y += row.h + LAYOUT_GAP;
+		}
+	);
+	mark_dirty();
+	select(items.map(function(item) { return (item.id); }), false);
+	render_all();
+}
+
+/*
 ** READS AN OBJECT FILE INTO THE PROJECT: NEW IDS FOR EVERY OBJECT, ITS
 ** FILES ARE ALREADY IN (object.import), ITS OWN TYPES COME TOO. THE TOP ONE
 ** STANDS ON THE MAP AT POINT (A WORLD POINT; NULL: THE MIDDLE OF THE VIEW).
 ** "not_object": IT IS NOT ONE.
 */
 async function
-	object_import_path(path, point)
+	object_import_path(path, point, batch)
 {
 	const	answer = await call("object.import", {path: path});
 	var		data = null;
@@ -973,7 +1052,13 @@ async function
 			{
 				const	at = point || to_world({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2});
 
-				map.items.push({id: uid(), kind: "object", object: root.id, x: Math.round(at.x - type.meta.size[0] / 2), y: Math.round(at.y - type.meta.size[1] / 2), w: type.meta.size[0], h: type.meta.size[1]});
+				const	item = {id: uid(), kind: "object", object: root.id, x: Math.round(at.x - type.meta.size[0] / 2), y: Math.round(at.y - type.meta.size[1] / 2), w: type.meta.size[0], h: type.meta.size[1]};
+
+				map.items.push(item);
+
+				/* MORE THAN ONE AT ONCE: THEY ARE LAID OUT TOGETHER AFTERWARDS */
+				if (batch)
+					batch.push(item);
 			}
 		}
 	);

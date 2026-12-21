@@ -395,11 +395,6 @@ function
 		{
 			return (fail("missing", "Not in the browser preview"));
 		},
-		"launch.inway": function(args)
-		{
-			console.log("INWAY", args);
-			return (ok(true));
-		},
 		"launch.command": function(args)
 		{
 			console.log("RUN", args.program, args.args);

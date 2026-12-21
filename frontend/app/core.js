@@ -24,7 +24,7 @@ const	HISTORY_LIMIT = 80;
 
 const	app = {
 	state: null, /* WHAT MAIN.C SAYS: SETTINGS, VERSION, GLASS */
-	page: {inway: "", recent: [], file_preview: false}, /* ONLY THE PAGE READS IT */
+	page: {recent: [], file_preview: false}, /* ONLY THE PAGE READS IT */
 	doc: null,
 	path: null,
 	readonly: false,
@@ -435,6 +435,21 @@ const	CONNECTORS = {
 /* WHAT AN OLD PROJECT CALLED ITS CABLES */
 const	CONNECTOR_OLD = {ethernet: "rj45", power: "schuko", phone: "rj11"};
 
+/*
+** WHAT A PLUG FITS BESIDES A PORT OF ITS OWN KIND: A WIRELESS RECEIVER IS
+** A USB STICK (IT GOES INTO A USB-A PORT).
+*/
+const	CONNECTOR_FITS = {receiver: ["usb_a"]};
+
+/* 1 = A PLUG OF THIS KIND GOES INTO A PORT OF THAT KIND */
+function
+	connector_fits(plug, port)
+{
+	plug = connector_id(plug);
+	port = connector_id(port);
+	return (plug === port || (CONNECTOR_FITS[plug] || []).indexOf(port) >= 0);
+}
+
 /* THE CONNECTOR OF A NAME, OLD NAMES TOO (AN UNKNOWN ONE IS ETHERNET) */
 function
 	connector_id(name)
@@ -507,10 +522,38 @@ function
 				return ;
 
 			for (var n = 1; n <= count; n++)
+			{
+				/* A PORT THIS ONE DOES NOT HAVE (A MONITOR WITH ONLY VGA): TAKEN AWAY ON IT, NOT ON ITS TYPE */
+				if (Array.isArray(object.ports_off) && object.ports_off.indexOf(def.id + ":" + n) >= 0)
+					continue ;
+
 				out.push({key: def.id + ":" + n, def: def, n: n, count: count, connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
+			}
 		}
 	);
 	return (out);
+}
+
+/*
+** TAKES A PORT AWAY FROM AN OBJECT: AN OWN PORT OF ONE GOES; ANY OTHER IS
+** LEFT OUT ON THIS OBJECT (object.ports_off). A CABLE IN IT IS UNPLUGGED.
+*/
+function
+	port_remove(object, port)
+{
+	const	user = port_user(object.id, port.key, null);
+
+	if (user)
+		user.link[user.end + "_port"] = null;
+
+	if (port.own && port.count === 1)
+	{
+		object.ports = object.ports.filter(function(def) { return (def !== port.def); });
+		return ;
+	}
+
+	object.ports_off = Array.isArray(object.ports_off) ? object.ports_off : [];
+	object.ports_off.push(port.key);
 }
 
 /* A PORT'S NAME: ITS LABEL OR ITS CONNECTOR, ITS NUMBER WHEN THERE ARE MORE */
@@ -583,7 +626,7 @@ function
 	const	free = ports_of(object).filter(
 		function(port)
 		{
-			return (port.connector === connector && !port_user(object.id, port.key, except));
+			return (connector_fits(connector, port.connector) && !port_user(object.id, port.key, except));
 		}
 	);
 	const	best = free.find(function(port) { return (port.dir === want || port.dir === "both"); });
@@ -788,6 +831,17 @@ function
 	doc.files = doc.files || {};
 	doc.drawer = Array.isArray(doc.drawer) ? doc.drawer : [];
 	doc.counters = doc.counters || {};
+
+	/* AN OBJECT'S OLD "inway" ACTIONS ARE COMMANDS NOW (action_old) */
+	Object.keys(doc.objects).forEach(
+		function(key)
+		{
+			const	object = doc.objects[key];
+
+			if (object && Array.isArray(object.actions))
+				object.actions = object.actions.map(action_old);
+		}
+	);
 	doc.maps.forEach(
 		function(map)
 		{

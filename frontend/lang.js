@@ -341,7 +341,6 @@ const	lang_table = {
 		1103: "No actions. A double click opens the window.",
 		1104: "New action",
 		1105: "Run a command",
-		1106: "INWAY",
 		1107: "Remote Desktop",
 		1108: "Open a web page",
 		1109: "Open a folder",
@@ -388,7 +387,7 @@ const	lang_table = {
 		1175: "Export as file",
 
 		1180: "Name the cable",
-		1181: "Straighten (no bend points)",
+		1181: "Straighten",
 		1182: "Bend points",
 		1183: "Remove the bend point",
 		1184: "Line (L, Shift: 8 directions)",
@@ -489,7 +488,27 @@ const	lang_table = {
 
 		1300: "Project settings",
 		1301: "Updates",
-		1302: "The file"
+		1302: "The file",
+
+		1309: "Lock",
+		1310: "Unlock",
+		1311: "Locked: {0}",
+		1312: "Unlocked: {0}",
+		1313: "Corner radius",
+		1314: "Edit shape",
+		1315: "Make it straight and square",
+		1316: "Rotation",
+		1317: "Locked",
+		1318: "It cannot be picked on the map, moved or deleted. Layers can still pick it.",
+
+		1320: "Remove this port (from this object only)",
+		1321: "Bring back {0} removed",
+		1322: "No ports.",
+
+		1324: "Size",
+		1325: "S",
+		1326: "M",
+		1327: "L"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -810,7 +829,6 @@ const	lang_table = {
 		1103: "Eylem yok. Çift tıklama pencereyi açar.",
 		1104: "Yeni eylem",
 		1105: "Komut çalıştır",
-		1106: "INWAY",
 		1107: "Uzak Masaüstü",
 		1108: "Web sayfası aç",
 		1109: "Klasör aç",
@@ -857,7 +875,7 @@ const	lang_table = {
 		1175: "Dosya olarak dışa aktar",
 
 		1180: "Kabloya ad ver",
-		1181: "Düzleştir (kıvrımsız)",
+		1181: "Düzleştir",
 		1182: "Kıvrım noktaları",
 		1183: "Kıvrım noktasını kaldır",
 		1184: "Çizgi (L, Shift: 8 yön)",
@@ -958,6 +976,26 @@ const	lang_table = {
 
 		1300: "Proje ayarları",
 		1301: "Güncellemeler",
-		1302: "Dosya"
+		1302: "Dosya",
+
+		1309: "Kilitle",
+		1310: "Kilidi aç",
+		1311: "Kilitlendi: {0}",
+		1312: "Kilit açıldı: {0}",
+		1313: "Köşe yuvarlaklığı",
+		1314: "Şekli düzenle",
+		1315: "Düz ve dik yap",
+		1316: "Döndürme",
+		1317: "Kilitli",
+		1318: "Haritada seçilemez, taşınamaz, silinemez. Katmanlar yine seçebilir.",
+
+		1320: "Bu portu kaldır (yalnız bu nesneden)",
+		1321: "Kaldırılan {0} portu geri getir",
+		1322: "Port yok.",
+
+		1324: "Boyut",
+		1325: "K",
+		1326: "O",
+		1327: "B"
 	} /* tr */
 };

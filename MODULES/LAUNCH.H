@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -16,9 +16,9 @@
 |*|                                  LAUNCH                                  |*|
 |*|__________________________________________________________________________|*|
 |*|             ________                                                     |*|
-|*| WHAT A DOUBLE CLICK OR A RIGHT CLICK STARTS: INWAY (THE PERSON AT THAT   |*|
-|*| PC CLICKS ACCEPT, OR WITH ITS CODE), REMOTE DESKTOP, A WEB PAGE (THE     |*|
-|*| FIREWALL'S OR THE SWITCH'S) OR A SHARED FOLDER IN EXPLORER.              |*|
+|*| WHAT A DOUBLE CLICK OR A RIGHT CLICK STARTS: A COMMAND (INWAY -c PC-01), |*|
+|*| REMOTE DESKTOP, A WEB PAGE (THE FIREWALL'S OR THE SWITCH'S) OR A SHARED  |*|
+|*| FOLDER IN EXPLORER.                                                      |*|
 |*|                                                                          |*|
 |*| ONLY THESE PROGRAMS, NEVER ONE A TYPE FILE NAMES, AND EVERY VALUE THAT   |*|
 |*| GOES ON A COMMAND LINE IS CHECKED CHARACTER BY CHARACTER: A PC NAME OR A |*|
@@ -28,13 +28,12 @@
 |* :                                                                        : *|
 |* :  v [PAGE (JAVASCRIPT)]                                                 : *|
 |* : 1|                                                                     : *|
-|* : 2| await qp.call("launch.inway", {target: "OFIS-PC"});                 : *|
-|* : 3| await qp.call("launch.inway", {target: "2.253",                     : *|
-|* : 4|     via: [{host: "100.80.120.66"}]});                               : *|
-|* : 5| await qp.call("launch.rdp", {target: "192.168.2.253"});             : *|
-|* : 6| await qp.call("launch.url", {url: "https://192.168.2.1"});          : *|
-|* : 7| await qp.call("launch.folder", {path: "\\\\SERVER\\share"});        : *|
-|* : 8|                                                                     : *|
+|* : 2| await qp.call("launch.command", {program: "INWAY",                  : *|
+|* : 3|     args: "-c OFIS-PC"});                                           : *|
+|* : 4| await qp.call("launch.rdp", {target: "192.168.2.253"});             : *|
+|* : 5| await qp.call("launch.url", {url: "https://192.168.2.1"});          : *|
+|* : 6| await qp.call("launch.folder", {path: "\\\\SERVER\\share"});        : *|
+|* : 7|                                                                     : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -49,10 +48,6 @@
  * static char	*ANSWER_FAIL_WINDOWS(const char *, const char *, DWORD);
  * static char	*ANSWER_OK_RAW(const char *);
  */
-#include "CRYPTO.H"
-/******* "^^^^^^^^^"
- * static void	CRYPTO_WIPE(void *, size_t);
- */
 #include <shellapi.h>
 /******* "^^^^^^^^^^"
  * HINSTANCE	ShellExecuteW(
@@ -62,7 +57,6 @@
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* **************************** [v] CHECKS [v] ****************************** */
-#define LAUNCH_MAX_HOPS 4 /* INWAY GOES THROUGH UP TO 4 PCS */
 #define LAUNCH_MAX_NAME 64
 
 /* 1 = A PC NAME OR AN ADDRESS: LETTERS, DIGITS, ".", "-", "_" */
@@ -96,35 +90,6 @@ static int
 	return (1);
 }
 
-/*
- * AN INWAY CODE WITHOUT ITS SPACES ("938 572" -> "938572") INTO OUTPUT (16
- * BYTES). 1 = ONLY DIGITS, 4 TO 12 OF THEM.
- */
-static int
-	LOCALFUNCTION__SAFE_CODE(const char *TEXT, char *OUTPUT)
-{
-	size_t	AT;
-
-	AT = 0;
-
-	if (TEXT == NULL)
-		return (0);
-
-	for (; *TEXT != '\0'; TEXT++)
-	{
-		if (*TEXT == ' ')
-			continue ;
-
-		if ((*TEXT < '0') || (*TEXT > '9') || (AT >= 12))
-			return (0);
-
-		OUTPUT[AT++] = *TEXT;
-	}
-
-	OUTPUT[AT] = '\0';
-	return (AT >= 4);
-}
-
 /* 1 = THE FILE IS THERE */
 static int
 	LOCALFUNCTION__EXISTS(const WCHAR *PATH)
@@ -139,30 +104,14 @@ static int
 }
 
 /*
- * WHERE INWAY.exe IS: THE PATH THE SETTINGS GIVE, THEN NEXT TO THIS EXE,
- * THEN WHERE "INWAY.exe -install" PUTS IT. 1 = FOUND (IN PATH, MAX_PATH).
+ * WHERE INWAY.exe IS (A COMMAND NAMED "INWAY"): NEXT TO THIS EXE, THEN
+ * WHERE "INWAY.exe -install" PUTS IT. 1 = FOUND (IN PATH, MAX_PATH).
  */
 static int
-	LOCALFUNCTION__FIND_INWAY(const char *GIVEN, WCHAR *PATH)
+	LOCALFUNCTION__FIND_INWAY(WCHAR *PATH)
 {
-	WCHAR	*WIDE;
 	WCHAR	*SLASH;
 	WCHAR	FOLDER[MAX_PATH];
-
-	WIDE = UTF8_TO_WIDE(GIVEN);
-
-	if (
-		(WIDE != NULL) &&
-		(wcslen(WIDE) < MAX_PATH) &&
-		LOCALFUNCTION__EXISTS(WIDE)
-	)
-	{
-		wcscpy(PATH, WIDE);
-		free(WIDE);
-		return (1);
-	}
-
-	free(WIDE);
 
 	if (GetModuleFileNameW(NULL, PATH, MAX_PATH) != 0)
 	{
@@ -218,112 +167,6 @@ static int
 /* **************************** [^] CHECKS [^] ****************************** */
 
 /* ***************************** [v] LAUNCH [v] ***************************** */
-/*
- * launch.inway {exe, target, code, via: [{host, code}]}: VIA ARE THE PCS IN
- * BETWEEN (A TAILSCALE PC OF ANOTHER FACTORY), FIRST ONE FIRST. WITHOUT A
- * CODE THE PERSON AT THAT PC CLICKS ACCEPT.
- */
-/* " NAME" OR " NAME CODE" OF ONE PC AT THE END OF TEXT. 0 = NOT SAFE */
-static int
-	LOCALFUNCTION__ADD_HOP(
-		char *TEXT,
-		size_t SIZE,
-		const char *HOST,
-		wv_value *HOP
-	)
-{
-	char	CODE[16];
-	size_t	AT;
-
-	if (!LOCALFUNCTION__SAFE_HOST(HOST))
-		return (0);
-
-	AT = strlen(TEXT);
-	snprintf(TEXT + AT, SIZE - AT, " %s", HOST);
-
-	if (!ARG_HAS(HOP, "code"))
-		return (1);
-
-	if (!LOCALFUNCTION__SAFE_CODE(ARG_STRING(HOP, "code"), CODE))
-		return (0);
-
-	AT = strlen(TEXT);
-	snprintf(TEXT + AT, SIZE - AT, " %s", CODE);
-	CRYPTO_WIPE(CODE, sizeof(CODE));
-	return (1);
-}
-
-/*
- * launch.inway {exe, target, code, via: [{host, code}]}: VIA ARE THE PCS IN
- * BETWEEN (A TAILSCALE PC OF ANOTHER FACTORY), FIRST ONE FIRST. WITHOUT A
- * CODE THE PERSON AT THAT PC CLICKS ACCEPT.
- */
-static char *
-	LAUNCH_INWAY(wv_value *ARGS)
-{
-	WCHAR		EXE[MAX_PATH];
-	WCHAR		LINE[1024];
-	WCHAR		*WIDE;
-	char		TEXT[768];
-	wv_value	*VIA;
-	wv_value	*HOP;
-	int			INDEX;
-	int			OK;
-
-	if (!LOCALFUNCTION__FIND_INWAY(ARG_STRING(ARGS, "exe"), EXE))
-		return (ANSWER_FAIL("inway_missing", "INWAY.exe was not found. Set "
-			"its place in Settings"));
-
-	VIA = wv_get(ARGS, "via");
-
-	if (wv_count(VIA) > LAUNCH_MAX_HOPS)
-		return (ANSWER_FAIL("args", "INWAY goes through 4 PCs at most"));
-
-	snprintf(TEXT, sizeof(TEXT), "-c");
-	OK = 1;
-
-	for (INDEX = 0; OK && (INDEX < wv_count(VIA)); INDEX++)
-	{
-		HOP = wv_at(VIA, INDEX);
-		OK = LOCALFUNCTION__ADD_HOP(
-			TEXT,
-			sizeof(TEXT),
-			ARG_STRING(HOP, "host"),
-			HOP
-		);
-	}
-
-	OK = OK && LOCALFUNCTION__ADD_HOP(
-		TEXT,
-		sizeof(TEXT),
-		ARG_STRING(ARGS, "target"),
-		ARGS
-	);
-
-	if (!OK)
-	{
-		CRYPTO_WIPE(TEXT, sizeof(TEXT));
-		return (ANSWER_FAIL("args", "Not a PC name, an address or a code"));
-	}
-
-	WIDE = UTF8_TO_WIDE(TEXT);
-	CRYPTO_WIPE(TEXT, sizeof(TEXT));
-
-	if (WIDE == NULL)
-		return (ANSWER_FAIL("memory", "Out of memory"));
-
-	swprintf(LINE, 1024, L"\"%ls\" %ls", EXE, WIDE);
-	CRYPTO_WIPE(WIDE, wcslen(WIDE) * sizeof(WCHAR));
-	free(WIDE);
-	OK = LOCALFUNCTION__START(EXE, LINE);
-	CRYPTO_WIPE(LINE, sizeof(LINE));
-
-	if (!OK)
-		return (ANSWER_FAIL_WINDOWS("start", "INWAY", GetLastError()));
-
-	return (ANSWER_OK_RAW("true"));
-}
-
 /* launch.rdp {target}: WINDOWS' OWN REMOTE DESKTOP */
 static char *
 	LAUNCH_RDP(wv_value *ARGS)
@@ -483,7 +326,7 @@ static char *
 				(lstrcmpiW(WIDE_PROGRAM, L"INWAY") == 0) ||
 				(lstrcmpiW(WIDE_PROGRAM, L"INWAY.exe") == 0)
 			) &&
-			LOCALFUNCTION__FIND_INWAY(NULL, FOUND)
+			LOCALFUNCTION__FIND_INWAY(FOUND)
 		)
 			FILE = FOUND;
 		else if (GetModuleFileNameW(NULL, FOUND, MAX_PATH) != 0)

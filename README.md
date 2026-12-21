@@ -94,7 +94,7 @@ Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. 
 
 ## The Map
 
-Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is what INWAY does), its fields, what is inside it, its connections, notes, files, history and position.
+Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is usually the INWAY command), its fields, what is inside it, its connections, notes, files, history and position.
 
 | Key                                   | What it does                                                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
@@ -128,8 +128,16 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | `CTRL` + `K`                          | Search everything (the top bar)                                              |
 | `ESC`                                 | Back to Move, then select nothing                                            |
 | `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Group lines and texts, or pack objects; undo it                              |
+| `CTRL` + `SHIFT` + `L`                | Lock or unlock what is selected                                              |
+| `ENTER` on a frame                    | Edit its shape (`ENTER` or `ESC` when done)                                  |
 
-Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected.
+Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected. **Drawing or resizing a frame snaps** its corner and edges to the other items' edges and middles (`CTRL`: free, `SHIFT` while drawing: a square).
+
+**Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (it lines up with the others; `SHIFT`: straight), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
+
+**Lock** what you are done with (`CTRL` + `SHIFT` + `L`, right click, the lock in **Layers**, or the switch in the right panel): it can no longer be picked on the map, moved or deleted, and a drag over it selects around it. Layers can still pick it, and right clicking it on the map offers **Unlock**.
+
+**Several object files dropped at once** stand side by side where they were dropped, in rows of up to six with room for their names, and stay selected.
 
 **Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **The cable tool stays on** for the next cable (`ESC` or `V` stops it), and the panel shows the last cable to open it. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
 
@@ -141,9 +149,9 @@ Double click a PC: its window opens. **Inside it** holds what its type allows (a
 
 ## Cables And Ports
 
-A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial, SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is.
+A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial, SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
 
-**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card). An **adapter cable** has another plug on its **other end** (HDMI to DVI).
+**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. An **adapter cable** has another plug on its **other end** (HDMI to DVI). A wireless receiver is a USB stick: it goes into a USB-A port.
 
 New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
 
@@ -297,19 +305,18 @@ On the right: its **names** (English, Turkish), **category**, **what it is a var
 
 `"{hostname|ip}"` is the hostname, or the IP when there is none. `"{web_url|https://{ip}}"` a whole text with a field in it. `"{parent.hostname}"` a field of the object it is inside. `"dblclick"` names the action a double click runs (`"window"` opens the object window).
 
-| `run`     | What it starts                                  | Fields it uses               |
-| --------- | ----------------------------------------------- | ---------------------------- |
-| `command` | A program with its arguments                    | `program`, `args`            |
-| `inway`   | `INWAY.exe -c NAME`: they click Accept          | `target`, the object's `via` |
-| `rdp`     | Windows' Remote Desktop                         | `target`                     |
-| `url`     | The default browser, http:// and https:// only  | `url`                        |
-| `folder`  | A shared folder in Explorer, \\\\PC\\share only | `path`                       |
+| `run`     | What it starts                                           | Fields it uses    |
+| --------- | -------------------------------------------------------- | ----------------- |
+| `command` | A program with its arguments (`INWAY -c {hostname\|ip}`) | `program`, `args` |
+| `rdp`     | Windows' Remote Desktop                                  | `target`          |
+| `url`     | The default browser, http:// and https:// only           | `url`             |
+| `folder`  | A shared folder in Explorer, \\\\PC\\share only          | `path`            |
 
 Every object has an **Actions** card: its type's actions, and **its own**. **New action** makes one (a command such as `INWAY.exe` `-c OFIS-PC {hostname}`, a web page, a folder ...), and the star picks what a double click runs.
 
 **A command runs a program, and a project can come from someone else**, so the first time a command runs, the whole line is shown and asked: **Only now**, or **Always** (kept on this PC). A program named without a folder is looked for next to Quantum Plan first (`INWAY` where INWAY is found), then where Windows looks.
 
-An object in another factory gets **Reach through (INWAY)**: the Tailscale address of a PC there. The double click becomes `INWAY.exe -c 100.80.120.66 OFIS-PC`, INWAY's own "through another PC".
+An object in another factory gets **Reach through (INWAY)**: the Tailscale address of a PC there. Use it in its command, `INWAY -c {via} {hostname}`, for INWAY's own "through another PC". There is no separate INWAY action any more: an older project's INWAY actions become this same command when it opens.
 
 ---
 
@@ -346,7 +353,7 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `MODULES/PROJECT.H`      | The project file: PNG chunks, protection, key slots, lock, backups   |
 | `MODULES/USBKEY.H`       | USB keys: finding them, making one with DiskPart                     |
 | `MODULES/CRYPTO.H`       | BCrypt: PBKDF2-SHA256 key, AES-256-GCM, random bytes                 |
-| `MODULES/LAUNCH.H`       | Commands, INWAY, Remote Desktop, web pages, shared folders           |
+| `MODULES/LAUNCH.H`       | Commands (INWAY too), Remote Desktop, web pages, shared folders      |
 | `MODULES/CLIPBOARD.H`    | Copying a secret, kept out of clipboard history, cleared in 30 s     |
 | `MODULES/DISK.H`         | CSV and .svg out, a type file in                                     |
 | `MODULES/ANSWER.H`       | The {ok, code, error, data} answers                                  |

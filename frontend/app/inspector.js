@@ -32,23 +32,7 @@ async function
 {
 	var		answer = null;
 
-	if (action.run === "inway")
-	{
-		const	target = fill_template(action.target || "{hostname|ip}", object);
-		const	args = {exe: app.page.inway || "", target: target};
-
-		if (!target)
-		{
-			toast(t(810), "error");
-			return ;
-		}
-
-		if (object.fields.via)
-			args.via = String(object.fields.via).split(/[\s,]+/).filter(function(host) { return (host); }).map(function(host) { return ({host: host}); });
-
-		answer = await call("launch.inway", args);
-	}
-	else if (action.run === "rdp")
+	if (action.run === "rdp")
 	{
 		const	target = fill_template(action.target || "{ip|hostname}", object);
 
@@ -150,7 +134,21 @@ function
 	if (!object)
 		return ([]);
 
-	return (type_of(object.type).meta.actions.concat(object.actions || []));
+	return (type_of(object.type).meta.actions.concat(object.actions || []).map(action_old));
+}
+
+/*
+** AN "inway" ACTION OF AN OLDER PROJECT OR TYPE IS A COMMAND NOW: THE SAME
+** "INWAY -c {hostname|ip}" (INWAY IS FOUND THE SAME WAY, NEXT TO THIS APP
+** OR WHERE IT WAS INSTALLED).
+*/
+function
+	action_old(action)
+{
+	if (action.run !== "inway")
+		return (action);
+
+	return (Object.assign({}, action, {run: "command", program: "INWAY", args: "-c " + (action.target || "{hostname|ip}"), target: undefined}));
 }
 
 /* THE ID OF WHAT A DOUBLE CLICK RUNS: THE OBJECT'S CHOICE, ELSE THE TYPE'S */
@@ -561,7 +559,7 @@ function
 	return (box);
 }
 
-/* WHAT AN ACTION DOES, IN ONE LINE: "INWAY.exe -c {hostname|ip}" */
+/* WHAT AN ACTION DOES, IN ONE LINE: "INWAY -c {hostname|ip}" */
 function
 	action_summary(action)
 {
@@ -576,9 +574,6 @@ function
 
 	if (action.run === "rdp")
 		return ("mstsc /v:" + (action.target || "{ip|hostname}"));
-
-	if (action.run === "inway")
-		return ("INWAY -c " + (action.target || "{hostname|ip}"));
 
 	return (action.run);
 }
@@ -598,7 +593,7 @@ function
 	object_actions(object).forEach(
 		function(action)
 		{
-			const	own = (object.actions || []).indexOf(action) >= 0;
+			const	own = (object.actions || []).some(function(one) { return (one === action || (one.id && one.id === action.id)); });
 			const	row = el("div", "action_row");
 			const	text = el("div");
 			const	star = button("icon_button small" + (wanted === action.id ? " active" : ""), "star", null, function()
@@ -661,7 +656,7 @@ function
 	const	double = el("label", "check_row");
 	const	double_box = el("input");
 	const	error = el("div", "form_error");
-	const	kinds = [["command", 1105], ["inway", 1106], ["rdp", 1107], ["url", 1108], ["folder", 1109]];
+	const	kinds = [["command", 1105], ["rdp", 1107], ["url", 1108], ["folder", 1109]];
 	const	start = action || {run: "command", program: "", args: ""};
 	const	back = modal_layer.querySelector(".object_modal") ? object_window.stack : null;
 
@@ -685,8 +680,8 @@ function
 	double.appendChild(el("span", null, t(1101)));
 
 	/* THE ONE TEXT EACH KIND NEEDS, UNDER THE NAME ITS TYPE FILE USES */
-	const	what_key = {command: "args", inway: "target", rdp: "target", url: "url", folder: "path"};
-	const	what_hint = {command: "-c {hostname|ip}", inway: "{hostname|ip}", rdp: "{ip|hostname}", url: "https://{ip}", folder: "\\\\{hostname|ip}\\share"};
+	const	what_key = {command: "args", rdp: "target", url: "url", folder: "path"};
+	const	what_hint = {command: "-c {hostname|ip}", rdp: "{ip|hostname}", url: "https://{ip}", folder: "\\\\{hostname|ip}\\share"};
 
 	function
 		kind_show()
@@ -889,6 +884,9 @@ function
 	if (!ports.length && app.readonly)
 		return (null);
 
+	if (!ports.length)
+		box.appendChild(el("p", "muted", t(1322)));
+
 	ports.forEach(
 		function(port)
 		{
@@ -920,9 +918,14 @@ function
 			else
 				row.appendChild(el("small", "port_free", t(1209)));
 
-			/* ITS OWN PORT (NOT THE TYPE'S): THE FIRST OF IT CAN TAKE ALL OF THEM AWAY */
-			if (port.own && port.n === 1 && !app.readonly)
-				row.appendChild(button("icon_button small", "trash", null, function() { change(function() { object.ports = object.ports.filter(function(def) { return (def !== port.def); }); }); }));
+			/* EVERY PORT CAN BE TAKEN AWAY ON THIS OBJECT (ITS TYPE KEEPS IT) */
+			if (!app.readonly)
+			{
+				const	drop = button("icon_button small port_remove", "trash", null, function() { change(function() { port_remove(object, port); }); });
+
+				drop.title = t(1320);
+				row.appendChild(drop);
+			}
 
 			list.appendChild(row);
 		}
@@ -930,7 +933,15 @@ function
 	box.appendChild(list);
 
 	if (!app.readonly)
-		box.appendChild(el("div", "row end")).appendChild(button("button", "plus", t(1213), function() { port_add_ask(object); }));
+	{
+		const	row = box.appendChild(el("div", "row end"));
+
+		/* PORTS TAKEN AWAY: THEY CAN COME BACK */
+		if (Array.isArray(object.ports_off) && object.ports_off.length)
+			row.appendChild(button("button", "undo", t(1321, object.ports_off.length), function() { change(function() { delete object.ports_off; }); }));
+
+		row.appendChild(button("button", "plus", t(1213), function() { port_add_ask(object); }));
+	}
 
 	return (box);
 }
@@ -1102,7 +1113,7 @@ function
 			const	option = el("option", null, port_text(port) + (user ? " · " + t(1207) : ""));
 
 			option.value = port.key;
-			option.disabled = port.connector !== kind || !!user;
+			option.disabled = !connector_fits(kind, port.connector) || !!user;
 			node.appendChild(option);
 		}
 	);
@@ -1419,6 +1430,65 @@ function
 		}
 	);
 	box.appendChild(grid);
+
+	/* A FRAME: ITS TURN AND ITS CORNER RADIUS */
+	if (item.kind === "room")
+	{
+		const	more = el("div", "xywh");
+
+		[["rotate", "°", -180, 180], ["radius", "R", 0, 9999]].forEach(
+			function(one)
+			{
+				const	wrap = el("label", "num");
+				const	input = el("input", "input");
+
+				wrap.appendChild(el("span", null, one[1]));
+				input.type = "number";
+				input.min = one[2];
+				input.max = one[3];
+				input.value = Math.round((item[one[0]] || 0) * 10) / 10;
+				input.disabled = app.readonly || !!item.locked;
+				input.title = t(one[0] === "rotate" ? 1316 : 1313);
+				input.addEventListener(
+					"change",
+					function()
+					{
+						const	value = clamp(Number(input.value) || 0, one[2], one[0] === "radius" ? Math.min(item.w, item.h) / 2 : one[3]);
+
+						change(
+							function()
+							{
+								if (value)
+									item[one[0]] = Math.round(value * 10) / 10;
+								else
+									delete item[one[0]];
+							}
+						);
+					}
+				);
+				wrap.appendChild(input);
+				more.appendChild(wrap);
+			}
+		);
+		box.appendChild(more);
+
+		if (!app.readonly && !item.locked)
+		{
+			const	row = el("div", "row");
+
+			row.appendChild(button("button", "te_pen", t(1314), function() { shape_edit(item); }));
+
+			if (item.rotate || item.shape)
+				row.appendChild(button("button", "room", t(1315), function() { change(function() { delete item.rotate; delete item.shape; }); }));
+
+			box.appendChild(row);
+		}
+	}
+
+	/* LOCKED: IT CANNOT BE PICKED ON THE MAP, MOVED OR DELETED */
+	if (!app.readonly)
+		box.appendChild(setting_row(t(1317), t(1318), switch_control(!!item.locked, function() { select_exact([item.id], false); lock_selection(); })));
+
 	return (box);
 }
 
@@ -1547,6 +1617,8 @@ function
 	name.addEventListener("change", function() { change(function() { link.label = name.value.trim(); }); });
 	grid.appendChild(el("label", null, t(820)));
 	grid.appendChild(name);
+	grid.appendChild(el("label", null, t(1324)));
+	grid.appendChild(size_pick(link.size || "m", function(size) { change(function() { if (size === "m") delete link.size; else link.size = size; }); }));
 	grid.appendChild(el("label", null, t(1182)));
 	grid.appendChild(el("span", null, String(bends)));
 	box.appendChild(grid);
@@ -1563,6 +1635,33 @@ function
 	}
 
 	inspector_box.appendChild(box);
+}
+
+/* SMALL, MEDIUM, LARGE: THREE BUTTONS; on_pick GETS "s", "m" OR "l" */
+function
+	size_pick(value, on_pick)
+{
+	const	node = el("div", "size_pick");
+
+	[["s", 1325], ["m", 1326], ["l", 1327]].forEach(
+		function(pair)
+		{
+			const	one = el("button", value === pair[0] ? "active" : "", t(pair[1]));
+
+			one.type = "button";
+			one.disabled = app.readonly;
+			one.addEventListener(
+				"click",
+				function()
+				{
+					node.querySelectorAll("button").forEach(function(other) { other.classList.toggle("active", other === one); });
+					on_pick(pair[0]);
+				}
+			);
+			node.appendChild(one);
+		}
+	);
+	return (node);
 }
 
 /* WHILE THE CABLE TOOL IS ON: WHAT THE NEXT CABLE WILL BE */
@@ -1589,6 +1688,7 @@ function
 		box.appendChild(row);
 	}
 
+	box.appendChild(setting_row(t(1324), null, size_pick(ed.cable_size || "m", function(size) { ed.cable_size = size; })));
 	box.appendChild(connector_grid(ed.cable_kind, function(id) { ed.cable_kind = id; }, false));
 	inspector_box.appendChild(box);
 }

@@ -633,10 +633,15 @@ async function
 	if (app.readonly)
 		return ;
 
+	/* DROPPED ON THE MAP: THERE (ELSE THE MIDDLE OF THE VIEW) */
+	const	recent = app.drop_at && Date.now() - app.drop_at.time < 3000 ? app.drop_at.world : null;
+	const	point = recent || to_world({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2});
+	const	placed = [];
+
 	for (const path of paths)
 	{
 		/* AN OBJECT FILE (FROM SCOPE, OR EXPORTED): ITS OBJECTS COME IN */
-		if (/\.png$/i.test(path) && (await object_import_path(path, null)) !== "not_object")
+		if (/\.png$/i.test(path) && (await object_import_path(path, point, placed)) !== "not_object")
 			continue ;
 
 		if (/\.svg$/i.test(path) && app.view === "types")
@@ -655,6 +660,10 @@ async function
 		else
 			await drawer_add_file(path);
 	}
+
+	/* SEVERAL OBJECTS AT ONCE: SIDE BY SIDE, NOT ON TOP OF EACH OTHER */
+	if (placed.length)
+		items_lay_out(placed, point);
 }
 
 /* ***************************** PROTECTION ***************************** */

@@ -41,6 +41,8 @@ const	SVG_NS = "http://www.w3.org/2000/svg";
 const	SNAP_PX = 6; /* HOW NEAR (SCREEN PIXELS) AN EDGE SNAPS */
 const	HANDLE_PX = 8;
 const	EDGE_PX = 5; /* HOW NEAR AN EDGE OF THE SELECTION RESIZES IT (SCREEN PIXELS) */
+const	ROTATE_PX = 22; /* HOW FAR OUTSIDE A FRAME'S CORNER IT TURNS (SCREEN PIXELS) */
+const	RADIUS_MIN_PX = 12; /* WHERE A CORNER RADIUS HANDLE SITS AT LEAST, IN FROM ITS CORNER */
 const	DRAW_WIDTHS = [1.5, 2.5, 4, 7];
 const	ROOM_COLORS = [
 	"#8E93A0", "#F5B731", "#E0762E", "#E5484D", "#D16BD9", "#7B6CF6",
@@ -57,6 +59,7 @@ const	ed = {
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
 	gesture: null,
+	cable_size: "m", /* AND THE SIZE THEY GET: "s", "m" OR "l" */
 	cable_kind: "rj45", /* THE CONNECTOR NEW CABLES GET (SET IN THE RIGHT PANEL WHILE THE CABLE TOOL IS ON) */
 	drawing: null, /* A CABLE BEING DRAWN, CLICK BY CLICK: {from, points, now, target, resume} */
 	point: null, /* THE CABLE POINT UNDER THE MOUSE: {link, index, tip, x, y} */
@@ -238,6 +241,9 @@ function
 function
 	svg(tag, attributes)
 {
+	if (attributes)
+		Object.keys(attributes).forEach(function(key) { if (attributes[key] === null || attributes[key] === undefined) delete attributes[key]; });
+
 	const	node = document.createElementNS(SVG_NS, tag);
 
 	Object.keys(attributes || {}).forEach(
@@ -258,8 +264,8 @@ function
 	if (item.kind === "room")
 	{
 		group.setAttribute("class", "room");
-		group.appendChild(svg("rect", {class: "room_fill"}));
-		group.appendChild(svg("rect", {class: "room_hit", fill: "none", stroke: "transparent", "stroke-width": 10, style: "pointer-events: stroke"}));
+		group.appendChild(svg("path", {class: "room_fill"}));
+		group.appendChild(svg("path", {class: "room_hit", fill: "none", stroke: "transparent", "stroke-width": 10, style: "pointer-events: stroke"}));
 		group.appendChild(svg("text", {class: "room_label", style: "pointer-events: auto"}));
 	}
 	else if (item.kind === "draw")
@@ -293,8 +299,12 @@ function
 	/* A DRAWING'S POINTS ARE ALREADY MAP PLACES: IT IS NOT MOVED BY ITS BOX */
 	if (item.kind === "draw")
 		group.removeAttribute("transform");
+	else if (item.kind === "room" && item.rotate)
+		group.setAttribute("transform", "translate(" + item.x + " " + item.y + ") rotate(" + item.rotate + " " + item.w / 2 + " " + item.h / 2 + ")");
 	else
 		group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
+
+	group.classList.toggle("locked", !!item.locked);
 
 	if (item.kind === "room")
 	{
@@ -303,14 +313,14 @@ function
 		const	hit = group.children[1];
 		const	label = group.children[2];
 
-		fill.setAttribute("width", item.w);
-		fill.setAttribute("height", item.h);
+		const	d = frame_path(item);
+
+		fill.setAttribute("d", d);
 		fill.setAttribute("fill", color);
 		fill.setAttribute("fill-opacity", "0.06");
 		fill.setAttribute("stroke", color);
 		fill.setAttribute("stroke-opacity", "0.45");
-		hit.setAttribute("width", item.w);
-		hit.setAttribute("height", item.h);
+		hit.setAttribute("d", d);
 		label.setAttribute("x", 16);
 		label.setAttribute("y", 28);
 		label.setAttribute("font-size", 14);
@@ -699,8 +709,11 @@ function
 	/* THE SMALL DOTS ARE ONLY WHERE A CABLE MEETS AN OBJECT; A PLUG HIDES THEM */
 	group.children[2].style.display = a && !connector_of(link.kind).plug ? "" : "none";
 	group.children[3].style.display = b && !connector_of(link_connector(link, "to")).plug ? "" : "none";
-	plug_place(group.children[5], link_connector(link, "from"), path.all[0], path.all[1], !!a);
-	plug_place(group.children[6], link_connector(link, "to"), path.all[path.all.length - 1], path.all[path.all.length - 2], !!b);
+	const	size = CABLE_SIZES[link.size] || CABLE_SIZES.m;
+
+	group.style.setProperty("--cable_w", size.line);
+	plug_place(group.children[5], link_connector(link, "from"), path.all[0], path.all[1], !!a, size.plug);
+	plug_place(group.children[6], link_connector(link, "to"), path.all[path.all.length - 1], path.all[path.all.length - 2], !!b, size.plug);
 
 	/* ITS NAME, ON ITS LONGEST PIECE */
 	if (link.label)
@@ -722,13 +735,16 @@ function
 ** A CABLE END'S PLUG: ITS FACE, UPRIGHT (AS IF IT POINTED AT US), JUST
 ** OUTSIDE THE OBJECT ALONG THE CABLE; ON A LOOSE END, ON THE TIP ITSELF.
 */
-const	PLUG_SCALE = 0.85;
+/* A CABLE'S SIZE: ITS PLUGS AND ITS LINE (link.size; NONE IS MEDIUM) */
+const	CABLE_SIZES = {s: {plug: 0.5, line: 1.1}, m: {plug: 0.66, line: 1.4}, l: {plug: 0.85, line: 1.8}};
+const	PLUG_SCALE = 0.66;
 const	PLUG_OUT = 11; /* HOW FAR FROM THE OBJECT'S EDGE ITS MIDDLE STANDS */
 
 function
-	plug_place(node, kind, tip, next, on_object)
+	plug_place(node, kind, tip, next, on_object, scale)
 {
 	const	one = CONNECTORS[kind];
+	const	plug = scale || PLUG_SCALE;
 	const	art = one.plug || connector_sign(kind);
 	var		at = {x: tip.x, y: tip.y};
 
@@ -741,13 +757,13 @@ function
 	if (on_object && next)
 	{
 		const	length = Math.hypot(next.x - tip.x, next.y - tip.y);
-		const	out = Math.min(PLUG_OUT, length / 2);
+		const	out = Math.min(PLUG_OUT * plug / 0.85, length / 2);
 
 		if (length > 0.01)
 			at = {x: tip.x + (next.x - tip.x) / length * out, y: tip.y + (next.y - tip.y) / length * out};
 	}
 
-	node.setAttribute("transform", "translate(" + at.x.toFixed(1) + " " + at.y.toFixed(1) + ") scale(" + (one.plug ? PLUG_SCALE : PLUG_SCALE * 0.8) + ")");
+	node.setAttribute("transform", "translate(" + at.x.toFixed(1) + " " + at.y.toFixed(1) + ") scale(" + (one.plug ? plug : plug * 0.8) + ")");
 	node.setAttribute("class", "plug_end group_" + one.group);
 }
 
@@ -763,7 +779,7 @@ function
 			const	item = link[end] ? item_of(link[end]) : null;
 			const	port = item && link[end + "_port"] ? port_find(object_of(item.object), link[end + "_port"]) : null;
 
-			if (port && port.connector !== link_connector(link, end))
+			if (port && !connector_fits(link_connector(link, end), port.connector))
 				link[end + "_port"] = null;
 		}
 	);
@@ -997,13 +1013,41 @@ function
 	}
 
 	const	items = selected_items();
+	const	editing = ed.shape_edit ? item_of(ed.shape_edit) : null;
 
-	if (items.length)
+	/* A FRAME'S SHAPE BEING EDITED: ITS OUTLINE, A SQUARE AT EACH CORNER, A DOT IN EACH SIDE'S MIDDLE */
+	if (editing)
 	{
-		const	box = screen_box(bounds_of(items.map(item_box)));
-		const	single = items.length === 1 && items[0].kind !== "text";
+		const	points = frame_points_world(editing).map(to_screen);
 
-		overlay_svg.appendChild(svg("rect", {class: "ov_select", x: box.x, y: box.y, width: box.w, height: box.h}));
+		overlay_svg.appendChild(svg("path", {class: "ov_shape", d: "M" + points.map(function(one) { return (one.x + " " + one.y); }).join("L") + "Z"}));
+		points.forEach(
+			function(one, index)
+			{
+				const	next = points[(index + 1) % points.length];
+
+				overlay_svg.appendChild(svg("circle", {class: "ov_mid", cx: (one.x + next.x) / 2, cy: (one.y + next.y) / 2, r: 3.5}));
+			}
+		);
+		points.forEach(
+			function(one, index)
+			{
+				overlay_svg.appendChild(svg("rect", {class: "ov_vertex" + (index === ed.shape_point ? " active" : ""), x: one.x - 4.5, y: one.y - 4.5, width: 9, height: 9, rx: 2}));
+			}
+		);
+	}
+
+	if (items.length && !editing)
+	{
+		const	frame = selection_frame(items);
+		const	box = frame.box;
+		const	single = items.length === 1 && items[0].kind !== "text" && !items[0].locked;
+		const	corners = handles_of(box).map(function(one) { return (Object.assign(rot_point(one, frame.center, frame.angle), {hit: one.hit})); });
+
+		if (frame.angle)
+			overlay_svg.appendChild(svg("path", {class: "ov_select", d: "M" + corners.map(function(one) { return (one.x + " " + one.y); }).join("L") + "Z"}));
+		else
+			overlay_svg.appendChild(svg("rect", {class: "ov_select", x: box.x, y: box.y, width: box.w, height: box.h}));
 
 		if (items.length > 1)
 		{
@@ -1017,9 +1061,9 @@ function
 			);
 		}
 
-		if (single && (!gesture || gesture.kind === "resize"))
+		if (single && (!gesture || gesture.kind === "resize" || gesture.kind === "rotate" || gesture.kind === "radius"))
 		{
-			handles_of(box).forEach(
+			corners.forEach(
 				function(handle)
 				{
 					overlay_svg.appendChild(svg("rect", {
@@ -1028,16 +1072,30 @@ function
 						y: handle.y - HANDLE_PX / 2,
 						width: HANDLE_PX,
 						height: HANDLE_PX,
-						rx: 1.5
+						rx: 1.5,
+						transform: frame.angle ? "rotate(" + frame.angle + " " + handle.x + " " + handle.y + ")" : null
 					}));
 				}
 			);
+
+			/* A PLAIN FRAME'S CORNER RADIUS: A SMALL DOT IN FROM EACH CORNER */
+			if (!gesture || gesture.kind === "radius")
+				radius_handles(items[0], frame).forEach(function(one) { overlay_svg.appendChild(svg("circle", {class: "ov_radius", cx: one.x, cy: one.y, r: 4})); });
 		}
 
-		if (!gesture || gesture.kind === "resize" || gesture.kind === "move")
+		if (!gesture || gesture.kind === "resize" || gesture.kind === "move" || gesture.kind === "rotate" || gesture.kind === "radius")
 		{
-			const	whole = bounds_of(items);
-			const	text = Math.round(whole.w) + " × " + Math.round(whole.h);
+			const	whole = bounds_of(items.map(item_box));
+			const	edge = screen_box(whole);
+			var		text = Math.round(items.length === 1 ? items[0].w : whole.w) + " × " + Math.round(items.length === 1 ? items[0].h : whole.h);
+
+			if (gesture && gesture.kind === "rotate")
+				text = Math.round((items[0].rotate || 0) * 10) / 10 + "°";
+			else if (gesture && gesture.kind === "radius")
+				text = t(1313) + " " + Math.round(items[0].radius || 0);
+
+			box.y = edge.y;
+			box.h = edge.h;
 			const	group = svg("g", {class: "ov_size"});
 			const	width = text.length * 6.6 + 12;
 
@@ -1077,6 +1135,17 @@ function
 			width: Math.abs(b.x - a.x),
 			height: Math.abs(b.y - a.y)
 		}));
+
+		/* ITS SIZE WHILE IT IS DRAWN */
+		const	label = svg("text", {class: "ov_size_text", x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 21, "text-anchor": "middle"});
+		const	group = svg("g", {class: "ov_size"});
+		const	text = Math.round(Math.abs(gesture.now_world.x - gesture.start_world.x)) + " × " + Math.round(Math.abs(gesture.now_world.y - gesture.start_world.y));
+		const	width = text.length * 6.6 + 12;
+
+		group.appendChild(svg("rect", {x: (a.x + b.x) / 2 - width / 2, y: Math.max(a.y, b.y) + 8, width: width, height: 18, rx: 4}));
+		label.textContent = text;
+		group.appendChild(label);
+		overlay_svg.appendChild(group);
 	}
 
 	/* A LINE OR A PENCIL STROKE BEING DRAWN */
@@ -1151,14 +1220,285 @@ function
 	}
 }
 
-/* THE BOX AN ITEM TAKES WITH ITS NAME UNDER IT (WHAT THE OUTLINE SHOWS) */
+/*
+** THE BOX AN ITEM TAKES WITH ITS NAME UNDER IT (WHAT THE OUTLINE SHOWS). A
+** TURNED FRAME TAKES THE BOX AROUND ITS TURNED CORNERS.
+*/
 function
 	item_box(item)
+{
+	if (item.kind === "room" && item.rotate)
+	{
+		const	points = frame_points_world(item);
+		const	xs = points.map(function(one) { return (one.x); });
+		const	ys = points.map(function(one) { return (one.y); });
+		const	x = Math.min.apply(null, xs);
+		const	y = Math.min.apply(null, ys);
+
+		return ({x: x, y: y, w: Math.max.apply(null, xs) - x, h: Math.max.apply(null, ys) - y});
+	}
+
+	return (item_box_raw(item));
+}
+
+/* THE SAME, NOT TURNED */
+function
+	item_box_raw(item)
 {
 	if (item.kind === "object")
 		return ({x: item.x - 6, y: item.y - 6, w: item.w + 12, h: item.h + 12});
 
 	return ({x: item.x, y: item.y, w: item.w, h: item.h});
+}
+
+/* ******************************* FRAMES ******************************* */
+
+/* A POINT TURNED BY deg DEGREES AROUND c */
+function
+	rot_point(point, c, deg)
+{
+	const	a = (deg || 0) * Math.PI / 180;
+	const	cos = Math.cos(a);
+	const	sin = Math.sin(a);
+
+	return ({x: c.x + (point.x - c.x) * cos - (point.y - c.y) * sin, y: c.y + (point.x - c.x) * sin + (point.y - c.y) * cos});
+}
+
+/* A FRAME'S CORNERS, 0 TO 1 IN ITS BOX: ITS OWN SHAPE, OR ITS BOX'S FOUR */
+function
+	frame_shape(item)
+{
+	if (Array.isArray(item.shape) && item.shape.length >= 3)
+		return (item.shape);
+
+	return ([[0, 0], [1, 0], [1, 1], [0, 1]]);
+}
+
+/* A FRAME'S CORNERS ON THE MAP: ITS SHAPE IN ITS BOX, TURNED AROUND ITS MIDDLE */
+function
+	frame_points_world(item)
+{
+	const	c = {x: item.x + item.w / 2, y: item.y + item.h / 2};
+
+	return (frame_shape(item).map(function(one) { return (rot_point({x: item.x + one[0] * item.w, y: item.y + one[1] * item.h}, c, item.rotate)); }));
+}
+
+/*
+** A FRAME TAKES THESE CORNERS (ON THE MAP): ITS BOX BECOMES THE BOX AROUND
+** THEM, ALONG ITS OWN TURN; ITS SHAPE IS KEPT 0 TO 1 IN THAT BOX, SO A
+** RESIZE STRETCHES IT. FOUR CORNERS OF A PLAIN BOX: NO SHAPE.
+*/
+function
+	frame_set_world_points(item, points)
+{
+	const	turn = item.rotate || 0;
+	const	local = points.map(function(one) { return (rot_point(one, {x: 0, y: 0}, -turn)); });
+	const	xs = local.map(function(one) { return (one.x); });
+	const	ys = local.map(function(one) { return (one.y); });
+	const	min_x = Math.min.apply(null, xs);
+	const	min_y = Math.min.apply(null, ys);
+	const	w = Math.max(16, Math.max.apply(null, xs) - min_x);
+	const	h = Math.max(16, Math.max.apply(null, ys) - min_y);
+	const	middle = rot_point({x: min_x + w / 2, y: min_y + h / 2}, {x: 0, y: 0}, turn);
+	const	shape = local.map(function(one) { return ([Math.round((one.x - min_x) / w * 10000) / 10000, Math.round((one.y - min_y) / h * 10000) / 10000]); });
+
+	item.x = Math.round((middle.x - w / 2) * 10) / 10;
+	item.y = Math.round((middle.y - h / 2) * 10) / 10;
+	item.w = Math.round(w * 10) / 10;
+	item.h = Math.round(h * 10) / 10;
+
+	if (JSON.stringify(shape) === "[[0,0],[1,0],[1,1],[0,1]]")
+		delete item.shape;
+	else
+		item.shape = shape;
+}
+
+/*
+** A FRAME'S OUTLINE IN ITS OWN BOX, ITS CORNERS ROUNDED BY item.radius: EACH
+** CORNER AN ARC THAT TOUCHES BOTH ITS SIDES (NEVER MORE THAN HALF A SIDE).
+*/
+function
+	frame_path(item)
+{
+	const	points = frame_shape(item).map(function(one) { return ({x: one[0] * item.w, y: one[1] * item.h}); });
+	const	radius = Math.max(0, item.radius || 0);
+	const	n = points.length;
+	const	r = function(v) { return (Math.round(v * 100) / 100); };
+	var		d = "";
+
+	if (!radius)
+		return ("M" + points.map(function(one) { return (r(one.x) + " " + r(one.y)); }).join("L") + "Z");
+
+	for (var at = 0; at < n; at++)
+	{
+		const	p = points[at];
+		const	a = points[(at + n - 1) % n];
+		const	b = points[(at + 1) % n];
+		const	la = Math.hypot(a.x - p.x, a.y - p.y) || 1;
+		const	lb = Math.hypot(b.x - p.x, b.y - p.y) || 1;
+		const	ua = {x: (a.x - p.x) / la, y: (a.y - p.y) / la};
+		const	ub = {x: (b.x - p.x) / lb, y: (b.y - p.y) / lb};
+		const	angle = Math.acos(Math.max(-1, Math.min(1, ua.x * ub.x + ua.y * ub.y)));
+		const	tan = Math.tan(angle / 2);
+		const	cut = Math.min(tan > 1e-6 ? radius / tan : 0, la / 2, lb / 2);
+		const	round = cut * tan;
+		const	sweep = ua.x * ub.y - ua.y * ub.x < 0 ? 1 : 0;
+		const	from = {x: p.x + ua.x * cut, y: p.y + ua.y * cut};
+		const	to = {x: p.x + ub.x * cut, y: p.y + ub.y * cut};
+
+		d += (at ? "L" : "M") + r(from.x) + " " + r(from.y);
+		d += round > 0.01 ? "A" + r(round) + " " + r(round) + " 0 0 " + sweep + " " + r(to.x) + " " + r(to.y) : "L" + r(to.x) + " " + r(to.y);
+	}
+
+	return (d + "Z");
+}
+
+/*
+** THE SELECTION'S FRAME ON THE SCREEN: ITS BOX AS IF NOT TURNED, ITS TURN
+** AND ITS MIDDLE (ONE TURNED FRAME TURNS ITS SELECTION; ANYTHING ELSE: 0).
+*/
+function
+	selection_frame(items)
+{
+	const	one = items.length === 1 ? items[0] : null;
+	const	angle = one && one.kind === "room" ? (one.rotate || 0) : 0;
+	const	box = screen_box(angle ? item_box_raw(one) : bounds_of(items.map(item_box)));
+
+	return ({box: box, angle: angle, center: {x: box.x + box.w / 2, y: box.y + box.h / 2}});
+}
+
+/* THE SCREEN PLACES OF A CORNER RADIUS HANDLE OF A PLAIN FRAME: [{x, y, corner, sx, sy}] */
+function
+	radius_handles(item, frame)
+{
+	const	box = frame.box;
+	const	inset = Math.max(RADIUS_MIN_PX, (item.radius || 0) * ed.cam.z);
+
+	if (item.kind !== "room" || item.shape || box.w < 70 || box.h < 70)
+		return ([]);
+
+	return (
+		[["nw", 1, 1], ["ne", -1, 1], ["se", -1, -1], ["sw", 1, -1]].map(
+			function(one)
+			{
+				const	corner = {x: one[1] > 0 ? box.x : box.x + box.w, y: one[2] > 0 ? box.y : box.y + box.h};
+				const	at = rot_point({x: corner.x + one[1] * Math.min(inset, box.w / 2), y: corner.y + one[2] * Math.min(inset, box.h / 2)}, frame.center, frame.angle);
+
+				return ({x: at.x, y: at.y, corner: one[0], sx: one[1], sy: one[2]});
+			}
+		)
+	);
+}
+
+/*
+** WHERE ONE VALUE SNAPS ON AN AXIS ("x" OR "y"): THE NEAREST EDGE OR MIDDLE
+** OF ANOTHER ITEM, WITHIN SNAP_PX ON THE SCREEN. {v, guide} (guide: null).
+*/
+function
+	axis_snap(value, axis, skip_ids, along)
+{
+	const	reach = SNAP_PX / ed.cam.z;
+	var		best = null;
+
+	current_map().items.forEach(
+		function(other)
+		{
+			if (skip_ids.indexOf(other.id) >= 0)
+				return ;
+
+			const	box = item_box(other);
+			const	start = axis === "x" ? box.x : box.y;
+			const	size = axis === "x" ? box.w : box.h;
+
+			[start, start + size / 2, start + size].forEach(
+				function(target)
+				{
+					const	distance = Math.abs(target - value);
+
+					if (distance <= reach && (!best || distance < best.distance))
+						best = {distance: distance, v: target, other: box};
+				}
+			);
+		}
+	);
+
+	if (!best)
+		return ({v: value, guide: null});
+
+	/* THE GUIDE RUNS FROM THE OTHER ITEM TO WHERE THE SNAP IS */
+	const	o = best.other;
+	const	guide = axis === "x"
+		? {a: {x: best.v, y: Math.min(o.y, along)}, b: {x: best.v, y: Math.max(o.y + o.h, along)}}
+		: {a: {x: Math.min(o.x, along), y: best.v}, b: {x: Math.max(o.x + o.w, along), y: best.v}};
+
+	return ({v: best.v, guide: guide});
+}
+
+/* A POINT SNAPPED ON BOTH AXES (A FRAME BEING DRAWN): {x, y, guides} */
+function
+	point_axis_snap(world, skip_ids)
+{
+	const	sx = axis_snap(world.x, "x", skip_ids, world.y);
+	const	sy = axis_snap(world.y, "y", skip_ids, world.x);
+
+	return ({x: Math.round(sx.v), y: Math.round(sy.v), guides: [sx.guide, sy.guide].filter(Boolean)});
+}
+
+/* LOCKS WHAT IS SELECTED (OR UNLOCKS IT, WHEN IT ALL IS): IT CAN NO LONGER BE PICKED ON THE MAP, MOVED OR DELETED */
+function
+	lock_selection()
+{
+	const	items = selected_items();
+	const	lock = items.some(function(item) { return (!item.locked); });
+
+	if (!items.length || app.readonly)
+		return ;
+
+	change(
+		function()
+		{
+			items.forEach(
+				function(item)
+				{
+					if (lock)
+						item.locked = true;
+					else
+						delete item.locked;
+				}
+			);
+		}
+	);
+	toast(t(lock ? 1311 : 1312, items.length), "good");
+}
+
+/* THE PICKED CORNER OF A FRAME'S SHAPE GOES (A SHAPE KEEPS 3 AT LEAST) */
+function
+	shape_point_delete()
+{
+	const	item = ed.shape_edit ? item_of(ed.shape_edit) : null;
+	const	points = item ? frame_points_world(item) : [];
+
+	if (!item || ed.shape_point < 0 || points.length <= 3)
+		return ;
+
+	change(
+		function()
+		{
+			points.splice(ed.shape_point, 1);
+			frame_set_world_points(item, points);
+		}
+	);
+	ed.shape_point = -1;
+	overlay_draw();
+}
+
+/* LEAVES OR ENTERS A FRAME'S SHAPE EDITING (ITS CORNERS, LIKE A FIGMA VECTOR) */
+function
+	shape_edit(item)
+{
+	ed.shape_edit = item && item.kind === "room" && !item.locked && !app.readonly ? item.id : null;
+	ed.shape_point = -1;
+	overlay_draw();
 }
 
 /* ****************************** SELECTION ***************************** */
@@ -1278,6 +1618,9 @@ function
 function
 	selection_changed()
 {
+	if (ed.shape_edit && ed.selection.indexOf(ed.shape_edit) < 0)
+		ed.shape_edit = null;
+
 	map_draw();
 	layers_draw();
 	inspector_draw();
@@ -1527,7 +1870,7 @@ async function
 	delete_selection()
 {
 	const	map = current_map();
-	const	items = selected_items();
+	const	items = selected_items().filter(function(item) { return (!item.locked); }); /* LOCKED ONES STAY */
 
 	if (ed.link)
 	{
@@ -1765,7 +2108,7 @@ function
 function
 	nudge(dx, dy)
 {
-	const	items = selected_items();
+	const	items = selected_items().filter(function(item) { return (!item.locked); });
 
 	if (!items.length)
 		return ;
@@ -1789,7 +2132,7 @@ function
 function
 	align_selection(how)
 {
-	const	items = selected_items();
+	const	items = selected_items().filter(function(item) { return (!item.locked); });
 
 	if (items.length < 2)
 		return ;
@@ -1928,22 +2271,57 @@ function
 	if (found_point)
 		return (Object.assign({kind: "pivot"}, found_point));
 
-	if (items.length === 1 && items[0].kind !== "text")
+	/* EDITING A FRAME'S SHAPE: ITS CORNERS, AND THE MIDDLES OF ITS SIDES (A NEW CORNER) */
+	if (ed.shape_edit && item_of(ed.shape_edit))
 	{
-		const	box = screen_box(item_box(items[0]));
+		const	editing = item_of(ed.shape_edit);
+		const	points = frame_points_world(editing).map(to_screen);
+		const	corner = points.findIndex(function(one) { return (Math.hypot(one.x - point.x, one.y - point.y) <= 7); });
+
+		if (corner >= 0)
+			return ({kind: "vertex", item: editing, index: corner});
+
+		const	middle = points.findIndex(function(one, index) { const next = points[(index + 1) % points.length]; return (Math.hypot((one.x + next.x) / 2 - point.x, (one.y + next.y) / 2 - point.y) <= 6); });
+
+		if (middle >= 0)
+			return ({kind: "vertex_add", item: editing, index: middle});
+	}
+
+	if (items.length === 1 && items[0].kind !== "text" && !items[0].locked && !ed.shape_edit)
+	{
+		const	item = items[0];
+		const	frame = selection_frame(items);
+		const	box = frame.box;
+
+		/* A TURNED FRAME: THE MOUSE IS TURNED BACK, THE HANDLES ARE THE UNTURNED ONES */
+		const	local = rot_point(point, frame.center, -frame.angle);
+		const	radius = radius_handles(item, frame).find(function(one) { return (Math.hypot(one.x - point.x, one.y - point.y) <= 6); });
 		const	found = handles_of(box).find(
 			function(handle)
 			{
-				return (Math.abs(handle.x - point.x) <= HANDLE_PX && Math.abs(handle.y - point.y) <= HANDLE_PX);
+				return (Math.abs(handle.x - local.x) <= HANDLE_PX && Math.abs(handle.y - local.y) <= HANDLE_PX);
 			}
 		);
-		const	edge = found ? null : edge_hit(box, point);
+		const	edge = found || radius ? null : edge_hit(box, local);
+
+		if (radius)
+			return ({kind: "radius", item: item, corner: radius.corner, sx: radius.sx, sy: radius.sy});
 
 		if (found)
-			return ({kind: "handle", hit: found.hit, item: items[0]});
+			return ({kind: "handle", hit: found.hit, item: item, angle: frame.angle});
 
 		if (edge)
-			return ({kind: "handle", hit: edge, item: items[0]});
+			return ({kind: "handle", hit: edge, item: item, angle: frame.angle});
+
+		/* JUST OUTSIDE A FRAME'S CORNER: IT TURNS */
+		if (item.kind === "room")
+		{
+			const	outside = local.x < box.x || local.x > box.x + box.w || local.y < box.y || local.y > box.y + box.h;
+			const	near = handles_of(box).find(function(handle) { return (Math.hypot(handle.x - local.x, handle.y - local.y) <= ROTATE_PX); });
+
+			if (outside && near)
+				return ({kind: "rotate", item: item, corner: near.hit, angle: frame.angle});
+		}
 	}
 
 	/* THE ELEMENT REALLY UNDER THE MOUSE: WITH THE POINTER CAPTURED EVERY EVENT NAMES THE VIEWPORT */
@@ -2328,6 +2706,9 @@ function
 			{
 				/* WHAT THE CABLE TOOL IS SET TO (THE RIGHT PANEL WHILE IT IS ON) */
 				made = {id: uid(), from: drawing.from, to: target, kind: ed.cable_kind, label: "", points: flat};
+
+				if (ed.cable_size && ed.cable_size !== "m")
+					made.size = ed.cable_size;
 				current_map().links.push(made);
 			}
 
@@ -2476,7 +2857,10 @@ function
 
 	if (ed.tool === "room")
 	{
-		ed.gesture = {kind: "draw_room", start_world: world, now_world: world};
+		/* ITS FIRST CORNER SNAPS TO THE OTHERS' EDGES AND MIDDLES (CTRL: FREE) */
+		const	start = event.ctrlKey ? {x: Math.round(world.x), y: Math.round(world.y), guides: []} : point_axis_snap(world, []);
+
+		ed.gesture = {kind: "draw_room", start_world: {x: start.x, y: start.y}, now_world: {x: start.x, y: start.y}, guides: start.guides};
 		return ;
 	}
 
@@ -2585,6 +2969,62 @@ function
 		return ;
 	}
 
+	/* A FRAME'S SHAPE: DRAG A CORNER; A SIDE'S MIDDLE MAKES A NEW ONE THERE */
+	if ((hit.kind === "vertex" || hit.kind === "vertex_add") && !app.readonly)
+	{
+		var		index = hit.index;
+
+		history_keep();
+
+		if (hit.kind === "vertex_add")
+		{
+			const	points = frame_points_world(hit.item);
+			const	a = points[index];
+			const	b = points[(index + 1) % points.length];
+
+			points.splice(index + 1, 0, {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
+			frame_set_world_points(hit.item, points);
+			index += 1;
+		}
+
+		ed.shape_point = index;
+		ed.gesture = {kind: "vertex", item: hit.item, index: index, points: frame_points_world(hit.item)};
+		map_draw_items([hit.item]);
+		overlay_draw();
+		return ;
+	}
+
+	/* A CLICK AWAY FROM THE FRAME LEAVES ITS SHAPE EDITING */
+	if (ed.shape_edit)
+	{
+		const	editing = item_of(ed.shape_edit);
+
+		if (!(hit.kind === "item" && hit.item === editing))
+		{
+			shape_edit(null);
+			return ;
+		}
+
+		ed.shape_point = -1;
+		overlay_draw();
+		return ;
+	}
+
+	if (hit.kind === "rotate" && !app.readonly)
+	{
+		const	item = hit.item;
+		const	center = {x: item.x + item.w / 2, y: item.y + item.h / 2};
+
+		ed.gesture = {kind: "rotate", item: item, center: center, start: Math.atan2(world.y - center.y, world.x - center.x), origin: item.rotate || 0, kept: false};
+		return ;
+	}
+
+	if (hit.kind === "radius" && !app.readonly)
+	{
+		ed.gesture = {kind: "radius", item: hit.item, sx: hit.sx, sy: hit.sy, corner: hit.corner, kept: false};
+		return ;
+	}
+
 	if (hit.kind === "handle" && !app.readonly)
 	{
 		ed.gesture = {
@@ -2594,6 +3034,7 @@ function
 			start: world,
 			origin: {x: hit.item.x, y: hit.item.y, w: hit.item.w, h: hit.item.h},
 			points: hit.item.points ? JSON.parse(JSON.stringify(hit.item.points)) : null,
+			angle: hit.angle || 0,
 			kept: false
 		};
 		return ;
@@ -2605,7 +3046,8 @@ function
 		return ;
 	}
 
-	if (hit.kind === "item" && hit.item)
+	/* A LOCKED ITEM CANNOT BE PICKED ON THE MAP (THE LAYERS LIST STILL CAN): A DRAG THERE SELECTS AROUND IT */
+	if (hit.kind === "item" && hit.item && !hit.item.locked)
 	{
 		if (event.shiftKey)
 			select([hit.item.id], true);
@@ -2638,7 +3080,7 @@ function
 	press_gesture(point, world, alt)
 {
 	const	map = current_map();
-	const	items = selected_items();
+	const	items = selected_items().filter(function(item) { return (!item.locked); });
 	const	frames = items.filter(function(item) { return (item.kind === "room"); });
 	const	inside = function(frame, box)
 	{
@@ -2717,7 +3159,7 @@ function
 	if (!gesture)
 	{
 		const	hit = hit_test(event);
-		const	hover = hit.kind === "item" && hit.item ? hit.item.id : null;
+		const	hover = hit.kind === "item" && hit.item && !hit.item.locked ? hit.item.id : null;
 		const	near = hit.kind === "pivot" ? {x: hit.x, y: hit.y, tip: hit.tip} : null;
 
 		if (hover !== ed.hover || JSON.stringify(near) !== JSON.stringify(ed.point))
@@ -2727,8 +3169,17 @@ function
 			overlay_draw();
 		}
 
+		/* THE CURSORS TURN WITH THE FRAME (VISUAL UNIVERSE'S cursor_css) */
 		if (hit.kind === "handle")
-			viewport.style.cursor = {n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize"}[hit.hit];
+			viewport.style.cursor = cursor_css("resize", cursor_facing({angle: hit.angle || 0}, hit.hit), {n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize"}[hit.hit]);
+		else if (hit.kind === "rotate")
+			viewport.style.cursor = cursor_css("rotate", cursor_facing({angle: hit.angle || 0}, hit.corner));
+		else if (hit.kind === "radius")
+			viewport.style.cursor = cursor_css("corner_radius", cursor_facing({angle: hit.item.rotate || 0}, hit.corner));
+		else if (hit.kind === "vertex")
+			viewport.style.cursor = "move";
+		else if (hit.kind === "vertex_add")
+			viewport.style.cursor = cursor_css("vector_plus", null, "copy");
 		else if (hit.kind === "pivot")
 			viewport.style.cursor = "move";
 		else
@@ -2812,12 +3263,96 @@ function
 		return ;
 	}
 
+	if (gesture.kind === "rotate")
+	{
+		const	item = gesture.item;
+		var		turn = gesture.origin + (Math.atan2(world.y - gesture.center.y, world.x - gesture.center.x) - gesture.start) * 180 / Math.PI;
+
+		if (!gesture.kept)
+		{
+			history_keep();
+			gesture.kept = true;
+		}
+
+		/* SHIFT: IN 15 DEGREE STEPS; ELSE IT CATCHES ON THE STRAIGHT ONES */
+		if (event.shiftKey)
+			turn = Math.round(turn / 15) * 15;
+		else if (Math.abs(turn - Math.round(turn / 90) * 90) < 2)
+			turn = Math.round(turn / 90) * 90;
+
+		turn = ((turn % 360) + 540) % 360 - 180;
+		item.rotate = Math.round(turn * 10) / 10;
+
+		if (!item.rotate)
+			delete item.rotate;
+
+		viewport.style.cursor = cursor_css("rotate", cursor_facing({angle: item.rotate || 0}, "ne"));
+		map_draw_items([item]);
+		return ;
+	}
+
+	if (gesture.kind === "radius")
+	{
+		const	item = gesture.item;
+		const	c = {x: item.x + item.w / 2, y: item.y + item.h / 2};
+		const	local = rot_point(world, c, -(item.rotate || 0));
+		const	corner = {x: gesture.sx > 0 ? item.x : item.x + item.w, y: gesture.sy > 0 ? item.y : item.y + item.h};
+		const	pulled = ((local.x - corner.x) * gesture.sx + (local.y - corner.y) * gesture.sy) / 2;
+
+		if (!gesture.kept)
+		{
+			history_keep();
+			gesture.kept = true;
+		}
+
+		item.radius = Math.round(clamp(pulled, 0, Math.min(item.w, item.h) / 2));
+
+		if (!item.radius)
+			delete item.radius;
+
+		map_draw_items([item]);
+		return ;
+	}
+
+	/* A CORNER OF A FRAME'S SHAPE: IT LINES UP WITH THE OTHER CORNERS (SHIFT: STRAIGHT FROM WHERE IT WAS) */
+	if (gesture.kind === "vertex")
+	{
+		const	points = gesture.points.map(function(one) { return ({x: one.x, y: one.y}); });
+		const	reach = SNAP_PX / ed.cam.z;
+		var		at = {x: world.x, y: world.y};
+
+		if (event.shiftKey)
+			at = angle_lock(gesture.points[gesture.index], at);
+		else if (!event.ctrlKey)
+		{
+			points.forEach(
+				function(one, index)
+				{
+					if (index === gesture.index)
+						return ;
+
+					if (Math.abs(one.x - at.x) <= reach)
+						at.x = one.x;
+
+					if (Math.abs(one.y - at.y) <= reach)
+						at.y = one.y;
+				}
+			);
+		}
+
+		points[gesture.index] = {x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10};
+		frame_set_world_points(gesture.item, points);
+		map_draw_items([gesture.item]);
+		return ;
+	}
+
 	if (gesture.kind === "resize")
 	{
 		const	item = gesture.item;
 		const	origin = gesture.origin;
-		const	dx = world.x - gesture.start.x;
-		const	dy = world.y - gesture.start.y;
+		const	turned = rot_point({x: world.x - gesture.start.x, y: world.y - gesture.start.y}, {x: 0, y: 0}, -gesture.angle);
+		const	dx = turned.x;
+		const	dy = turned.y;
 		var		x = origin.x;
 		var		y = origin.y;
 		var		w = origin.w;
@@ -2875,10 +3410,69 @@ function
 			return ;
 		}
 
-		item.w = Math.max(16, Math.round(w));
-		item.h = Math.max(16, Math.round(h));
-		item.x = Math.round(Math.min(x, origin.x + origin.w - 16));
-		item.y = Math.round(Math.min(y, origin.y + origin.h - 16));
+		/* THE EDGES BEING PULLED SNAP TO THE OTHERS' EDGES AND MIDDLES (NOT TURNED, NOT KEEPING ITS RATIO; CTRL: FREE) */
+		gesture.guides = [];
+
+		if (!gesture.angle && !event.shiftKey && !event.ctrlKey && item.kind !== "object")
+		{
+			const	skip = [item.id];
+
+			if (gesture.hit.indexOf("e") >= 0)
+			{
+				const	one = axis_snap(x + w, "x", skip, y + h / 2);
+
+				w = one.v - x;
+				gesture.guides.push(one.guide);
+			}
+
+			if (gesture.hit.indexOf("w") >= 0)
+			{
+				const	one = axis_snap(x, "x", skip, y + h / 2);
+
+				w += x - one.v;
+				x = one.v;
+				gesture.guides.push(one.guide);
+			}
+
+			if (gesture.hit.indexOf("s") >= 0)
+			{
+				const	one = axis_snap(y + h, "y", skip, x + w / 2);
+
+				h = one.v - y;
+				gesture.guides.push(one.guide);
+			}
+
+			if (gesture.hit.indexOf("n") >= 0)
+			{
+				const	one = axis_snap(y, "y", skip, x + w / 2);
+
+				h += y - one.v;
+				y = one.v;
+				gesture.guides.push(one.guide);
+			}
+
+			gesture.guides = gesture.guides.filter(Boolean);
+		}
+
+		w = Math.max(16, Math.round(w));
+		h = Math.max(16, Math.round(h));
+		x = Math.round(Math.min(x, origin.x + origin.w - 16));
+		y = Math.round(Math.min(y, origin.y + origin.h - 16));
+
+		/* A TURNED FRAME: THE CORNER ACROSS STAYS WHERE IT IS ON THE MAP */
+		if (gesture.angle)
+		{
+			const	c0 = {x: origin.x + origin.w / 2, y: origin.y + origin.h / 2};
+			const	c1 = rot_point({x: x + w / 2, y: y + h / 2}, c0, gesture.angle);
+
+			x = Math.round((c1.x - w / 2) * 10) / 10;
+			y = Math.round((c1.y - h / 2) * 10) / 10;
+		}
+
+		item.w = w;
+		item.h = h;
+		item.x = x;
+		item.y = y;
 		map_draw_items([item]);
 		return ;
 	}
@@ -2899,6 +3493,9 @@ function
 			{
 				const	b = item_box(item);
 
+				if (item.locked)
+					return (false);
+
 				if (item.kind === "room")
 					return (b.x >= box.x && b.y >= box.y && b.x + b.w <= box.x + box.w && b.y + b.h <= box.y + box.h);
 
@@ -2913,7 +3510,19 @@ function
 
 	if (gesture.kind === "draw_room")
 	{
-		gesture.now_world = world;
+		/* ITS OTHER CORNER SNAPS TOO (CTRL: FREE); SHIFT: A SQUARE */
+		const	snapped = event.ctrlKey ? {x: Math.round(world.x), y: Math.round(world.y), guides: []} : point_axis_snap(world, []);
+		var		end = {x: snapped.x, y: snapped.y};
+
+		if (event.shiftKey)
+		{
+			const	side = Math.max(Math.abs(end.x - gesture.start_world.x), Math.abs(end.y - gesture.start_world.y));
+
+			end = {x: gesture.start_world.x + (end.x < gesture.start_world.x ? -side : side), y: gesture.start_world.y + (end.y < gesture.start_world.y ? -side : side)};
+		}
+
+		gesture.now_world = end;
+		gesture.guides = snapped.guides;
 		overlay_draw();
 		return ;
 	}
@@ -3020,6 +3629,20 @@ function
 		else
 			select_link(gesture.link.id);
 
+		return ;
+	}
+
+	if (gesture.kind === "vertex")
+	{
+		mark_dirty();
+		render_all();
+		return ;
+	}
+
+	if ((gesture.kind === "rotate" || gesture.kind === "radius") && gesture.kept)
+	{
+		mark_dirty();
+		render_all();
 		return ;
 	}
 
@@ -3150,8 +3773,23 @@ function
 		return ;
 	}
 
-	if (!app.readonly)
-		rename_item(hit.item);
+	if (hit.item.locked || app.readonly)
+		return ;
+
+	/* A FRAME: ON ITS NAME, RENAME IT; ON ITS EDGE, EDIT ITS SHAPE */
+	if (hit.item.kind === "room")
+	{
+		const	under = document.elementFromPoint(event.clientX, event.clientY);
+
+		if (!(under && under.classList.contains("room_label")))
+		{
+			select([hit.item.id], false);
+			shape_edit(hit.item);
+			return ;
+		}
+	}
+
+	rename_item(hit.item);
 }
 
 function
@@ -3197,6 +3835,14 @@ function
 		return ;
 	}
 
+	/* A LOCKED ITEM: ITS MENU CAN ONLY UNLOCK IT */
+	if (hit.kind === "item" && hit.item && hit.item.locked && !app.readonly)
+	{
+		select_exact([hit.item.id], false);
+		menu_open(event.clientX, event.clientY, [{label: t(1310), icon: "unlock", keys: "Ctrl Shift L", run: lock_selection}]);
+		return ;
+	}
+
 	if (hit.kind === "item" && hit.item)
 	{
 		if (ed.selection.indexOf(hit.item.id) < 0)
@@ -3228,6 +3874,18 @@ function
 
 		if (hit.item.kind !== "draw")
 			items.push({label: t(137), icon: "edit", keys: "F2", run: function() { rename_item(hit.item); }});
+
+		/* A FRAME'S SHAPE, AND ITS TURN BACK TO STRAIGHT */
+		if (hit.item.kind === "room" && ed.selection.length === 1 && !app.readonly)
+		{
+			items.push({label: t(1314), icon: "te_pen", keys: "Enter", run: function() { shape_edit(hit.item); }});
+
+			if (hit.item.rotate || hit.item.shape)
+				items.push({label: t(1315), icon: "room", run: function() { change(function() { delete hit.item.rotate; delete hit.item.shape; }); }});
+		}
+
+		if (!app.readonly)
+			items.push({label: t(1309), icon: "lock", keys: "Ctrl Shift L", run: lock_selection});
 
 		items.push({label: t(138), icon: "copy", keys: "Ctrl D", run: function() { duplicate_items(selected_items(), 24, 24); }});
 		items.push({label: t(139), icon: "layers", keys: "Ctrl ]", run: function() { order_selection(true); }});
