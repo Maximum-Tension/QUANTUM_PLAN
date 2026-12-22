@@ -67,7 +67,15 @@ struct	S_SESSION
 	int					READY; /* LOCK IS SET UP */
 	WCHAR				DIR[1100]; /* THE SESSION FOLDER, "" WHEN NOT JOINED */
 	HANDLE				WATCH; /* THE FOLDER, OPEN FOR ITS CHANGES */
+	HANDLE				STOP; /* SET: THE WATCH ENDS */
 	HANDLE				THREAD;
+};
+
+/* WHAT THE WATCH'S THREAD GETS; IT KEEPS ITS OWN COPY OF THE HANDLES */
+struct	S_SESSION_WATCH
+{
+	HANDLE	WATCH;
+	HANDLE	STOP;
 };
 
 static struct S_SESSION	G_SESSION;
@@ -178,37 +186,70 @@ static int
 
 /*
  * THE WATCH: WAITS FOR ANY CHANGE IN THE FOLDER AND SAYS SO. A SHARE TELLS
- * IT TOO (SMB CHANGE NOTIFY). session.leave CANCELS IT.
+ * IT TOO (SMB CHANGE NOTIFY). THE READ IS OVERLAPPED, SO THE THREAD WAITS ON
+ * IT AND ON THE STOP EVENT TOGETHER; ON STOP IT CANCELS ITS OWN READ WITH
+ * CancelIo (CancelIo IS VISTA+ AND NOT IN EVERY MINGW LIBRARY).
  */
 static DWORD WINAPI
-	LOCALFUNCTION__SESSION_WATCH(LPVOID UNUSED)
+	LOCALFUNCTION__SESSION_WATCH(LPVOID PARAMETER)
 {
-	BYTE	BUFFER[4096];
-	DWORD	DONE;
+	struct S_SESSION_WATCH	*W;
+	BYTE					BUFFER[4096];
+	OVERLAPPED				OV;
+	HANDLE					WAIT[2];
+	DWORD					DONE;
 
-	(void)UNUSED;
+	W = (struct S_SESSION_WATCH *)PARAMETER;
+	memset(&OV, 0, sizeof(OV));
+	OV.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+
+	if (OV.hEvent == NULL)
+	{
+		free(W);
+		return (0);
+	}
+
+	WAIT[0] = W->STOP;
+	WAIT[1] = OV.hEvent;
 
 	for (;;)
 	{
+		ResetEvent(OV.hEvent);
+
 		if (
 			!ReadDirectoryChangesW(
-				G_SESSION.WATCH,
+				W->WATCH,
 				BUFFER,
 				sizeof(BUFFER),
 				FALSE,
 				FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_LAST_WRITE |
 				FILE_NOTIFY_CHANGE_SIZE,
-				&DONE,
 				NULL,
+				&OV,
 				NULL
 			)
 		)
+			break ;
+
+		if (
+			WaitForMultipleObjects(2, WAIT, FALSE, INFINITE) !=
+			WAIT_OBJECT_0 + 1
+		)
+		{
+			CancelIo(W->WATCH);
+			GetOverlappedResult(W->WATCH, &OV, &DONE, TRUE);
+			break ;
+		}
+
+		if (!GetOverlappedResult(W->WATCH, &OV, &DONE, FALSE))
 			break ;
 
 		if (G_SESSION_CHANGED != NULL)
 			G_SESSION_CHANGED();
 	}
 
+	CloseHandle(OV.hEvent);
+	free(W);
 	return (0);
 }
 
@@ -217,28 +258,37 @@ static void
 	LOCALFUNCTION__SESSION_STOP(void)
 {
 	HANDLE	WATCH;
+	HANDLE	STOP;
 	HANDLE	THREAD;
 
 	EnterCriticalSection(&G_SESSION.LOCK);
 	WATCH = G_SESSION.WATCH;
+	STOP = G_SESSION.STOP;
 	THREAD = G_SESSION.THREAD;
 	G_SESSION.WATCH = NULL;
+	G_SESSION.STOP = NULL;
 	G_SESSION.THREAD = NULL;
 	G_SESSION.DIR[0] = L'\0';
 	LeaveCriticalSection(&G_SESSION.LOCK);
 
-	if (WATCH != NULL)
+	if (STOP != NULL)
+		SetEvent(STOP);
+
+	/* A THREAD STILL STUCK AFTER 2 S KEEPS ITS HANDLES: NEVER CLOSED UNDER IT */
+	if ((THREAD != NULL) && (WaitForSingleObject(THREAD, 2000) != WAIT_OBJECT_0))
 	{
-		CancelIoEx(WATCH, NULL);
-
-		if (THREAD != NULL)
-			WaitForSingleObject(THREAD, 2000);
-
-		CloseHandle(WATCH);
+		CloseHandle(THREAD);
+		return ;
 	}
 
 	if (THREAD != NULL)
 		CloseHandle(THREAD);
+
+	if (STOP != NULL)
+		CloseHandle(STOP);
+
+	if (WATCH != NULL)
+		CloseHandle(WATCH);
 }
 /* ***************************** [^] HELPERS [^] **************************** */
 
@@ -273,7 +323,7 @@ static char *
 		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 		NULL,
 		OPEN_EXISTING,
-		FILE_FLAG_BACKUP_SEMANTICS,
+		FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED,
 		NULL
 	);
 	EnterCriticalSection(&G_SESSION.LOCK);
@@ -282,15 +332,31 @@ static char *
 	/* NO WATCH (AN OLD SHARE): THE PAGE STILL LOOKS NOW AND THEN */
 	if (WATCH != INVALID_HANDLE_VALUE)
 	{
+		struct S_SESSION_WATCH	*W;
+
+		W = (struct S_SESSION_WATCH *)malloc(sizeof(*W));
 		G_SESSION.WATCH = WATCH;
-		G_SESSION.THREAD = CreateThread(
-			NULL,
-			0,
-			&LOCALFUNCTION__SESSION_WATCH,
-			NULL,
-			0,
-			NULL
-		);
+		G_SESSION.STOP = CreateEventW(NULL, TRUE, FALSE, NULL);
+
+		if ((W != NULL) && (G_SESSION.STOP != NULL))
+		{
+			W->WATCH = WATCH;
+			W->STOP = G_SESSION.STOP;
+			G_SESSION.THREAD = CreateThread(
+				NULL,
+				0,
+				&LOCALFUNCTION__SESSION_WATCH,
+				W,
+				0,
+				NULL
+			);
+		}
+
+		if (G_SESSION.THREAD == NULL)
+		{
+			free(W);
+			WATCH = INVALID_HANDLE_VALUE;
+		}
 	}
 
 	LeaveCriticalSection(&G_SESSION.LOCK);
