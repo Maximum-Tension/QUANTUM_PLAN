@@ -1638,6 +1638,12 @@ svg.plug
 	text-transform: uppercase;
 }
 
+/* A HEADING BETWEEN SETTINGS: AWAY FROM THE ONE ABOVE, NEAR ITS OWN */
+.setting + .card_sub
+{
+	margin-top: 16px;
+}
+
 .object_head
 {
 	        gap: 14px;
@@ -2127,12 +2133,6 @@ svg.plug
 .xywh + .xywh
 {
 	margin-top: 8px;
-}
-
-/* THE LINE OF "LOCKED" DOES NOT TOUCH THE BOXES ABOVE IT */
-.xywh + .setting
-{
-	margin-top: 14px;
 }
 
 .num
@@ -2642,6 +2642,12 @@ svg.plug
 .setting:first-of-type
 {
 	border-top: 0;
+}
+
+/* A SETTING'S LINE NEVER TOUCHES WHAT IS ABOVE IT: BUTTONS, BOXES, A LIST ... */
+:not(.setting):not(h3):not(.card_sub) + .setting
+{
+	margin-top: 14px;
 }
 
 .setting div
