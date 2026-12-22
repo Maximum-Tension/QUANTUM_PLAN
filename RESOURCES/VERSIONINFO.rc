@@ -1,6 +1,6 @@
 1 VERSIONINFO
-FILEVERSION 20,26,12,19
-PRODUCTVERSION 20,26,12,19
+FILEVERSION 20,26,12,22
+PRODUCTVERSION 20,26,12,22
 FILEOS 0x40004
 FILETYPE 0x1
 {
@@ -20,10 +20,10 @@ BLOCK "StringFileInfo"
 		VALUE "LegalCopyright", "© 2026 Teoman Deniz"
 		VALUE "CopyrightOwner", "Maximum Tension Lab."
 		VALUE "CopyrightNotice", "© 2026 Maximum Tension Lab."
-		VALUE "Build", "19"
-		VALUE "BuildDate", "2026-12-19"
-		VALUE "FileVersion", "20.26.12.19"
-		VALUE "ProductVersion", "20.26.12.19"
+		VALUE "Build", "22"
+		VALUE "BuildDate", "2026-12-22"
+		VALUE "FileVersion", "20.26.12.22"
+		VALUE "ProductVersion", "20.26.12.22"
 		VALUE "Debugger", "0"
 		VALUE "SupportedOS", "Windows 10, Windows 11"
 		VALUE "URL", "https://maximum-tension.com"
@@ -44,10 +44,10 @@ BLOCK "StringFileInfo"
 		VALUE "LegalCopyright", "© 2026 Teoman Deniz"
 		VALUE "CopyrightOwner", "Maximum Tension Lab."
 		VALUE "CopyrightNotice", "© 2026 Maximum Tension Lab."
-		VALUE "Build", "19"
-		VALUE "BuildDate", "2026-12-19"
-		VALUE "FileVersion", "20.26.12.19"
-		VALUE "ProductVersion", "20.26.12.19"
+		VALUE "Build", "22"
+		VALUE "BuildDate", "2026-12-22"
+		VALUE "FileVersion", "20.26.12.22"
+		VALUE "ProductVersion", "20.26.12.22"
 		VALUE "Debugger", "0"
 		VALUE "SupportedOS", "Windows 10, Windows 11"
 		VALUE "URL", "https://maximum-tension.com"

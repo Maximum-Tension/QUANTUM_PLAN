@@ -78,7 +78,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already ha
 
 The same updater as USRMNGR and INWAY: **only when it opens, before the window, never while you work.** It asks GitHub for the latest release and compares the SHA-256 GitHub gives for `QUANTUM_PLAN.exe` (`QUANTUM_PLAN32.exe` for the 32-bit one) with its own. A release with an older date is never installed, and an exe in `bin\` or `bin32\` next to the source never updates itself. `-noupdate` skips it once.
 
-To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_VERSION` in `MODULES\UPDATER.H` (`20.26.12.19`), build both exes, and upload them to a GitHub release whose tag starts with the same date, named exactly `QUANTUM_PLAN.exe` and `QUANTUM_PLAN32.exe`.
+To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_VERSION` in `MODULES\UPDATER.H` (`20.26.12.22`), build both exes, and upload them to a GitHub release whose tag starts with the same date, named exactly `QUANTUM_PLAN.exe` and `QUANTUM_PLAN32.exe`.
 
 > **A private repository answers nobody without a token,** so the updater finds nothing there and the app just opens. It works once the releases are public.
 
