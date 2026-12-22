@@ -557,7 +557,18 @@ const	lang_table = {
 		1379: "Save cable",
 		1380: "\"{0}\" is in the project now",
 		1381: "{0} cables of it are Ethernet now (Ctrl+Z brings them back).",
-		1382: "How {0} looks"
+		1382: "How {0} looks",
+		1383: "Turn left",
+		1384: "Turn right",
+		1385: "Fit",
+		1386: "Nothing",
+		1387: "White",
+		1388: "Dark",
+		1389: "How it looks",
+		1390: "Zoom",
+		1391: "Behind it",
+		1392: "Drag the picture to move it; the wheel zooms. Zoom out for room around a logo.",
+		1393: "Use this icon"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1094,6 +1105,17 @@ const	lang_table = {
 		1379: "Kabloyu kaydet",
 		1380: "\"{0}\" artık projede",
 		1381: "Ondan {0} kablo artık Ethernet (Ctrl+Z geri getirir).",
-		1382: "{0} nasıl görünür"
+		1382: "{0} nasıl görünür",
+		1383: "Sola döndür",
+		1384: "Sağa döndür",
+		1385: "Sığdır",
+		1386: "Hiçbir şey",
+		1387: "Beyaz",
+		1388: "Koyu",
+		1389: "Nasıl görünür",
+		1390: "Yakınlaştır",
+		1391: "Arkasında",
+		1392: "Taşımak için resmi sürükleyin; tekerlek yakınlaştırır. Bir logonun etrafında boşluk için uzaklaştırın.",
+		1393: "Bu simgeyi kullan"
 	} /* tr */
 };

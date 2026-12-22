@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "usb_stick",
+ "name": {"en": "USB stick (flash drive)", "tr": "USB bellek"},
+ "category": "devices",
+ "placeable": true,
+ "size": [48, 48],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "capacity", "label": {"en": "Capacity", "tr": "Kapasite"}, "type": "text"},
+  {"key": "label", "label": {"en": "Label on it", "tr": "Üzerindeki etiket"}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "plug", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "USB", "tr": "USB"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 27h10v10H6z" stroke-width="2"/>
+  <path d="M9 30h2M9 34h2" stroke-width="1.6"/>
+  <rect x="16" y="22" width="40" height="20" rx="5"/>
+  <circle cx="49" cy="32" r="2.2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M23 28v8" opacity=".55"/>
+ </g>
+</svg>

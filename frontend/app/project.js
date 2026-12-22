@@ -1137,40 +1137,261 @@ async function
 
 /* ***************************** THE ICON ******************************* */
 
-/* A PICTURE FILE MADE 256 X 256 (CUT TO A SQUARE IN THE MIDDLE): PNG BASE64 */
+/*
+** THE CROPPER: THE PICTURE UNDER A SQUARE FRAME. DRAG IT TO MOVE IT, THE
+** WHEEL OR THE SLIDER ZOOMS (OUT TOO: A LOGO GETS ROOM AROUND IT), TURN IT
+** BY 90 DEGREES, PICK WHAT IS BEHIND IT (NOTHING, WHITE, DARK). THE PREVIEWS
+** ARE WHAT EXPLORER AND THE RECENT LIST SHOW. A PROMISE: THE ICON (PNG
+** BASE64, 256 X 256), null WHEN THE PICTURE CAN NOT BE READ, false WHEN IT
+** IS CLOSED.
+*/
+const	CROP_STAGE = 360; /* THE BOARD, IN CSS PIXELS */
+const	CROP_FRAME = 280; /* THE SQUARE ON IT THAT BECOMES THE ICON */
+
 function
-	icon_from(base64, mime)
+	icon_crop(base64, mime)
 {
 	return (new Promise(
 		function(resolve)
 		{
 			const	picture = new Image();
 
-			picture.onload = function()
-			{
-				try
-				{
-					const	canvas = document.createElement("canvas");
-					const	context = canvas.getContext("2d");
-					const	side = Math.min(picture.naturalWidth || 256, picture.naturalHeight || 256);
-					const	x = ((picture.naturalWidth || 256) - side) / 2;
-					const	y = ((picture.naturalHeight || 256) - side) / 2;
-
-					canvas.width = 256;
-					canvas.height = 256;
-					context.imageSmoothingQuality = "high";
-					context.drawImage(picture, x, y, side, side, 0, 0, 256, 256);
-					resolve(canvas.toDataURL("image/png").split(",")[1]);
-				}
-				catch (error)
-				{
-					resolve(null);
-				}
-			};
 			picture.onerror = function() { resolve(null); };
+			picture.onload = function() { icon_crop_open(picture, resolve); };
 			picture.src = "data:" + mime + ";base64," + base64;
 		}
 	));
+}
+
+function
+	icon_crop_open(picture, resolve)
+{
+	const	width = picture.naturalWidth || 256;
+	const	height = picture.naturalHeight || 256;
+	const	body = el("div", "crop_box");
+	const	stage = el("canvas", "crop_stage");
+	const	side = el("div", "crop_side");
+	const	big = el("canvas", "crop_preview big");
+	const	small = el("canvas", "crop_preview small");
+	const	zoom = el("input", "crop_zoom");
+	const	turn_row = el("div", "row");
+	const	back = el("div", "crop_backs");
+	const	ratio = window.devicePixelRatio || 1;
+	const	state = {turn: 0, cx: width / 2, cy: height / 2, k: 1, back: "none", drag: null, done: false};
+	var		fit = 1;
+
+	/* THE PICTURE'S SIZE AS IT IS TURNED */
+	function
+		turned()
+	{
+		return (state.turn % 2 ? {w: height, h: width} : {w: width, h: height});
+	}
+
+	/* COVERS THE FRAME, CENTRED: WHERE IT STARTS, AND AFTER A TURN */
+	function
+		reset()
+	{
+		const	size = turned();
+
+		fit = CROP_FRAME / Math.min(size.w, size.h);
+		state.k = fit;
+		state.cx = size.w / 2;
+		state.cy = size.h / 2;
+		zoom.value = 100;
+	}
+
+	/* THE PICTURE ON A CANVAS: centre AT THE FRAME'S MIDDLE, scale PIXELS FOR EACH OF ITS PIXELS */
+	function
+		paint(context, centre, scale, frame)
+	{
+		const	size = turned();
+
+		if (state.back !== "none")
+		{
+			context.fillStyle = state.back === "white" ? "#FFFFFF" : "#1B1C21";
+			context.fillRect(centre - frame / 2, centre - frame / 2, frame, frame);
+		}
+
+		context.save();
+		context.translate(centre, centre);
+		context.scale(scale, scale);
+		context.translate(-state.cx, -state.cy);
+		context.translate(size.w / 2, size.h / 2);
+		context.rotate(state.turn * Math.PI / 2);
+		context.imageSmoothingQuality = "high";
+		context.drawImage(picture, -width / 2, -height / 2);
+		context.restore();
+	}
+
+	function
+		draw()
+	{
+		const	context = stage.getContext("2d");
+		const	edge = (CROP_STAGE - CROP_FRAME) / 2;
+
+		context.setTransform(ratio, 0, 0, ratio, 0, 0);
+		context.clearRect(0, 0, CROP_STAGE, CROP_STAGE);
+
+		/* SEE-THROUGH SHOWS AS SQUARES */
+		if (state.back === "none")
+			for (var y = 0; y < CROP_STAGE; y += 12)
+				for (var x = (y / 12) % 2 ? 12 : 0; x < CROP_STAGE; x += 24)
+				{
+					context.fillStyle = "rgba(128, 128, 128, 0.16)";
+					context.fillRect(x, y, 12, 12);
+				}
+
+		paint(context, CROP_STAGE / 2, state.k, CROP_FRAME);
+
+		/* OUTSIDE THE FRAME IS DIMMED */
+		context.fillStyle = "rgba(0, 0, 0, 0.55)";
+		context.beginPath();
+		context.rect(0, 0, CROP_STAGE, CROP_STAGE);
+		context.rect(edge, edge, CROP_FRAME, CROP_FRAME);
+		context.fill("evenodd");
+		context.strokeStyle = "rgba(255, 255, 255, 0.85)";
+		context.lineWidth = 1.5;
+		context.strokeRect(edge, edge, CROP_FRAME, CROP_FRAME);
+		[[big, 96], [small, 24]].forEach(
+			function(pair)
+			{
+				const	one = pair[0].getContext("2d");
+
+				one.setTransform(ratio, 0, 0, ratio, 0, 0);
+				one.clearRect(0, 0, pair[1], pair[1]);
+				paint(one, pair[1] / 2, state.k * pair[1] / CROP_FRAME, pair[1]);
+			}
+		);
+	}
+
+	/* ZOOMS TO k AROUND A POINT OF THE BOARD (ITS MIDDLE WITHOUT ONE) */
+	function
+		zoom_to(k, at)
+	{
+		const	point = at || {x: CROP_STAGE / 2, y: CROP_STAGE / 2};
+		const	next = clamp(k, fit * 0.4, fit * 8);
+		const	wx = state.cx + (point.x - CROP_STAGE / 2) / state.k;
+		const	wy = state.cy + (point.y - CROP_STAGE / 2) / state.k;
+
+		state.cx = wx - (point.x - CROP_STAGE / 2) / next;
+		state.cy = wy - (point.y - CROP_STAGE / 2) / next;
+		state.k = next;
+		zoom.value = Math.round(next / fit * 100);
+		draw();
+	}
+
+	function
+		finish(value)
+	{
+		if (state.done)
+			return ;
+
+		state.done = true;
+		resolve(value);
+	}
+
+	[[stage, CROP_STAGE], [big, 96], [small, 24]].forEach(
+		function(pair)
+		{
+			pair[0].width = pair[1] * ratio;
+			pair[0].height = pair[1] * ratio;
+			pair[0].style.width = pair[1] + "px";
+			pair[0].style.height = pair[1] + "px";
+		}
+	);
+	stage.addEventListener(
+		"pointerdown",
+		function(event)
+		{
+			stage.setPointerCapture(event.pointerId);
+			state.drag = {x: event.clientX, y: event.clientY, cx: state.cx, cy: state.cy};
+		}
+	);
+	stage.addEventListener(
+		"pointermove",
+		function(event)
+		{
+			if (!state.drag)
+				return ;
+
+			state.cx = state.drag.cx - (event.clientX - state.drag.x) / state.k;
+			state.cy = state.drag.cy - (event.clientY - state.drag.y) / state.k;
+			draw();
+		}
+	);
+	stage.addEventListener("pointerup", function() { state.drag = null; });
+	stage.addEventListener(
+		"wheel",
+		function(event)
+		{
+			const	box = stage.getBoundingClientRect();
+
+			event.preventDefault();
+			zoom_to(state.k * Math.pow(1.0015, -event.deltaY), {x: event.clientX - box.left, y: event.clientY - box.top});
+		},
+		{passive: false}
+	);
+	zoom.type = "range";
+	zoom.min = 40;
+	zoom.max = 800;
+	zoom.addEventListener("input", function() { zoom_to(fit * Number(zoom.value) / 100, null); });
+	turn_row.appendChild(button("icon_button", "undo", null, function() { state.turn = (state.turn + 3) % 4; reset(); draw(); })).title = t(1383);
+	turn_row.appendChild(button("icon_button", "redo", null, function() { state.turn = (state.turn + 1) % 4; reset(); draw(); })).title = t(1384);
+	turn_row.appendChild(button("button quiet", "fit", t(1385), function() { reset(); draw(); }));
+	[["none", 1386], ["white", 1387], ["dark", 1388]].forEach(
+		function(pair)
+		{
+			const	one = el("button", "crop_back" + (state.back === pair[0] ? " active" : ""), t(pair[1]));
+
+			one.type = "button";
+			one.addEventListener(
+				"click",
+				function()
+				{
+					state.back = pair[0];
+					back.querySelectorAll(".crop_back").forEach(function(node) { node.classList.toggle("active", node === one); });
+					draw();
+				}
+			);
+			back.appendChild(one);
+		}
+	);
+	side.appendChild(el("b", "small", t(1389)));
+	side.appendChild(el("div", "crop_previews")).append(big, small);
+	side.appendChild(el("b", "small", t(1390)));
+	side.appendChild(zoom);
+	side.appendChild(turn_row);
+	side.appendChild(el("b", "small", t(1391)));
+	side.appendChild(back);
+	side.appendChild(el("p", "muted small", t(1392)));
+	body.appendChild(stage);
+	body.appendChild(side);
+	reset();
+	modal_open({
+		title: t(1130),
+		body: body,
+		on_close: function() { finish(false); },
+		buttons: [
+			{text: t(901), run: function() { finish(false); modal_close(); }},
+			{
+				text: t(1393),
+				icon: "save",
+				kind: "primary",
+				run: function()
+				{
+					const	canvas = document.createElement("canvas");
+
+					canvas.width = 256;
+					canvas.height = 256;
+					paint(canvas.getContext("2d"), 128, state.k * 256 / CROP_FRAME, 256);
+					finish(canvas.toDataURL("image/png").split(",")[1]);
+					modal_close();
+				}
+			}
+		]
+	});
+	modal_layer.querySelector(".modal").style.width = "660px";
+	draw();
 }
 
 async function
@@ -1190,7 +1411,11 @@ async function
 		return ;
 	}
 
-	const	made = await icon_from(answer.data, types[path.split(".").pop().toLowerCase()] || "image/png");
+	const	made = await icon_crop(answer.data, types[path.split(".").pop().toLowerCase()] || "image/png");
+
+	/* THE CROPPER WAS CLOSED: NOTHING CHANGES */
+	if (made === false)
+		return ;
 
 	if (!made)
 	{

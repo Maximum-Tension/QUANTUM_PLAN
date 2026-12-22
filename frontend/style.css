@@ -1490,6 +1490,103 @@ svg.plug
 	flex-direction: column;
 }
 
+/* THE ICON'S CROPPER: THE BOARD ON THE LEFT, PREVIEWS AND CONTROLS ON THE RIGHT */
+.crop_box
+{
+	        gap: 18px;
+	    display: flex;
+	align-items: flex-start;
+}
+
+.crop_stage
+{
+	         flex: none;
+	       cursor: grab;
+	       border: 1px solid var(--line);
+	   background: rgba(var(--ink), 0.03);
+	 touch-action: none;
+	border-radius: 14px;
+}
+
+.crop_stage:active
+{
+	cursor: grabbing;
+}
+
+.crop_side
+{
+	           gap: 10px;
+	          flex: 1;
+	       display: flex;
+	     min-width: 0;
+	flex-direction: column;
+}
+
+.crop_previews
+{
+	        gap: 14px;
+	    display: flex;
+	align-items: flex-end;
+}
+
+.crop_preview
+{
+	       border: 1px solid var(--line);
+	   background: repeating-conic-gradient(rgba(128, 128, 128, 0.16) 0 25%, transparent 0 50%) 0 0 / 12px 12px;
+	border-radius: 10px;
+}
+
+.crop_preview.small
+{
+	border-radius: 5px;
+}
+
+.crop_zoom
+{
+	       width: 100%;
+	accent-color: var(--accent);
+}
+
+.crop_backs
+{
+	    gap: 6px;
+	display: flex;
+}
+
+.crop_back
+{
+	         flex: 1;
+	         font: inherit;
+	        color: var(--text_soft);
+	       border: 1px solid var(--line);
+	       cursor: pointer;
+	      padding: 6px 8px;
+	    font-size: 12px;
+	   background: rgba(var(--ink), 0.04);
+	border-radius: 9px;
+}
+
+.crop_back.active
+{
+	       color: var(--text);
+	  background: var(--accent_dim);
+	border-color: var(--accent);
+}
+
+/* THE MODEL'S PHOTOS AND FILES IN ITS EDITOR */
+.te_model_files
+{
+	           gap: 8px;
+	       display: flex;
+	    margin-top: 16px;
+	flex-direction: column;
+}
+
+.te_model_files > b:not(:first-child)
+{
+	margin-top: 8px;
+}
+
 /* A SHARED FIELD: ITS TICK AND NAME, THEN ITS VALUE FOR THE MODEL */
 .shared_row
 {

@@ -2406,6 +2406,23 @@ function
 	if (as_variant && from)
 		variant_meta_from(meta, base, from);
 
+	/*
+	** A NEW VARIANT OF A DEVICE (NOT A COMPUTER, A PERSON OR A GROUP) IS ONE
+	** MODEL TOO: ITS BRAND AND MODEL LINK DEVICES TO IT, IT HAS ITS PHOTOS,
+	** FILES AND SHARED VALUES (THE SAME MODEL CARD).
+	*/
+	if (as_variant && !from && !meta.group && VARIANT_SKIP.indexOf(meta.category) < 0)
+	{
+		const	brand = meta.fields.find(function(field) { return (field.key === "brand"); });
+
+		meta.model = {brand: brand && brand.default ? String(brand.default) : "", model: ""};
+		meta.shared = ["brand", "model"];
+		meta.photos = [];
+		meta.files = [];
+		meta.from_type = base.meta.id;
+		meta.fields.forEach(function(field) { if (field.key === "model") delete field.default; });
+	}
+
 	meta.ports = Array.isArray(meta.ports) ? meta.ports : [];
 	app.te = {
 		meta: meta,
@@ -2418,7 +2435,8 @@ function
 		pen: null,
 		undo: [],
 		redo: [],
-		from: from ? from.id : null
+		from: from ? from.id : null,
+		added: {}
 	};
 	te_build(picture);
 }
@@ -3713,7 +3731,88 @@ function
 		}
 	);
 	box.appendChild(list);
+	box.appendChild(te_model_files(meta));
 	return (box);
+}
+
+/* THE MODEL'S PHOTOS AND FILES (DRIVERS, MANUALS): EVERY LINKED DEVICE SHOWS THEM */
+function
+	te_model_files(meta)
+{
+	const	te = app.te;
+	const	part = el("div", "te_model_files");
+	const	list = el("div", "stack");
+
+	function
+		file_of(file_id)
+	{
+		return (te.added[file_id] || app.doc.files[file_id] || {name: "?", size: 0});
+	}
+
+	meta.photos = Array.isArray(meta.photos) ? meta.photos : [];
+	meta.files = Array.isArray(meta.files) ? meta.files : [];
+	part.appendChild(el("b", "small", t(1160)));
+	part.appendChild(
+		photo_strip(
+			meta.photos,
+			async function()
+			{
+				const	file = await picture_store_pick();
+
+				if (file && app.te === te)
+				{
+					te_keep();
+					te.added[file.id] = file;
+					meta.photos.push(file.id);
+					te_model_refresh();
+				}
+			},
+			function(file_id)
+			{
+				photo_view(file_id, function() { te_keep(); meta.photos = meta.photos.filter(function(one) { return (one !== file_id); }); te_model_refresh(); });
+			}
+		)
+	);
+	part.appendChild(el("b", "small", t(833)));
+	meta.files.forEach(
+		function(file_id)
+		{
+			const	row = el("div", "file_row");
+
+			row.innerHTML = icon("file");
+			row.appendChild(el("span", null, file_of(file_id).name));
+			row.appendChild(el("small", null, size_text(file_of(file_id).size)));
+			row.appendChild(button("icon_button small", "trash", null, function() { te_keep(); meta.files = meta.files.filter(function(one) { return (one !== file_id); }); te_model_refresh(); }));
+			list.appendChild(row);
+		}
+	);
+	list.appendChild(
+		button("button wide", "plus", t(834), async function()
+		{
+			const	path = await window.qp.browse("open", t(834));
+
+			if (!path)
+				return ;
+
+			const	answer = await call("file.add", {path: path});
+
+			if (!answer.ok)
+			{
+				toast_answer(answer);
+				return ;
+			}
+
+			if (app.te !== te)
+				return ;
+
+			te_keep();
+			te.added[answer.data.id] = {id: answer.data.id, name: answer.data.name, size: answer.data.size, added: now_text()};
+			meta.files.push(answer.data.id);
+			te_model_refresh();
+		})
+	);
+	part.appendChild(list);
+	return (part);
 }
 
 /*
@@ -3992,11 +4091,13 @@ function
 	}
 
 	const	from = app.te.from ? object_of(app.te.from) : null;
+	const	added = app.te.added || {};
 	var		linked = 0;
 
 	change(
 		function()
 		{
+			Object.keys(added).forEach(function(file_id) { app.doc.files[file_id] = added[file_id]; });
 			app.doc.types[type.meta.id] = text;
 			types_load();
 

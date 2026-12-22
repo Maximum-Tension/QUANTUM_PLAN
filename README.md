@@ -158,7 +158,7 @@ A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB
 
 **Every kind of cable can have photos**: select a cable and its **How ... looks** card shows how that kind of cable really looks (an RJ45, a Profibus plug). Add one there or in **New cable**.
 
-New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A **USB stick (flash drive)** plugs into a USB-A port, with its capacity and label; its variants are a **USB Wi-Fi adapter** (its MAC and Wi-Fi standard) and a **license key (dongle)** with the software it unlocks (CODESYS, TIA Portal ...), its license number, who it is licensed to, **when it ends** (warned about like a warranty) and the PC it is used on. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
 
 ## Packs
 
@@ -226,7 +226,7 @@ A hidden partition is out of sight, not a safe: anyone with the stick and Disk M
 
 ## The Icon
 
-**Project settings > This project > Icon**: any picture, cut to a square and made 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
+**Project settings > This project > Icon**: pick any picture and **crop it before it is used**: drag it under the square frame, zoom with the wheel or the slider (zoom out for room around a logo), turn it by 90 degrees, and pick what is behind it (nothing, white or dark). The previews show it as Explorer and the recent list will; **Use this icon** makes it 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
 
 
 ## Appearance
@@ -296,6 +296,8 @@ The built-in ones are in `TYPES\`. **Catalog** in the dock shows them all by cat
 I have twenty monitors of the same model. I don't want to put the same photos and manuals on each of them, so one of them becomes a variant and the others follow it.
 
 **Right click a device on the map > Add as variant.** The type editor opens with everything from it already filled in: its brand and model as the name, its picture, its fields, its ports (the ones you took away on it stay away), its photos and its files. Change what you want and press **Save to project**.
+
+**Or make one by hand**: **New variant** (the **+**) on a type in the **Catalog** or in Library's right click box. Its **Same model** card takes its brand and model, which fields are shared and their values, and **its photos and files** (drivers, manuals). Devices of that brand and model, on the map already or later, link to it.
 
 * **It links by itself.** That device, and every other one of the same kind with **the same brand and model** (any case, any spaces), is linked to the variant. One scanned in later with SCOPE, imported, or typed in by hand links too. A new one from Library already has the brand and model in it.
 * **Linked ones share.** Their photos (with a small amber dot), files and ports come from the variant. A photo or file added on any of them goes to all of them, and a port taken away or added is taken away or added on all of them. **Shared fields** are the ones that describe the model (brand, model, size, year ...: what was filled in on it when it was made). They are amber on every linked device, and **changing one on any of them changes the variant and all of them**. Its own fields (serial number, IP, user, place, dates, notes) stay its own. **Same model** in the variant's editor says which fields are shared, and **fills in their values for the model** (size, year, a choice from its list): every linked device gets them when it is saved.
