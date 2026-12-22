@@ -3678,7 +3678,9 @@ function
 	meta.fields.filter(function(field) { return (field_sharable(field) && local(field.label)); }).forEach(
 		function(field)
 		{
+			const	line = el("div", "shared_row");
 			const	row = el("label", "shared_pick");
+			const	model_key = field.key === "brand" || field.key === "model";
 
 			field.key = field.key || te_field_key(local(field.label));
 			const	tick = el("input");
@@ -3695,15 +3697,72 @@ function
 
 					if (tick.checked)
 						meta.shared.push(field.key);
+
+					te_model_refresh();
 				}
 			);
 			row.appendChild(tick);
 			row.appendChild(el("span", null, local(field.label) || field.key));
-			list.appendChild(row);
+			line.appendChild(row);
+
+			/* SHARED: ITS VALUE FOR THE MODEL, HERE (BRAND AND MODEL ARE ABOVE) */
+			if (tick.checked && !model_key)
+				line.appendChild(te_shared_value(field));
+
+			list.appendChild(line);
 		}
 	);
 	box.appendChild(list);
 	return (box);
+}
+
+/*
+** A SHARED FIELD'S VALUE FOR THE WHOLE MODEL (ITS DEFAULT): EVERY DEVICE
+** LINKED TO THE VARIANT GETS IT WHEN IT IS SAVED. A CHOICE IS A LIST.
+*/
+function
+	te_shared_value(field)
+{
+	var		input;
+
+	if (field.type === "select" && Array.isArray(field.options))
+	{
+		const	none = el("option", null, "—");
+
+		input = el("select", "input");
+		none.value = "";
+		input.appendChild(none);
+		field.options.forEach(
+			function(one)
+			{
+				const	option = el("option", null, one);
+
+				option.value = one;
+				input.appendChild(option);
+			}
+		);
+	}
+	else
+	{
+		input = el("input", "input");
+		input.type = field.type === "number" ? "number" : "text";
+		input.placeholder = local(field.label);
+	}
+
+	input.value = typeof(field.default) === "undefined" ? "" : String(field.default);
+	input.addEventListener(
+		"change",
+		function()
+		{
+			te_keep();
+
+			if (input.value.trim() === "")
+				delete field.default;
+			else
+				field.default = field.type === "number" ? Number(input.value) : input.value.trim();
+		}
+	);
+	return (input);
 }
 
 /* WHAT ITS OBJECTS HOLD: A ROW EACH (NAME, KIND, CHOICES, ENDS ON A DATE) */

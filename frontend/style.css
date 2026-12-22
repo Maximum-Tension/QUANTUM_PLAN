@@ -1490,6 +1490,22 @@ svg.plug
 	flex-direction: column;
 }
 
+/* A SHARED FIELD: ITS TICK AND NAME, THEN ITS VALUE FOR THE MODEL */
+.shared_row
+{
+	                  gap: 10px;
+	              display: grid;
+	           min-height: 24px;
+	          align-items: center;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+}
+
+.shared_row .input
+{
+	   height: 32px;
+	font-size: 13px;
+}
+
 .shared_pick
 {
 	        gap: 8px;
