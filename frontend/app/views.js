@@ -3638,12 +3638,22 @@ function
 	return (box);
 }
 
+/* THE SAME MODEL CARD AGAIN, IN ITS PLACE (THE REST OF THE SIDE, AND WHAT IS BEING TYPED, STAY) */
+function
+	te_model_refresh()
+{
+	const	old = app.te && app.te.side ? app.te.side.querySelector(".te_model") : null;
+
+	if (old)
+		old.replaceWith(te_model_card());
+}
+
 /* A DEVICE'S VARIANT: THE BRAND AND MODEL THAT LINK OBJECTS TO IT, WHAT THEY SHARE */
 function
 	te_model_card()
 {
 	const	meta = app.te.meta;
-	const	box = card(t(1341));
+	const	box = card(t(1341), "plain te_model");
 	const	grid = el("div", "fields");
 
 	["brand", "model"].forEach(
@@ -3665,10 +3675,12 @@ function
 
 	meta.shared = Array.isArray(meta.shared) ? meta.shared : ["brand", "model"];
 	list.appendChild(el("b", "small", t(1358)));
-	meta.fields.filter(field_sharable).forEach(
+	meta.fields.filter(function(field) { return (field_sharable(field) && local(field.label)); }).forEach(
 		function(field)
 		{
 			const	row = el("label", "shared_pick");
+
+			field.key = field.key || te_field_key(local(field.label));
 			const	tick = el("input");
 
 			tick.type = "checkbox";
@@ -3720,6 +3732,9 @@ function
 
 					if (!field.key)
 						field.key = te_field_key(label.value);
+
+					/* A NEW OR RENAMED FIELD: THE "SAME ON EVERY ONE" LIST HAS IT AT ONCE */
+					te_model_refresh();
 				}
 			);
 			TE_FIELD_KINDS.forEach(

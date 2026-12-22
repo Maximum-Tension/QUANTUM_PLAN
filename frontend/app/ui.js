@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -346,6 +346,208 @@ function
 		}
 	);
 	input.addEventListener("blur", function() { finish(true); });
+}
+
+/* ****************************** SCROLL BARS ***************************** */
+
+/*
+** THE PAGE DRAWS ITS OWN SCROLL BARS: WINDOWS DRAWS ITS OWN CURSOR OVER A
+** NATIVE ONE (THE CURSOR ENGINE CAN NOT REACH IT), SO THE NATIVE ONES ARE
+** HIDDEN (style.css) AND A THIN BAR STANDS OVER WHAT THE MOUSE IS IN OR
+** WHAT SCROLLS, AS ON A PHONE. IT FADES WHEN NOTHING HAPPENS; DRAG IT TO
+** SCROLL. ONE BAR UP AND DOWN, ONE ACROSS.
+*/
+const	RAILS = {
+	layer: null,
+	bars: {},
+	box: null,
+	timer: 0,
+	drag: null
+};
+
+/* THE NEAREST ONE THAT SCROLLS, FROM node UP (NOT THE MAP: IT MOVES ITS OWN WAY) */
+function
+	rails_box_of(node)
+{
+	while (node && node.nodeType === 1 && node !== document.body)
+	{
+		if (node.id === "viewport")
+			return (null);
+
+		const	style = getComputedStyle(node);
+		const	down = /(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+		const	across = /(auto|scroll)/.test(style.overflowX) && node.scrollWidth > node.clientWidth + 1;
+
+		if (down || across)
+			return (node);
+
+		node = node.parentElement;
+	}
+
+	return (null);
+}
+
+/* THE BARS WHERE THE BOX IS NOW, AND HOW FAR IT IS SCROLLED */
+function
+	rails_place()
+{
+	const	box = RAILS.box;
+
+	["y", "x"].forEach(
+		function(axis)
+		{
+			const	bar = RAILS.bars[axis];
+			const	size = axis === "y" ? "Height" : "Width";
+			const	view = box ? box["client" + size] : 0;
+			const	whole = box ? box["scroll" + size] : 0;
+
+			if (!box || !box.isConnected || whole <= view + 1)
+			{
+				bar.hidden = true;
+				return ;
+			}
+
+			const	rect = box.getBoundingClientRect();
+			const	length = Math.max(28, view * view / whole);
+			const	at = (view - length) * (axis === "y" ? box.scrollTop : box.scrollLeft) / (whole - view);
+
+			bar.hidden = false;
+
+			if (axis === "y")
+			{
+				bar.style.left = (rect.left + box.clientLeft + box.clientWidth - 8) + "px";
+				bar.style.top = (rect.top + box.clientTop + at) + "px";
+				bar.style.width = "6px";
+				bar.style.height = length + "px";
+			}
+			else
+			{
+				bar.style.left = (rect.left + box.clientLeft + at) + "px";
+				bar.style.top = (rect.top + box.clientTop + box.clientHeight - 8) + "px";
+				bar.style.width = length + "px";
+				bar.style.height = "6px";
+			}
+		}
+	);
+}
+
+/* SHOWS THE BARS OF A BOX FOR A WHILE */
+function
+	rails_show(box)
+{
+	if (box !== RAILS.box)
+		RAILS.box = box;
+
+	rails_place();
+	RAILS.layer.classList.add("on");
+	clearTimeout(RAILS.timer);
+	RAILS.timer = setTimeout(
+		function()
+		{
+			if (!RAILS.drag && !RAILS.layer.matches(":hover") && !RAILS.layer.querySelector(".rail:hover"))
+				RAILS.layer.classList.remove("on");
+		},
+		1100
+	);
+}
+
+function
+	rails_start()
+{
+	RAILS.layer = el("div", "rails");
+	["y", "x"].forEach(
+		function(axis)
+		{
+			const	bar = el("div", "rail rail_" + axis);
+
+			bar.hidden = true;
+			bar.addEventListener(
+				"pointerdown",
+				function(event)
+				{
+					const	box = RAILS.box;
+
+					if (!box)
+						return ;
+
+					event.preventDefault();
+					bar.setPointerCapture(event.pointerId);
+					RAILS.drag = {
+						axis: axis,
+						start: axis === "y" ? event.clientY : event.clientX,
+						from: axis === "y" ? box.scrollTop : box.scrollLeft
+					};
+					bar.classList.add("held");
+				}
+			);
+			bar.addEventListener(
+				"pointermove",
+				function(event)
+				{
+					const	drag = RAILS.drag;
+					const	box = RAILS.box;
+
+					if (!drag || drag.axis !== axis || !box)
+						return ;
+
+					const	size = axis === "y" ? "Height" : "Width";
+					const	view = box["client" + size];
+					const	whole = box["scroll" + size];
+					const	length = Math.max(28, view * view / whole);
+					const	moved = (axis === "y" ? event.clientY : event.clientX) - drag.start;
+					const	to = drag.from + moved * (whole - view) / Math.max(1, view - length);
+
+					if (axis === "y")
+						box.scrollTop = to;
+					else
+						box.scrollLeft = to;
+				}
+			);
+			bar.addEventListener(
+				"pointerup",
+				function()
+				{
+					RAILS.drag = null;
+					bar.classList.remove("held");
+					rails_show(RAILS.box);
+				}
+			);
+			RAILS.bars[axis] = bar;
+			RAILS.layer.appendChild(bar);
+		}
+	);
+	document.body.appendChild(RAILS.layer);
+
+	/* WHAT THE MOUSE IS IN, AND WHAT SCROLLS (THE WHEEL, THE KEYS, A LIST THAT GROWS) */
+	document.addEventListener(
+		"mousemove",
+		function(event)
+		{
+			if (RAILS.drag || RAILS.layer.contains(event.target))
+				return ;
+
+			const	box = rails_box_of(event.target);
+
+			if (box)
+				rails_show(box);
+			else if (RAILS.box)
+			{
+				RAILS.box = null;
+				rails_place();
+			}
+		},
+		true
+	);
+	document.addEventListener(
+		"scroll",
+		function(event)
+		{
+			if (event.target && event.target.nodeType === 1 && rails_box_of(event.target) === event.target)
+				rails_show(event.target);
+		},
+		true
+	);
+	window.addEventListener("resize", rails_place);
 }
 
 /* .,,,,. #==========================================================# .,,,,. */

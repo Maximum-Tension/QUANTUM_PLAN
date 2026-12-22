@@ -591,6 +591,7 @@ async function
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
 	DOM.GET.ID("lock_button").addEventListener("click", project_lock);
 	search_start();
+	rails_start();
 
 	try
 	{

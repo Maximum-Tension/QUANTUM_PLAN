@@ -1733,6 +1733,12 @@ svg.plug
 	grid-template-columns: 1fr 1fr;
 }
 
+/* A FRAME'S TURN AND CORNER ROW UNDER ITS X, Y, W, H: THE SAME GAP AS INSIDE */
+.xywh + .xywh
+{
+	margin-top: 8px;
+}
+
 .num
 {
 	position: relative;
@@ -2033,14 +2039,15 @@ svg.plug
 	margin-bottom: 10px;
 }
 
-/* THE CATALOG: GROUPS BY CATEGORY, EACH A GRID OF CARDS */
+/* THE CATALOG: GROUPS BY CATEGORY, EACH A GRID OF CARDS (A DECK'S CARDS STAND OUT A LITTLE: NO SIDEWAYS SCROLL) */
 .type_grid
 {
 	          flex: 1;
 	       display: flex;
-	      overflow: auto;
+	      overflow: hidden auto;
 	    min-height: 0;
 	   padding-top: 8px;
+	 padding-right: 14px;
 	flex-direction: column;
 	padding-bottom: 22px;
 }
@@ -2774,23 +2781,61 @@ html[data-maximized="1"] .start
 	text-overflow: ellipsis;
 }
 
+/*
+** NO NATIVE SCROLL BARS: WINDOWS PUTS ITS OWN CURSOR OVER THEM. THE PAGE
+** DRAWS ITS OWN (ui.js, rails_start), SO THE CURSOR STAYS OURS.
+*/
+*
+{
+	scrollbar-width: none;
+}
+
 ::-webkit-scrollbar
 {
-	 width: 10px;
-	height: 10px;
+	  width: 0;
+	 height: 0;
+	display: none;
 }
 
-::-webkit-scrollbar-thumb
+.rails
 {
-	         border: 3px solid transparent;
-	     background: rgba(var(--ink), 0.12);
-	  border-radius: 10px;
-	background-clip: padding-box;
+	         inset: 0;
+	       opacity: 0;
+	       z-index: 2000;
+	      position: fixed;
+	    transition: opacity 0.25s;
+	pointer-events: none;
 }
 
-::-webkit-scrollbar-track
+.rails.on,
+.rails:has(.rail.held)
 {
-	background: transparent;
+	opacity: 1;
+}
+
+.rail
+{
+	      position: fixed;
+	    background: rgba(var(--ink), 0.28);
+	    transition: background 0.15s, width 0.15s, height 0.15s;
+	 border-radius: 6px;
+	pointer-events: auto;
+}
+
+.rails:not(.on) .rail
+{
+	pointer-events: none;
+}
+
+.rail:hover,
+.rail.held
+{
+	background: rgba(var(--ink), 0.5);
+}
+
+.rail[hidden]
+{
+	display: none;
 }
 
 @-webkit-keyframes toast_in
