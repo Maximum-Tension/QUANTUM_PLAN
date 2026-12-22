@@ -310,7 +310,7 @@ const	lang_table = {
 		1035: "\"{0}\" opens this project now.",
 		1036: "\"{0}\" will no longer open this project.",
 		1037: "Make a USB key",
-		1038: "Pick the stick. It will be ERASED: everything on it is lost. It gets one big normal partition again, plus a small hidden one for the key. Windows asks for permission.",
+		1038: "Pick the stick. It stays a normal stick you can use for anything.",
 		1039: "No USB sticks found. Plug one in and look again.",
 		1040: "Windows is on it",
 		1041: "already a key",
@@ -330,7 +330,7 @@ const	lang_table = {
 		1056: "New projects are not protected. Turn protection on later in Settings.",
 		1057: "ERASE",
 		1058: "Pick a stick.",
-		1059: "Erases a USB stick and makes it a key. One stick can open many projects.",
+		1059: "Makes a USB stick a key, without erasing it. One stick can open many projects.",
 		1060: "The old code stops working.",
 		1061: "plugged in",
 		1062: "Saves it unencrypted again.",
@@ -607,7 +607,13 @@ const	lang_table = {
 		1432: "Changes that nobody saved last time are back. Save to keep them.",
 		1433: "The shared folder can not be reached, so nobody has your last changes. Closing now loses them.",
 		1434: "Someone else is in this project. Its protection can change when you are the only one in it.",
-		1435: "Waiting for {0}..."
+		1435: "Waiting for {0}...",
+		1436: "Make the key",
+		1437: "Keep what is on it",
+		1438: "Adds one small hidden file. It only works on this stick: a copy of it opens nothing. Formatting the stick ends the key.",
+		1439: "Erase and split",
+		1440: "Everything on it is lost. The key gets its own hidden partition, so formatting the normal one does not end it. Windows asks for permission.",
+		1441: "This stick is already a key. Just add it to the project."
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -897,7 +903,7 @@ const	lang_table = {
 		1035: "\"{0}\" artık bu projeyi açıyor.",
 		1036: "\"{0}\" artık bu projeyi açmayacak.",
 		1037: "USB anahtarı yap",
-		1038: "Belleği seçin. SİLİNECEK: üzerindeki her şey gider. Yeniden büyük normal bir bölüm, artı anahtar için küçük gizli bir bölüm alır. Windows izin ister.",
+		1038: "Belleği seçin. Her iş için kullanabileceğiniz normal bir bellek olarak kalır.",
 		1039: "USB bellek bulunamadı. Birini takıp yeniden bakın.",
 		1040: "Windows bunun üzerinde",
 		1041: "zaten anahtar",
@@ -917,7 +923,7 @@ const	lang_table = {
 		1056: "Yeni projeler korumasızdır. Korumayı sonra Ayarlar'dan açın.",
 		1057: "SİL",
 		1058: "Bir bellek seçin.",
-		1059: "Bir USB belleği siler ve anahtar yapar. Bir bellek birçok projeyi açabilir.",
+		1059: "Bir USB belleği silmeden anahtar yapar. Bir bellek birçok projeyi açabilir.",
 		1060: "Eski kod çalışmaz olur.",
 		1061: "takılı",
 		1062: "Yeniden şifresiz kaydeder.",
@@ -1194,6 +1200,12 @@ const	lang_table = {
 		1432: "Geçen sefer kaydedilmeyen değişiklikler geri geldi. Kalmaları için kaydedin.",
 		1433: "Paylaşılan klasöre ulaşılamıyor, son değişiklikleriniz kimsede yok. Şimdi kapatırsanız kaybolurlar.",
 		1434: "Projede başka biri var. Koruma ayarları yalnızca tek başınıza olduğunuzda değişir.",
-		1435: "{0} bekleniyor..."
+		1435: "{0} bekleniyor...",
+		1436: "Anahtar yap",
+		1437: "İçindekiler kalsın",
+		1438: "Küçük bir gizli dosya ekler. Yalnızca bu bellekte çalışır: kopyası hiçbir şey açmaz. Bellek biçimlendirilirse anahtar biter.",
+		1439: "Sil ve böl",
+		1440: "Üzerindeki her şey gider. Anahtar kendi gizli bölümünü alır, normal bölümü biçimlendirmek onu bitirmez. Windows izin ister.",
+		1441: "Bu bellek zaten anahtar. Projeye eklemeniz yeterli."
 	} /* tr */
 };

@@ -3253,8 +3253,9 @@ async function
 }
 
 /*
-** MAKES A USB STICK A KEY: PICK THE STICK, WHOSE IT IS, TYPE "ERASE". THE
-** EXE CHECKS IT IS STILL THE SAME STICK, ASKS WINDOWS (UAC), RUNS DISKPART.
+** MAKES A USB STICK A KEY: PICK THE STICK AND SAY WHOSE IT IS. WHAT IS ON IT
+** STAYS (ONE HIDDEN FILE IS ADDED), OR IT IS ERASED AND SPLIT: ONLY THEN
+** "ERASE" IS TYPED AND WINDOWS ASKS (UAC). THE EXE CHECKS IT IS THE SAME STICK.
 */
 async function
 	usb_make()
@@ -3266,7 +3267,11 @@ async function
 	const	confirm = el("input", "input");
 	const	error = el("div", "form_error");
 	const	word = t(1057);
+	const	ways = el("div", "stick_list");
+	const	sure = el("div", "stack");
 	var		picked = null;
+	var		erase = false;
+	var		go = null;
 
 	if (!answer.ok)
 	{
@@ -3317,17 +3322,48 @@ async function
 	confirm.placeholder = word;
 	body.appendChild(el("label", "muted", t(1042)));
 	body.appendChild(label);
-	body.appendChild(el("label", "muted", t(1044, word)));
-	body.appendChild(confirm);
+
+	/* WHAT HAPPENS TO THE STICK */
+	[[false, 1437, 1438], [true, 1439, 1440]].forEach(
+		function(way)
+		{
+			const	row = button("stick_row" + (way[0] === erase ? " active" : ""), way[0] ? "trash" : "shield", null, null);
+			const	text = el("div");
+
+			text.appendChild(el("b", null, t(way[1])));
+			text.appendChild(el("small", null, t(way[2])));
+			row.appendChild(text);
+			row.addEventListener(
+				"click",
+				function()
+				{
+					erase = way[0];
+					ways.querySelectorAll(".stick_row").forEach(function(other) { DOM.CLASS.REMOVE(other, "active"); });
+					DOM.CLASS.ADD(row, "active");
+					sure.hidden = !erase;
+					error.textContent = "";
+					go.className = "button " + (erase ? "danger" : "primary");
+					go.querySelector("span").textContent = t(erase ? 1045 : 1436);
+				}
+			);
+			ways.appendChild(row);
+		}
+	);
+	body.appendChild(ways);
+	sure.hidden = true;
+	sure.appendChild(el("label", "muted", t(1044, word)));
+	sure.appendChild(confirm);
+	body.appendChild(sure);
 	body.appendChild(error);
-	modal_open({
+
+	const	box = modal_open({
 		title: t(1037),
 		body: body,
 		buttons: [
 			{text: t(901), run: function() { modal_close(); }},
 			{
-				text: t(1045),
-				kind: "danger",
+				text: t(1436),
+				kind: "primary",
 				run: async function()
 				{
 					error.textContent = "";
@@ -3344,15 +3380,24 @@ async function
 						return ;
 					}
 
-					if (confirm.value.trim().toUpperCase() !== word.toUpperCase())
+					if (erase && confirm.value.trim().toUpperCase() !== word.toUpperCase())
 					{
 						error.textContent = t(1044, word);
 						return ;
 					}
 
-					error.textContent = t(1046);
+					if (!erase && picked.key)
+					{
+						error.textContent = t(1441);
+						return ;
+					}
 
-					const	made = await call("usb.prepare", {disk: picked.disk, name: picked.name, size: picked.size, label: label.value.trim()});
+					error.textContent = erase ? t(1046) : "";
+					go.disabled = true;
+
+					const	made = await call("usb.prepare", {disk: picked.disk, name: picked.name, size: picked.size, label: label.value.trim(), mode: erase ? "erase" : "keep"});
+
+					go.disabled = false;
 
 					if (!made.ok)
 					{
@@ -3367,6 +3412,8 @@ async function
 			}
 		]
 	});
+
+	go = box.querySelector(".modal_foot .button:last-child");
 }
 
 /* THE "PROTECTION" CARD OF THE SETTINGS: FILLED WHEN project.keys ANSWERS */

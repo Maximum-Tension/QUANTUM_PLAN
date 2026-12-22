@@ -251,9 +251,16 @@ Changing the password, a new recovery code, adding or removing a USB key: each o
 
 ### Making A USB Key
 
-**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on), asks whose key it is and wants `ERASE` typed. Windows asks for permission, then DiskPart **erases the stick**, gives it one big normal exFAT partition again and a small hidden `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. **One stick can open every project** you add it to. Reading it needs no administrator.
+**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on) and asks whose key it is. **One stick can open every project** you add it to, and reading it needs no administrator. There are two ways:
 
-> **Try it on a spare stick first.** It needs Windows 10 1703 or newer (sticks with more than one partition), and some cheap sticks refuse GPT.
+* **Keep what is on it.** Nothing is erased and Windows asks nothing: one small hidden file, `QPKEY.BIN`, is added. Its secret only works together with **that stick's own serial numbers**, so the file copied to another stick or a disk opens nothing. Formatting the stick, or deleting the file, ends the key.
+* **Erase and split.** The stick is erased (`ERASE` has to be typed, and Windows asks for permission) and DiskPart gives it one big normal exFAT partition again and a small `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. Formatting the normal partition does not end the key.
+
+Splitting without erasing is not possible on most sticks: Windows can shrink only NTFS, and sticks are exFAT or FAT32.
+
+> **Whoever holds the stick holds the key**, both ways, as with a door key. Lost one? Remove it from the project's keys.
+>
+> **Erase and split** needs Windows 10 1703 or newer (sticks with more than one partition), and some cheap sticks refuse GPT.
 
 A hidden partition is out of sight, not a safe: anyone with the stick and Disk Management can copy the key. Keep the sticks like keys.
 

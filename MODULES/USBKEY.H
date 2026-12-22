@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -16,14 +16,19 @@
 |*|                               THE USB KEYS                               |*|
 |*|__________________________________________________________________________|*|
 |*|             ________                                                     |*|
-|*| A USB KEY IS A NORMAL USB STICK WITH A SMALL SECOND PARTITION THAT HAS   |*|
-|*| NO DRIVE LETTER, SO EXPLORER DOES NOT SHOW IT. ITS LABEL IS "QPKEY" AND  |*|
-|*| IT HOLDS ONE FILE, QPKEY.BIN: THE KEY'S ID, ITS SECRET AND ITS OWNER'S   |*|
-|*| NAME. THE REST OF THE STICK STAYS A NORMAL STICK.                        |*|
+|*| A USB KEY IS A NORMAL USB STICK WITH ONE SMALL HIDDEN FILE, QPKEY.BIN:   |*|
+|*| THE KEY'S ID, ITS SECRET AND ITS OWNER'S NAME. IT IS MADE IN TWO WAYS:   |*|
 |*|                                                                          |*|
-|*| WINDOWS STILL MOUNTS A VOLUME WITHOUT A LETTER (\\?\Volume{...}\), SO    |*|
-|*| READING THE KEY NEEDS NO ADMINISTRATOR. MAKING ONE DOES: THE STICK IS    |*|
-|*| ERASED AND SPLIT BY DISKPART, STARTED WITH A UAC PROMPT.                 |*|
+|*| KEEP: THE FILE IS PUT NEXT TO WHAT IS ALREADY ON THE STICK. NOTHING IS   |*|
+|*| ERASED, NO ADMINISTRATOR. THE SECRET ONLY WORKS TOGETHER WITH THE STICK'S|*|
+|*| OWN SERIAL NUMBERS: THE FILE COPIED TO ANOTHER STICK OR A DISK IS NOT    |*|
+|*| A KEY. FORMATTING THE STICK, OR DELETING THE FILE, ENDS THE KEY.         |*|
+|*|                                                                          |*|
+|*| ERASE: THE STICK IS ERASED AND SPLIT BY DISKPART (UAC): A BIG NORMAL     |*|
+|*| PARTITION, AND A SMALL ONE LABELED "QPKEY" WITH NO DRIVE LETTER, SO      |*|
+|*| EXPLORER DOES NOT SHOW IT. WINDOWS STILL MOUNTS IT (\\?\Volume{...}\), SO|*|
+|*| READING IT NEEDS NO ADMINISTRATOR. (WINDOWS CAN MAKE ROOM WITHOUT ERASING|*|
+|*| ONLY ON NTFS, AND STICKS ARE exFAT OR FAT32.)                            |*|
 |*|                                                                          |*|
 |*| ONE STICK IS ONE KEY FOR EVERY PROJECT: A PROJECT KEEPS A "SLOT" FOR     |*|
 |*| EACH KEY THAT MAY OPEN IT (PROJECT.H).                                   |*|
@@ -32,12 +37,12 @@
 |* :                                                                        : *|
 |* :  v [QPKEY.BIN: 96 BYTES]                                               : *|
 |* : 1|                                                                     : *|
-|* : 2| 0  8  "QPKEY" 0 0 1   THE MAGIC                                     : *|
+|* : 2| 0  8  "QPKEY" 0 0 1   THE MAGIC. LAST BYTE 1: ERASE, 2: KEEP       : *|
 |* : 3| 8  16 ID              THE SAME IN EVERY PROJECT IT OPENS            : *|
 |* : 4| 24 32 SECRET          RANDOM, NEVER LEAVES THE EXE                  : *|
 |* : 5| 56 32 LABEL           THE OWNER'S NAME, UTF-8, ZERO FILLED          : *|
 |* : 6| 88 4  CRC32           OF THE 88 BYTES BEFORE IT                     : *|
-|* : 7| 92 4  ZERO                                                          : *|
+|* : 7| 92 4  ZERO; KEEP: CRC32 OF THE SECRET JOINED WITH THIS STICK       : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -56,6 +61,9 @@
 /******* "^^^^^^^^^"
  * static void	CRYPTO_WIPE(void *, size_t);
  * static int	CRYPTO_RANDOM(unsigned char *, ULONG);
+ * static int	CRYPTO_DERIVE(
+ * 	const char *, const unsigned char *, ULONG, unsigned char *
+ * );
  */
 #include <winioctl.h>
 /******* "^^^^^^^^^^"
@@ -83,6 +91,8 @@
 #define USBKEY_DISKS 32 /* \\.\PhysicalDrive0 ... 31 */
 #define USBKEY_HIDDEN_MB 64 /* THE SIZE OF THE "QPKEY" PARTITION */
 #define USBKEY_SMALLEST_MB 256 /* A SMALLER STICK IS NOT USED */
+#define USBKEY_SERIAL 160 /* A STICK'S SERIAL NUMBERS, AS TEXT */
+#define USBKEY_ROUNDS 1000 /* THE SECRET IS ALREADY RANDOM */
 #define USBKEY_WAIT_MS 300000 /* DISKPART: AT MOST 5 MINUTES */
 
 static const unsigned char	G_USBKEY_MAGIC[8] = {
@@ -105,6 +115,9 @@ typedef struct S_USBDISK
 	int					SYSTEM; /* WINDOWS IS ON IT: NEVER TOUCHED */
 	int					HAS_KEY;
 }	S_USBDISK;
+
+/* CALLED FOR A VOLUME: ITS PATH, ITS DISK, 1 = THE "QPKEY" PARTITION, DATA */
+typedef void	(*T_USBKEY_EACH)(const WCHAR *, DWORD, int, void *);
 /* ***************************** [^] STATE [^] ****************************** */
 
 /* *************************** [v] SMALL HELPERS [v] ************************ */
@@ -134,23 +147,92 @@ static DWORD
 	return (CRC ^ 0XFFFFFFFF);
 }
 
-/* 1 = THE 96 BYTES ARE A KEY FILE; KEY IS FILLED */
+/*
+ * A "KEEP" KEY: THE SECRET IN THE FILE JOINED WITH THE STICK'S SERIAL NUMBERS
+ * IS THE SECRET THAT OPENS PROJECTS. ANOTHER STICK MAKES ANOTHER SECRET.
+ */
 static int
-	LOCALFUNCTION__USBKEY_PARSE(const unsigned char *FILE, S_USBKEY *KEY)
+	LOCALFUNCTION__USBKEY_JOIN(
+		const unsigned char *FILE,
+		const char *SERIAL,
+		unsigned char *SECRET
+	)
 {
-	DWORD	CRC;
+	char	TEXT[USBKEY_SECRET * 2 + USBKEY_SERIAL + 8];
+	int		INDEX;
+	int		OK;
 
-	CRC = (DWORD)FILE[88] | ((DWORD)FILE[89] << 8) |
-		((DWORD)FILE[90] << 16) | ((DWORD)FILE[91] << 24);
+	for (INDEX = 0; INDEX < USBKEY_SECRET; INDEX++)
+		snprintf(TEXT + INDEX * 2, 3, "%02x", FILE[24 + INDEX]);
 
-	if (
-		(memcmp(FILE, G_USBKEY_MAGIC, 8) != 0) ||
-		(LOCALFUNCTION__USBKEY_CRC(FILE, 88) != CRC)
+	snprintf(
+		TEXT + USBKEY_SECRET * 2,
+		sizeof(TEXT) - USBKEY_SECRET * 2,
+		"|%s",
+		SERIAL
+	);
+	OK = CRYPTO_DERIVE(TEXT, FILE + 8, USBKEY_ROUNDS, SECRET);
+	CRYPTO_WIPE(TEXT, sizeof(TEXT));
+	return (OK);
+}
+
+static void
+	LOCALFUNCTION__USBKEY_PUT32(unsigned char *AT, DWORD VALUE)
+{
+	AT[0] = (unsigned char)(VALUE & 0XFF);
+	AT[1] = (unsigned char)((VALUE >> 8) & 0XFF);
+	AT[2] = (unsigned char)((VALUE >> 16) & 0XFF);
+	AT[3] = (unsigned char)((VALUE >> 24) & 0XFF);
+}
+
+static DWORD
+	LOCALFUNCTION__USBKEY_GET32(const unsigned char *AT)
+{
+	return (
+		(DWORD)AT[0] |
+		((DWORD)AT[1] << 8) |
+		((DWORD)AT[2] << 16) |
+		((DWORD)AT[3] << 24)
+	);
+}
+
+/*
+ * 1 = THE 96 BYTES ARE A KEY; KEY IS FILLED. SERIAL IS NULL FOR THE "QPKEY"
+ * PARTITION; ANYWHERE ELSE THE FILE MUST BE THE ONE MADE FOR THIS STICK.
+ */
+static int
+	LOCALFUNCTION__USBKEY_PARSE(
+		const unsigned char *FILE,
+		const char *SERIAL,
+		S_USBKEY *KEY
+	)
+{	if (
+		(memcmp(FILE, G_USBKEY_MAGIC, 7) != 0) ||
+		((SERIAL == NULL) && (FILE[7] != 1)) ||
+		((SERIAL != NULL) && (FILE[7] != 2)) ||
+		(
+			LOCALFUNCTION__USBKEY_CRC(FILE, 88) !=
+			LOCALFUNCTION__USBKEY_GET32(FILE + 88)
+		)
 	)
 		return (0);
 
 	memcpy(KEY->ID, FILE + 8, USBKEY_ID);
-	memcpy(KEY->SECRET, FILE + 24, USBKEY_SECRET);
+
+	if (SERIAL == NULL)
+		memcpy(KEY->SECRET, FILE + 24, USBKEY_SECRET);
+	else if (
+		!LOCALFUNCTION__USBKEY_JOIN(FILE, SERIAL, KEY->SECRET) ||
+		(
+			LOCALFUNCTION__USBKEY_CRC(KEY->SECRET, USBKEY_SECRET) !=
+			LOCALFUNCTION__USBKEY_GET32(FILE + 92)
+		)
+	)
+	{
+		CRYPTO_WIPE(KEY, sizeof(*KEY));
+		return (0);
+	}
+
 	memcpy(KEY->LABEL, FILE + 56, USBKEY_LABEL);
 	KEY->LABEL[USBKEY_LABEL] = '\0';
 	return (1);
@@ -197,14 +279,117 @@ static int
 }
 
 /*
- * CALLS EACH(VOLUME, DISK, USERDATA) FOR EVERY MOUNTED VOLUME LABELED
- * "QPKEY". VOLUME IS ITS \\?\Volume{...}\ PATH, WITH THE BACKSLASH.
+ * 1 = THE DISK IS ON USB. SERIAL (USBKEY_SERIAL BYTES, MAY BE NULL) GETS THE
+ * NUMBER ITS MAKER GAVE IT, WITHOUT SPACES; "" WHEN IT HAS NONE.
+ */
+static int
+	LOCALFUNCTION__USBKEY_ON_USB(DWORD NUMBER, char *SERIAL)
+{
+	STORAGE_PROPERTY_QUERY		QUERY;
+	STORAGE_DEVICE_DESCRIPTOR	*DESCRIPTOR;
+	unsigned char				BUFFER[1024];
+	WCHAR						PATH[64];
+	HANDLE						DISK;
+	DWORD						BYTES;
+	DWORD						AT;
+	size_t						LENGTH;
+	int							OK;
+
+	swprintf(PATH, 64, L"\\\\.\\PhysicalDrive%lu", NUMBER);
+	DISK = CreateFileW(
+		PATH,
+		0,
+		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		NULL,
+		OPEN_EXISTING,
+		0,
+		NULL
+	);
+
+	if (DISK == INVALID_HANDLE_VALUE)
+		return (0);
+
+	memset(&QUERY, 0, sizeof(QUERY));
+	memset(BUFFER, 0, sizeof(BUFFER));
+	QUERY.PropertyId = StorageDeviceProperty;
+	QUERY.QueryType = PropertyStandardQuery;
+	OK = DeviceIoControl(
+		DISK,
+		IOCTL_STORAGE_QUERY_PROPERTY,
+		&QUERY,
+		sizeof(QUERY),
+		BUFFER,
+		sizeof(BUFFER) - 1,
+		&BYTES,
+		NULL
+	);
+	CloseHandle(DISK);
+	DESCRIPTOR = (STORAGE_DEVICE_DESCRIPTOR *)BUFFER;
+
+	if (!OK || (DESCRIPTOR->BusType != BusTypeUsb))
+		return (0);
+
+	if (SERIAL == NULL)
+		return (1);
+
+	LENGTH = 0;
+	AT = DESCRIPTOR->SerialNumberOffset;
+
+	if ((AT != 0) && (AT < sizeof(BUFFER)))
+	{
+		for (; (BUFFER[AT] != '\0') && (LENGTH < 128); AT++)
+			if ((BUFFER[AT] > ' ') && (BUFFER[AT] < 127))
+				SERIAL[LENGTH++] = (char)BUFFER[AT];
+	}
+
+	SERIAL[LENGTH] = '\0';
+	return (1);
+}
+
+/*
+ * WHAT A "KEEP" KEY IS TIED TO: THE STICK'S OWN SERIAL NUMBER, AND THE ONE
+ * WINDOWS GAVE ITS PARTITION WHEN IT WAS FORMATTED (CHEAP STICKS SHARE THE
+ * FIRST ONE, OR HAVE NONE). 0 = NOT A USB STICK.
+ */
+static int
+	LOCALFUNCTION__USBKEY_SERIAL_OF(
+		const WCHAR *VOLUME,
+		DWORD DISK,
+		char *SERIAL
+	)
+{
+	DWORD	NUMBER;
+
+	if (
+		!LOCALFUNCTION__USBKEY_ON_USB(DISK, SERIAL) ||
+		!GetVolumeInformationW(
+			VOLUME,
+			NULL,
+			0,
+			&NUMBER,
+			NULL,
+			NULL,
+			NULL,
+			0
+		)
+	)
+		return (0);
+
+	snprintf(
+		SERIAL + strlen(SERIAL),
+		USBKEY_SERIAL - strlen(SERIAL),
+		"|%08lx",
+		NUMBER
+	);
+	return (1);
+}
+
+/*
+ * CALLS EACH FOR EVERY MOUNTED VOLUME WHOSE DISK IS KNOWN. ITS PATH IS
+ * \\?\Volume{...}\, WITH THE BACKSLASH.
  */
 static void
-	LOCALFUNCTION__USBKEY_VOLUMES(
-		void (*EACH)(const WCHAR *, DWORD, void *),
-		void *USERDATA
-	)
+	LOCALFUNCTION__USBKEY_VOLUMES(T_USBKEY_EACH EACH, void *USERDATA)
 {
 	WCHAR	VOLUME[MAX_PATH];
 	WCHAR	LABEL[MAX_PATH + 1];
@@ -237,8 +422,7 @@ static void
 				NULL,
 				NULL,
 				0
-			) ||
-			(lstrcmpiW(LABEL, L"QPKEY") != 0)
+			)
 		)
 			continue ;
 
@@ -253,7 +437,8 @@ static void
 			VOLUME[LENGTH - 1] = L'\\';
 		}
 
-		EACH(VOLUME, DISK, USERDATA);
+		if (DISK != 0XFFFFFFFF)
+			EACH(VOLUME, DISK, lstrcmpiW(LABEL, L"QPKEY") == 0, USERDATA);
 	}
 	while (FindNextVolumeW(FIND, VOLUME, MAX_PATH));
 
@@ -271,19 +456,34 @@ typedef struct S_USBKEY_FOUND
 }	S_USBKEY_FOUND;
 
 static void
-	LOCALFUNCTION__USBKEY_READ_ONE(const WCHAR *VOLUME, DWORD DISK, void *DATA)
+	LOCALFUNCTION__USBKEY_READ_ONE(
+		const WCHAR *VOLUME,
+		DWORD DISK,
+		int HIDDEN,
+		void *DATA
+	)
 {
 	S_USBKEY_FOUND	*FOUND;
+	char			SERIAL[USBKEY_SERIAL];
+	const char		*TIED;
 	WCHAR			PATH[MAX_PATH + 16];
 	unsigned char	FILE[USBKEY_FILE];
 	HANDLE			HANDLE_OF;
 	DWORD			READ;
 
-	(void)DISK;
 	FOUND = (S_USBKEY_FOUND *)DATA;
+	TIED = NULL;
 
 	if (FOUND->COUNT >= FOUND->MAX)
 		return ;
+
+	if (!HIDDEN)
+	{
+		if (!LOCALFUNCTION__USBKEY_SERIAL_OF(VOLUME, DISK, SERIAL))
+			return ;
+
+		TIED = SERIAL;
+	}
 
 	swprintf(PATH, MAX_PATH + 16, L"%lsQPKEY.BIN", VOLUME);
 	HANDLE_OF = CreateFileW(
@@ -302,7 +502,11 @@ static void
 	if (
 		ReadFile(HANDLE_OF, FILE, USBKEY_FILE, &READ, NULL) &&
 		(READ == USBKEY_FILE) &&
-		LOCALFUNCTION__USBKEY_PARSE(FILE, &FOUND->LIST[FOUND->COUNT])
+		LOCALFUNCTION__USBKEY_PARSE(
+			FILE,
+			TIED,
+			&FOUND->LIST[FOUND->COUNT]
+		)
 	)
 		FOUND->COUNT++;
 
@@ -326,14 +530,29 @@ static int
 
 /* ***************************** [v] STICKS [v] ***************************** */
 static void
-	LOCALFUNCTION__USBKEY_MARK(const WCHAR *VOLUME, DWORD DISK, void *DATA)
+	LOCALFUNCTION__USBKEY_MARK(
+		const WCHAR *VOLUME,
+		DWORD DISK,
+		int HIDDEN,
+		void *DATA
+	)
 {
-	S_USBDISK	*ONE;
+	S_USBDISK		*ONE;
+	S_USBKEY		KEY;
+	S_USBKEY_FOUND	FOUND;
 
-	(void)VOLUME;
 	ONE = (S_USBDISK *)DATA;
 
-	if (DISK == ONE->NUMBER)
+	if (DISK != ONE->NUMBER)
+		return ;
+
+	FOUND.LIST = &KEY;
+	FOUND.MAX = 1;
+	FOUND.COUNT = 0;
+	LOCALFUNCTION__USBKEY_READ_ONE(VOLUME, DISK, HIDDEN, &FOUND);
+	CRYPTO_WIPE(&KEY, sizeof(KEY));
+
+	if (HIDDEN || (FOUND.COUNT > 0))
 		ONE->HAS_KEY = 1;
 }
 
@@ -641,25 +860,39 @@ static void
 typedef struct S_USBKEY_WAIT
 {
 	DWORD	DISK;
+	int		HIDDEN; /* WHICH ONE: "QPKEY", OR THE FIRST NORMAL ONE */
 	WCHAR	VOLUME[MAX_PATH];
 }	S_USBKEY_WAIT;
 
 static void
-	LOCALFUNCTION__USBKEY_FIND(const WCHAR *VOLUME, DWORD DISK, void *DATA)
+	LOCALFUNCTION__USBKEY_FIND(
+		const WCHAR *VOLUME,
+		DWORD DISK,
+		int HIDDEN,
+		void *DATA
+	)
 {
 	S_USBKEY_WAIT	*WAIT;
 
 	WAIT = (S_USBKEY_WAIT *)DATA;
 
-	if (DISK == WAIT->DISK)
+	if (
+		(DISK == WAIT->DISK) &&
+		(HIDDEN == WAIT->HIDDEN) &&
+		(WAIT->VOLUME[0] == L'\0')
+	)
 		wcscpy(WAIT->VOLUME, VOLUME);
 }
 
-/* WRITES A NEW QPKEY.BIN INTO VOLUME. KEY GETS ITS ID AND SECRET */
+/*
+ * WRITES A NEW QPKEY.BIN INTO VOLUME. KEY GETS ITS ID AND SECRET. SERIAL TIES
+ * IT TO THE STICK (KEEP), NULL FOR THE "QPKEY" PARTITION.
+ */
 static int
 	LOCALFUNCTION__USBKEY_WRITE(
 		const WCHAR *VOLUME,
 		const char *LABEL,
+		const char *SERIAL,
 		S_USBKEY *KEY
 	)
 {
@@ -667,7 +900,7 @@ static int
 	WCHAR			PATH[MAX_PATH + 16];
 	HANDLE			HANDLE_OF;
 	DWORD			WRITTEN;
-	DWORD			CRC;
+	DWORD			ERROR_CODE;
 	int				OK;
 
 	memset(FILE, 0, sizeof(FILE));
@@ -678,11 +911,24 @@ static int
 		return (0);
 
 	strncpy((char *)FILE + 56, LABEL, USBKEY_LABEL);
-	CRC = LOCALFUNCTION__USBKEY_CRC(FILE, 88);
-	FILE[88] = (unsigned char)(CRC & 0XFF);
-	FILE[89] = (unsigned char)((CRC >> 8) & 0XFF);
-	FILE[90] = (unsigned char)((CRC >> 16) & 0XFF);
-	FILE[91] = (unsigned char)((CRC >> 24) & 0XFF);
+
+	if (SERIAL != NULL)
+	{
+		FILE[7] = 2;
+
+		if (!LOCALFUNCTION__USBKEY_JOIN(FILE, SERIAL, KEY->SECRET))
+			return (0);
+
+		LOCALFUNCTION__USBKEY_PUT32(
+			FILE + 92,
+			LOCALFUNCTION__USBKEY_CRC(KEY->SECRET, USBKEY_SECRET)
+		);
+	}
+
+	LOCALFUNCTION__USBKEY_PUT32(
+		FILE + 88,
+		LOCALFUNCTION__USBKEY_CRC(FILE, 88)
+	);
 	swprintf(PATH, MAX_PATH + 16, L"%lsQPKEY.BIN", VOLUME);
 	SetFileAttributesW(PATH, FILE_ATTRIBUTE_NORMAL);
 	HANDLE_OF = CreateFileW(
@@ -697,24 +943,85 @@ static int
 
 	if (HANDLE_OF == INVALID_HANDLE_VALUE)
 	{
+		ERROR_CODE = GetLastError();
 		CRYPTO_WIPE(FILE, sizeof(FILE));
+		CRYPTO_WIPE(KEY, sizeof(*KEY));
+		SetLastError(ERROR_CODE);
 		return (0);
 	}
 
 	OK = WriteFile(HANDLE_OF, FILE, USBKEY_FILE, &WRITTEN, NULL) &&
 		(WRITTEN == USBKEY_FILE) &&
 		FlushFileBuffers(HANDLE_OF);
+	ERROR_CODE = GetLastError();
 	CloseHandle(HANDLE_OF);
-	OK = OK && LOCALFUNCTION__USBKEY_PARSE(FILE, KEY);
+	OK = OK && LOCALFUNCTION__USBKEY_PARSE(FILE, SERIAL, KEY);
 	CRYPTO_WIPE(FILE, sizeof(FILE));
+	SetLastError(ERROR_CODE);
 	return (OK);
 }
 
+/* {id, label}: THE KEY THAT WAS MADE. IT IS WIPED */
+static char *
+	LOCALFUNCTION__USBKEY_ANSWER(S_USBKEY *KEY, const char *LABEL)
+{
+	char	ID_TEXT[USBKEY_ID * 2 + 1];
+	int		INDEX;
+	S_JSON	JSON;
+
+	for (INDEX = 0; INDEX < USBKEY_ID; INDEX++)
+		snprintf(ID_TEXT + INDEX * 2, 3, "%02x", KEY->ID[INDEX]);
+
+	CRYPTO_WIPE(KEY, sizeof(*KEY));
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "id");
+	JSON_STRING(&JSON, ID_TEXT);
+	JSON_KEY(&JSON, "label");
+	JSON_STRING(&JSON, LABEL);
+	JSON_OBJECT_END(&JSON);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* KEEP: THE KEY GOES NEXT TO WHAT IS ON THE STICK. NOTHING ELSE IS TOUCHED */
+static char *
+	LOCALFUNCTION__USBKEY_KEEP(const S_USBDISK *ONE, const char *LABEL)
+{
+	S_USBKEY		KEY;
+	S_USBKEY_WAIT	WAIT;
+	char			SERIAL[USBKEY_SERIAL];
+	char			*ANSWER;
+
+	/* A NEW KEY OVER THE OLD ONE WOULD SHUT IT OUT OF ITS PROJECTS */
+	if (ONE->HAS_KEY)
+		return (ANSWER_FAIL("has_key", "This stick is already a key: add it "
+			"to the project, there is no need to make it again"));
+
+	memset(&WAIT, 0, sizeof(WAIT));
+	WAIT.DISK = ONE->NUMBER;
+	LOCALFUNCTION__USBKEY_VOLUMES(&LOCALFUNCTION__USBKEY_FIND, &WAIT);
+
+	if (
+		(WAIT.VOLUME[0] == L'\0') ||
+		!LOCALFUNCTION__USBKEY_SERIAL_OF(WAIT.VOLUME, WAIT.DISK, SERIAL)
+	)
+		return (ANSWER_FAIL("format", "The stick is not formatted"));
+
+	if (!LOCALFUNCTION__USBKEY_WRITE(WAIT.VOLUME, LABEL, SERIAL, &KEY))
+	{
+		ANSWER = ANSWER_FAIL_WINDOWS("write", "Key", GetLastError());
+		return (ANSWER);
+	}
+
+	return (LOCALFUNCTION__USBKEY_ANSWER(&KEY, LABEL));
+}
+
 /*
- * usb.prepare {disk, name, size, label}: ERASES THE STICK AND MAKES IT A
- * KEY. DISK, NAME AND SIZE MUST STILL BE WHAT usb.list SHOWED (THE NUMBERS
- * MOVE WHEN STICKS ARE PULLED OUT), IT MUST BE USB AND WINDOWS MUST NOT BE
- * ON IT. LABEL IS THE OWNER'S NAME. ANSWERS {id, label}.
+ * usb.prepare {disk, name, size, label, mode}: MAKES THE STICK A KEY. MODE
+ * "erase" ERASES AND SPLITS IT; ANYTHING ELSE KEEPS WHAT IS ON IT. DISK,
+ * NAME AND SIZE MUST STILL BE WHAT usb.list SHOWED (THE NUMBERS MOVE WHEN
+ * STICKS ARE PULLED OUT), IT MUST BE USB AND WINDOWS MUST NOT BE ON IT.
+ * LABEL IS THE OWNER'S NAME. ANSWERS {id, label}.
  */
 static char *
 	USBKEY_PREPARE(wv_value *ARGS)
@@ -725,14 +1032,11 @@ static char *
 	WCHAR			FOLDER[MAX_PATH];
 	WCHAR			SCRIPT[MAX_PATH + 32];
 	WCHAR			LOG[MAX_PATH + 32];
-	char			ID_TEXT[USBKEY_ID * 2 + 1];
 	char			TEXT[1200];
 	const char		*NAME;
 	const char		*LABEL;
 	DWORD			CODE;
 	DWORD			TRIES;
-	int				INDEX;
-	S_JSON			JSON;
 
 	NAME = TEXT_OR(ARG_STRING(ARGS, "name"), "");
 	LABEL = TEXT_OR(ARG_STRING(ARGS, "label"), "");
@@ -753,6 +1057,9 @@ static char *
 
 	if (ONE.SYSTEM)
 		return (ANSWER_FAIL("system", "Windows is on that disk"));
+
+	if (strcmp(TEXT_OR(ARG_STRING(ARGS, "mode"), "keep"), "erase") != 0)
+		return (LOCALFUNCTION__USBKEY_KEEP(&ONE, LABEL));
 
 	if (ONE.SIZE / (1024 * 1024) < USBKEY_SMALLEST_MB)
 		return (ANSWER_FAIL("small", "The stick is too small (256 MB)"));
@@ -793,6 +1100,7 @@ static char *
 	/* WINDOWS MOUNTS THE NEW "QPKEY" VOLUME A MOMENT LATER */
 	memset(&WAIT, 0, sizeof(WAIT));
 	WAIT.DISK = ONE.NUMBER;
+	WAIT.HIDDEN = 1;
 
 	for (TRIES = 0; (TRIES < 40) && (WAIT.VOLUME[0] == L'\0'); TRIES++)
 	{
@@ -804,24 +1112,13 @@ static char *
 
 	if (
 		(WAIT.VOLUME[0] == L'\0') ||
-		!LOCALFUNCTION__USBKEY_WRITE(WAIT.VOLUME, LABEL, &KEY)
+		!LOCALFUNCTION__USBKEY_WRITE(WAIT.VOLUME, LABEL, NULL, &KEY)
 	)
 		return (ANSWER_FAIL("write", "The stick was split, but the key "
 			"could not be written on it. Pull it out, plug it in, and "
 			"try again"));
 
-	for (INDEX = 0; INDEX < USBKEY_ID; INDEX++)
-		snprintf(ID_TEXT + INDEX * 2, 3, "%02x", KEY.ID[INDEX]);
-
-	CRYPTO_WIPE(&KEY, sizeof(KEY));
-	JSON_INIT(&JSON);
-	JSON_OBJECT_BEGIN(&JSON);
-	JSON_KEY(&JSON, "id");
-	JSON_STRING(&JSON, ID_TEXT);
-	JSON_KEY(&JSON, "label");
-	JSON_STRING(&JSON, LABEL);
-	JSON_OBJECT_END(&JSON);
-	return (ANSWER_OK_JSON(&JSON));
+	return (LOCALFUNCTION__USBKEY_ANSWER(&KEY, LABEL));
 }
 /* ************************** [^] MAKING A KEY [^] ************************** */
 
