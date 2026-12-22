@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -53,7 +53,8 @@ const	lang_table = {
 		 16: "{0} files",
 		 17: "Remove",
 		 18: "Saving {0}...",
-		 19: "Browser preview: a made-up PC. Run QUANTUM_PLAN_SCOPE.exe for this PC."
+		 19: "Browser preview: a made-up PC. Run QUANTUM_PLAN_SCOPE.exe for this PC.",
+		 20: "Programs"
 	}, /* en */
 	"tr": {
 		  1: "Bu PC'de neler var",
@@ -74,7 +75,8 @@ const	lang_table = {
 		 16: "{0} dosya",
 		 17: "Kaldır",
 		 18: "{0} kaydediliyor...",
-		 19: "Tarayıcı önizlemesi: uydurma bir PC. Bu PC için QUANTUM_PLAN_SCOPE.exe'yi çalıştırın."
+		 19: "Tarayıcı önizlemesi: uydurma bir PC. Bu PC için QUANTUM_PLAN_SCOPE.exe'yi çalıştırın.",
+		 20: "Programlar"
 	} /* tr */
 };
 
@@ -140,7 +142,7 @@ function
 						{type: "disk", name: "477 GB PC SN730 NVMe WDC", fields: {kind: "NVMe SSD", capacity: "477 GB", model: "PC SN730 NVMe WDC 512GB"}},
 						{type: "software", name: "Mikro Jump", fields: {version: "18.2", publisher: "Mikro Yazılımevi"}}
 					]},
-					{type: "monitor", name: "Dell P2419H", check: true, fields: {brand: "Dell", model: "DELL P2419H", serial: "CFV9N93", size: "24", made: "2021", connection: "HDMI"}},
+					{type: "monitor", name: "Dell P2419H", check: true, fields: {brand: "Dell", model: "DELL P2419H", serial: "CFV9N93", size: "1920 x 1080", made: "2021", connection: "HDMI"}},
 					{type: "input_set", name: "Logitech Keyboard and mouse", check: true, fields: {brand: "Logitech", model: "USB Receiver", connection: "Wireless", receiver: "046D:C52B"}},
 					{type: "printer", name: "HP LaserJet Pro M404", check: true, note: "The default printer here", fields: {brand: "HP", model: "HP LaserJet Pro M404-M405 PCL 6 (V3)", ip: "192.168.1.50", ip_mode: "Static", driver: "HP LaserJet Pro M404-M405 PCL 6 (V3)"}}
 				]}});
@@ -398,13 +400,23 @@ function
 	if (item.children && item.children.length)
 	{
 		body.appendChild(el("div", "card_sub", t(11)));
-		item.children.forEach(
-			function(child, index)
+		item.children
+			.map(function(child, index) { return ({child: child, index: index}); })
+			.sort(function(a, b) { return ((a.child.type === "software") - (b.child.type === "software") || a.index - b.index); })
+			.forEach(
+			function(pair, place, all)
 			{
+				const	child = pair.child;
+				const	index = pair.index;
 				const	row = el("div", "scope_row");
+
+				/* THE PROGRAMS UNDER THEIR OWN HEADING, AFTER THE PARTS */
+				if (child.type === "software" && (place === 0 || all[place - 1].child.type !== "software"))
+					body.appendChild(el("div", "card_sub", t(20)));
+
 				const	text = el("div");
 
-				row.insertAdjacentHTML("beforeend", type_icon(child.type));
+				row.insertAdjacentHTML("beforeend", item_icon(child));
 				text.appendChild(el("b", null, child.name || local(type_of(child.type).meta.name)));
 				text.appendChild(el("small", null, item_summary(child)));
 				row.appendChild(text);
@@ -543,6 +555,7 @@ function
 			name: one.name || "",
 			parent: parent_id,
 			fields: one.fields || {},
+			icon: one.icon || undefined,
 			note: one.note || "",
 			files: (one.files || []).map(function(file) { return (file.id); }),
 			history: [{at: now, text: "Found by Scope on " + computer}]
@@ -640,7 +653,53 @@ async function
 	computer = answer.data.computer || "";
 	computer_box.textContent = computer;
 	found = answer.data.items || [];
+	found.forEach(icons_make);
 	list_draw();
+}
+
+/*
+** A PROGRAM'S ICON: SCAN.H GIVES ITS 32 X 32 PIXELS (RGBA, BASE64) IN THE
+** "_icon" FIELD; HERE THEY BECOME A SMALL PNG (item.icon, BASE64), WHAT
+** QUANTUM PLAN SHOWS INSTEAD OF THE TYPE'S PICTURE.
+*/
+function
+	icons_make(item)
+{
+	const	fields = item.fields || {};
+
+	if (fields._icon)
+	{
+		try
+		{
+			const	raw = atob(fields._icon);
+			const	canvas = document.createElement("canvas");
+			const	context = canvas.getContext("2d");
+			const	pixels = context.createImageData(32, 32);
+
+			for (var at = 0; at < raw.length && at < pixels.data.length; at++)
+				pixels.data[at] = raw.charCodeAt(at);
+
+			canvas.width = 32;
+			canvas.height = 32;
+			context.putImageData(pixels, 0, 0);
+			item.icon = canvas.toDataURL("image/png").split(",")[1];
+		}
+		catch (error) {}
+
+		delete fields._icon;
+	}
+
+	(item.children || []).forEach(icons_make);
+}
+
+/* AN ITEM'S PICTURE: ITS OWN ICON (A PROGRAM'S), ELSE ITS TYPE'S */
+function
+	item_icon(item)
+{
+	if (item.icon)
+		return ("<img class=\"item_icon\" alt=\"\" src=\"data:image/png;base64," + item.icon + "\"/>");
+
+	return (type_icon(item.type));
 }
 
 function

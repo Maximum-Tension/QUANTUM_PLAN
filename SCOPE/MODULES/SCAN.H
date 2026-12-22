@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -69,6 +69,10 @@
 #include <math.h>
 /******* "^^^^^^^^"
  * double	sqrt(double);
+ */
+#include <shellapi.h>
+/******* "^^^^^^^^^^^^"
+ * UINT	ExtractIconExW(LPCWSTR, int, HICON *, HICON *, UINT);
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
@@ -142,6 +146,8 @@ typedef struct S_SCAN_MONITOR
 	char	CONNECTION[16];
 	int		INCHES;
 	int		INTERNAL;
+	int		WIDTH; /* ITS OWN RESOLUTION, FROM ITS EDID (0: NOT KNOWN) */
+	int		HEIGHT;
 }	S_SCAN_MONITOR;
 
 /* EVERYTHING ONE SCAN CARRIES BETWEEN THE QUERIES */
@@ -744,6 +750,235 @@ static char *
 	return (WIDE_TO_UTF8(VALUE));
 }
 
+/* ************************** [v] PROGRAM ICONS [v] ************************* *\
+ * O - A PROGRAM'S ICON: ITS "DisplayIcon" ("C:\APP\APP.EXE,0", AN .ico ...)
+ * :.., DRAWN 32 X 32 ON BLACK AND ON WHITE: THE TWO GIVE ITS SEE-THROUGH,
+ * :    SO AN OLD ICON WITH A MASK COMES OUT AS RIGHT AS A NEW ONE.
+ * :
+ * :.., THE PAGE GETS ITS PIXELS (RGBA, BASE64) IN THE "_icon" FIELD AND
+ * :    MAKES A SMALL PNG OF THEM.
+ *
+ * NO ICON, OR ONE THAT CAN NOT BE READ: NO FIELD (THE TYPE'S PICTURE STAYS).
+\* ************************** [v] PROGRAM ICONS [v] ************************* */
+#define SCAN_ICON 32 /* PIXELS ON A SIDE */
+
+/* BYTES AS BASE64, malloc()ED, OR NULL */
+static char
+	*LOCALFUNCTION__BASE64(const unsigned char *DATA, size_t SIZE)
+{
+	static const char	ABC[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	char				*TEXT;
+	size_t				AT;
+	size_t				END;
+
+	TEXT = (char *)malloc((SIZE + 2) / 3 * 4 + 1);
+
+	if (TEXT == NULL)
+		return (NULL);
+
+	END = 0;
+
+	for (AT = 0; AT < SIZE; AT += 3)
+	{
+		const unsigned long	BITS = ((unsigned long)DATA[AT] << 16) |
+			((AT + 1 < SIZE ? (unsigned long)DATA[AT + 1] : 0) << 8) |
+			(AT + 2 < SIZE ? (unsigned long)DATA[AT + 2] : 0);
+
+		TEXT[END++] = ABC[(BITS >> 18) & 63];
+		TEXT[END++] = ABC[(BITS >> 12) & 63];
+
+		if (AT + 1 < SIZE)
+			TEXT[END++] = ABC[(BITS >> 6) & 63];
+		else
+			TEXT[END++] = '=';
+
+		if (AT + 2 < SIZE)
+			TEXT[END++] = ABC[BITS & 63];
+		else
+			TEXT[END++] = '=';
+	}
+
+	TEXT[END] = '\0';
+	return (TEXT);
+}
+
+/* AN ICON DRAWN 32 X 32 ON A BACKGROUND (0 BLACK, 255 WHITE): BGRA, TOP DOWN */
+static int
+	LOCALFUNCTION__ICON_DRAW(HICON ICON, BYTE BACK, BYTE *PIXELS)
+{
+	BITMAPINFO	INFO;
+	HDC			SCREEN;
+	HDC			PAPER;
+	HBITMAP		BITMAP;
+	HGDIOBJ		OLD;
+	void		*BITS;
+	int			OK;
+
+	memset(&INFO, 0, sizeof(INFO));
+	INFO.bmiHeader.biSize = sizeof(INFO.bmiHeader);
+	INFO.bmiHeader.biWidth = SCAN_ICON;
+	INFO.bmiHeader.biHeight = -SCAN_ICON;
+	INFO.bmiHeader.biPlanes = 1;
+	INFO.bmiHeader.biBitCount = 32;
+	INFO.bmiHeader.biCompression = BI_RGB;
+	SCREEN = GetDC(NULL);
+	PAPER = CreateCompatibleDC(SCREEN);
+	BITS = NULL;
+	BITMAP = CreateDIBSection(SCREEN, &INFO, DIB_RGB_COLORS, &BITS, NULL, 0);
+	OK = 0;
+
+	if ((PAPER != NULL) && (BITMAP != NULL) && (BITS != NULL))
+	{
+		OLD = SelectObject(PAPER, BITMAP);
+		memset(BITS, BACK, SCAN_ICON * SCAN_ICON * 4);
+		OK = DrawIconEx(PAPER, 0, 0, ICON, SCAN_ICON, SCAN_ICON, 0, NULL,
+			DI_NORMAL) != 0;
+		GdiFlush();
+		memcpy(PIXELS, BITS, SCAN_ICON * SCAN_ICON * 4);
+		SelectObject(PAPER, OLD);
+	}
+
+	if (BITMAP != NULL)
+		DeleteObject(BITMAP);
+
+	if (PAPER != NULL)
+		DeleteDC(PAPER);
+
+	ReleaseDC(NULL, SCREEN);
+	return (OK);
+}
+
+/* WHERE A "DisplayIcon" POINTS: ITS FILE (NO QUOTES, %VARIABLES% FILLED), INDEX */
+static int
+	LOCALFUNCTION__ICON_PATH(HKEY KEY, WCHAR *PATH, DWORD CAP, int *INDEX)
+{
+	WCHAR	VALUE[MAX_PATH + 32];
+	WCHAR	*COMMA;
+	WCHAR	*FROM;
+	DWORD	SIZE;
+	DWORD	TYPE;
+	size_t	LENGTH;
+
+	SIZE = sizeof(VALUE) - sizeof(WCHAR);
+	*INDEX = 0;
+
+	if (
+		(RegQueryValueExW(KEY, L"DisplayIcon", NULL, &TYPE, (BYTE *)VALUE,
+			&SIZE) != ERROR_SUCCESS) ||
+		((TYPE != REG_SZ) && (TYPE != REG_EXPAND_SZ))
+	)
+		return (0);
+
+	VALUE[SIZE / sizeof(WCHAR)] = L'\0';
+	COMMA = wcsrchr(VALUE, L',');
+
+	/* ",0" OR ",-101" AT THE END: WHICH ICON IN THE FILE */
+	if ((COMMA != NULL) && (wcschr(COMMA, L'\\') == NULL))
+	{
+		*INDEX = _wtoi(COMMA + 1);
+		*COMMA = L'\0';
+	}
+
+	FROM = VALUE;
+
+	while ((*FROM == L' ') || (*FROM == L'"'))
+		++FROM;
+
+	LENGTH = wcslen(FROM);
+
+	while (
+		(LENGTH > 0) &&
+		((FROM[LENGTH - 1] == L'"') || (FROM[LENGTH - 1] == L' '))
+	)
+		FROM[--LENGTH] = L'\0';
+
+	if (LENGTH == 0)
+		return (0);
+
+	return (ExpandEnvironmentStringsW(FROM, PATH, CAP) > 0);
+}
+
+/* THE "_icon" FIELD OF A PROGRAM, WHEN ITS ICON CAN BE READ */
+static void
+	LOCALFUNCTION__ICON(S_JSON *JSON, HKEY KEY)
+{
+	WCHAR	PATH[MAX_PATH];
+	BYTE	*BLACK;
+	BYTE	*WHITE;
+	BYTE	*RGBA;
+	HICON	ICON;
+	char	*TEXT;
+	int		INDEX;
+	int		AT;
+
+	if (!LOCALFUNCTION__ICON_PATH(KEY, PATH, MAX_PATH, &INDEX))
+		return ;
+
+	ICON = NULL;
+
+	if ((ExtractIconExW(PATH, INDEX, &ICON, NULL, 1) == 0) || (ICON == NULL))
+		return ;
+
+	BLACK = (BYTE *)malloc(SCAN_ICON * SCAN_ICON * 4 * 3);
+
+	if (BLACK == NULL)
+	{
+		DestroyIcon(ICON);
+		return ;
+	}
+
+	WHITE = BLACK + SCAN_ICON * SCAN_ICON * 4;
+	RGBA = WHITE + SCAN_ICON * SCAN_ICON * 4;
+
+	if (
+		LOCALFUNCTION__ICON_DRAW(ICON, 0, BLACK) &&
+		LOCALFUNCTION__ICON_DRAW(ICON, 255, WHITE)
+	)
+	{
+		/*
+		 * ON BLACK A PIXEL IS C x A; ON WHITE C x A + 255 x (1 - A): THEIR
+		 * DIFFERENCE GIVES A, AND C COMES BACK FROM THE BLACK ONE.
+		 */
+		for (AT = 0; AT < SCAN_ICON * SCAN_ICON; ++AT)
+		{
+			const int	ALPHA = 255 - (
+				(int)WHITE[AT * 4 + 1] - (int)BLACK[AT * 4 + 1]
+			);
+			int			PART;
+
+			for (PART = 0; PART < 3; ++PART)
+			{
+				int	VALUE;
+
+				VALUE = 0;
+
+				if (ALPHA > 0)
+					VALUE = (int)BLACK[AT * 4 + (2 - PART)] * 255 / ALPHA;
+
+				if (VALUE > 255)
+					VALUE = 255;
+
+				RGBA[AT * 4 + PART] = (BYTE)VALUE;
+			}
+
+			if (ALPHA < 0)
+				RGBA[AT * 4 + 3] = 0;
+			else if (ALPHA > 255)
+				RGBA[AT * 4 + 3] = 255;
+			else
+				RGBA[AT * 4 + 3] = (BYTE)ALPHA;
+		}
+
+		TEXT = LOCALFUNCTION__BASE64(RGBA, SCAN_ICON * SCAN_ICON * 4);
+		LOCALFUNCTION__FIELD(JSON, "_icon", TEXT);
+	}
+
+	free(BLACK);
+	DestroyIcon(ICON);
+}
+/* ************************** [^] PROGRAM ICONS [^] ************************* */
+
 /*
  * THE PROGRAMS: EVERY "Uninstall" KEY (64 BIT, 32 BIT AND THE USER'S OWN),
  * WITHOUT WINDOWS' PARTS, UPDATES AND THE SAME NAME TWICE.
@@ -844,6 +1079,7 @@ static void
 									L"DisplayVersion"));
 							LOCALFUNCTION__FIELD(SCAN->JSON, "publisher",
 								LOCALFUNCTION__REG_TEXT(ONE, L"Publisher"));
+							LOCALFUNCTION__ICON(SCAN->JSON, ONE);
 							LOCALFUNCTION__CHILD_END(SCAN);
 						}
 					}
@@ -1047,6 +1283,62 @@ static void
 		ONE->INCHES = (int)(sqrt(WIDE * WIDE + HIGH * HIGH) / 2.54 + 0.5);
 }
 
+/*
+ * A MONITOR'S OWN RESOLUTION: ITS EDID IS IN THE REGISTRY UNDER ITS
+ * INSTANCE NAME ("DISPLAY\DELA0FA\5&...&UID4352_0", WITHOUT "_0"). THE
+ * FIRST DETAILED TIMING (BYTE 54) IS ITS BEST MODE: WIDTH IN BYTES 56 AND
+ * 58, HEIGHT IN 59 AND 61.
+ */
+static void
+	LOCALFUNCTION__MONITOR_PIXELS(S_SCAN_MONITOR *ONE)
+{
+	WCHAR	PATH[400];
+	WCHAR	INSTANCE[256];
+	BYTE	EDID[256];
+	WCHAR	*CUT;
+	HKEY	KEY;
+	DWORD	SIZE;
+
+	if (
+		MultiByteToWideChar(CP_UTF8, 0, ONE->INSTANCE, -1, INSTANCE, 256) ==
+		0
+	)
+		return ;
+
+	CUT = wcsrchr(INSTANCE, L'_');
+
+	if (CUT != NULL)
+		*CUT = L'\0';
+
+	_snwprintf(
+		PATH,
+		400,
+		L"SYSTEM\\CurrentControlSet\\Enum\\%ls\\Device Parameters",
+		INSTANCE
+	);
+	PATH[399] = L'\0';
+
+	if (
+		RegOpenKeyExW(HKEY_LOCAL_MACHINE, PATH, 0, KEY_READ, &KEY) !=
+		ERROR_SUCCESS
+	)
+		return ;
+
+	SIZE = sizeof(EDID);
+
+	if (
+		(RegQueryValueExW(KEY, L"EDID", NULL, NULL, EDID, &SIZE) ==
+			ERROR_SUCCESS) &&
+		(SIZE >= 128)
+	)
+	{
+		ONE->WIDTH = EDID[56] | ((EDID[58] & 0XF0) << 4);
+		ONE->HEIGHT = EDID[59] | ((EDID[61] & 0XF0) << 4);
+	}
+
+	RegCloseKey(KEY);
+}
+
 static void
 	LOCALFUNCTION__MONITOR_LINK(IWbemClassObject *ROW, void *DATA)
 {
@@ -1108,9 +1400,12 @@ static void
 		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "model", ONE->MODEL);
 		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "serial", ONE->SERIAL);
 
-		if (ONE->INCHES > 0)
+		/* ITS SIZE IN PIXELS ("1920 x 1080"), FROM ITS EDID */
+		LOCALFUNCTION__MONITOR_PIXELS(ONE);
+
+		if ((ONE->WIDTH > 0) && (ONE->HEIGHT > 0))
 		{
-			snprintf(TEXT, sizeof(TEXT), "%d", ONE->INCHES);
+			snprintf(TEXT, sizeof(TEXT), "%d x %d", ONE->WIDTH, ONE->HEIGHT);
 			LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "size", TEXT);
 		}
 

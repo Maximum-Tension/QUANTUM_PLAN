@@ -148,11 +148,15 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
 
+**Hardware first, software under it**: the parts (processor, RAM, disks ...) and the programs (with their own icons, from SCOPE) stand under their own headings. **Click one to pick it**, `CTRL` + click picks one more, `SHIFT` + click all between, and **`DEL` deletes the picked ones** (right click too). A click anywhere else lets them go, so `DEL` is the map's again.
+
+**Icons are kept once**: a program's icon is stored one time in the project, and every PC that has the program points to it; an icon nothing points to any more is dropped when the project is saved.
+
 ## Cables And Ports
 
 A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial (RS-232), RS-485 (screw terminal), SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
 
-**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. An **adapter cable** has another plug on its **other end** (HDMI to DVI). A wireless receiver is a USB stick: it goes into a USB-A port.
+**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change each end's plug and which port it is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. A cable has **two tips**: select it and its **From** and **To** each show their object, **their plug** and their port, so a printer cable reads USB-A at the PC and USB-B at the printer. Change either tip there (HDMI to DVI); the other keeps its own. **An end changes by itself when it has to**: a cable meeting an object with no free port for its plug, but a free one of the same family, takes that plug there, as a real cable does. Draw a USB-A cable to a printer and its printer end is USB-B; a Schuko plug to a PC ends in C13; RJ45 to a phone with only its RJ11 line free ends in RJ11. An end you picked by hand stays as it is. A wireless receiver is a USB stick: it goes into a USB-A port.
 
 **Make your own cable** when one is missing (RJ12, M12, Profibus ...): in the cable tool's panel, **Your cables > New cable**. Give it a name, **its colour** and **its line** (solid, dashed or dotted), and **its plug**: start from any built-in plug, or **import an .svg** of its face (with a body behind it if you like). The preview shows the cable with its plug on both ends while you change it. Untick **It has a plug** for a link without a plug (like Wi-Fi). It is in every list at once: the cable tool, a selected cable, and the ports of the type editor and of **Add a port**, so a type can have a port of it and the cable plugs in. The pencil on it (or a right click) changes it or takes it away; its cables then become Ethernet, and `CTRL` + `Z` brings it back. Your cables travel inside the project file.
 
@@ -170,7 +174,19 @@ For things packed together: select a few objects on the map (a case, its monitor
 
 ## Photos
 
-Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. **Drop photos on its Photos card** (it lights up), or anywhere with the object selected, and they become its photos; files dropped on its **Files** card are its files. **`CTRL` + `V` pastes a picture** from the clipboard (a screenshot, a copied image) as a photo of the selected object, or of the one whose window is open. **`CTRL` + `C` on the map wins over an older picture**: it also takes the place of what was on Windows' clipboard, so the next `CTRL` + `V` pastes the copied objects; copy a new picture and it is a photo again.
+Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. **Drop photos on its Photos card** (it lights up), or anywhere with the object selected, and they become its photos; files dropped on its **Files** card are its files. **Static and own photos.** On a device linked to a variant, the variant's photos are **static** (an amber dot: every one of the model shows them); new ones are **its own**, next to them. **Click a photo to pick it** (`CTRL`: one more, `SHIFT`: all between), and the buttons under them work on the picked ones:
+
+| What                   | It does                                                                    |
+| ---------------------- | -------------------------------------------------------------------------- |
+| **Make static**        | Its own picked photos go to the variant: every one of the model shows them |
+| **Remove from static** | The variant lets go of them; only this device keeps them                   |
+| `DEL`                  | Its own picked photos go; a static one is only **hidden on this device**   |
+| `CTRL` + `DEL`         | A static one leaves the variant too (every device of the model)            |
+| **Bring back**         | Static photos hidden on this device come back                              |
+
+**Double click a photo to edit it**: write on it (**Text**, `T`), draw (**Pen**, `P`), point at a damage (**Arrow**, `A`), or put another picture over it (**Picture**, `I`: drag its corner to size it). Pick the colour and the size at the top; `V` moves a layer, a double click changes a text, `DEL` removes the picked layer, `CTRL` + `Z` / `CTRL` + `Y` undo and redo. The wheel zooms around the mouse, dragging the empty photo (or holding `SPACE`) moves the view, **Fit** shows it all. **Save photo** makes a new picture for **this device only**: a static photo stays as it is on the variant, this device shows its edit. The original and the layers are kept, so it opens again as it was left.
+
+**`CTRL` + `V` pastes a picture** from the clipboard (a screenshot, a copied image) as a photo of the selected object, or of the one whose window is open. **`CTRL` + `C` on the map wins over an older picture**: it also takes the place of what was on Windows' clipboard, so the next `CTRL` + `V` pastes the copied objects; copy a new picture and it is a photo again.
 
 ## Objects In And Out
 
@@ -231,7 +247,7 @@ A hidden partition is out of sight, not a safe: anyone with the stick and Disk M
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window) and **Animations**.
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
 ---
 
 # The Project File
@@ -344,13 +360,15 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 
 **`QUANTUM_PLAN_SCOPE.exe` goes to a PC on a stick.** It installs nothing and needs no administrator. It looks at the PC and lists what it found:
 
-| What                       | How it is found                                                                                                      |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                            |
-| Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs     |
-| Monitors                   | Maker, model, serial, size, year and cable, from the monitor itself (EDID); a laptop's own screen is left out        |
-| Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**            |
-| Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers |
+| What                       | How it is found                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                             |
+| Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs      |
+| Monitors                   | Maker, model, serial, resolution (1920 x 1080), year and cable, from the monitor itself (EDID); not a laptop's screen |
+| Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**             |
+| Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers  |
+
+**Programs come with their own icons** (the one Windows shows for them, 32 x 32); one without an icon has the program picture. Inside a PC its parts come first and its programs under their own heading.
 
 Each line has a check box (all checked). **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
 

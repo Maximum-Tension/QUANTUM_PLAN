@@ -845,7 +845,11 @@ async function
 			return (copy);
 		}
 	);
-	const	json = {format: "quantum-plan-object", version: 1, root: object.id, objects: objects, files: files, types: types};
+	const	icons = {};
+
+	objects.forEach(function(one) { if (icon_data(one.icon)) icons[one.icon] = icon_data(one.icon); });
+
+	const	json = {format: "quantum-plan-object", version: 1, root: object.id, objects: objects, files: files, types: types, icons: icons};
 
 	return (await call("object.export", {path: path, picture: await object_picture(object.type), json: JSON.stringify(json), files: Object.keys(files)}));
 }
@@ -1040,6 +1044,14 @@ async function
 					object.parent = one.parent && ids[one.parent] ? ids[one.parent] : null;
 					object.files = (one.files || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
 					object.photos = (one.photos || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
+
+					/* ITS ICON, KEPT ONCE IN THIS PROJECT */
+					if (one.icon && data.icons && data.icons[one.icon])
+						object.icon = icon_keep(data.icons[one.icon]);
+					else if (one.icon && one.icon.length > 64)
+						object.icon = icon_keep(one.icon);
+					else
+						delete object.icon;
 					object.history = (one.history || []).concat([{at: now_text(), text: "imported"}]);
 					app.doc.objects[object.id] = object;
 
@@ -1367,6 +1379,35 @@ function
 
 	if (!type_grid.children.length)
 		type_grid.appendChild(el("p", "muted", t(226)));
+}
+
+/*
+** THE CURSOR SETTINGS: THE DRAWN CURSOR (VISUAL UNIVERSE'S ENGINE) ON OR OFF
+** (WINDOWS' OWN CURSORS), AND ITS SWING ON OR OFF. A CHANGE STARTS IT AGAIN.
+*/
+function
+	cursor_settings_apply()
+{
+	const	drawn = !app.page || app.page.cursor_drawn !== false;
+	var		swing = false;
+
+	if (!app.page || app.page.cursor_swing !== false)
+		swing = "spring";
+
+	if (typeof(CURSOR) === "undefined" || (CURSOR.swing === swing && CURSOR.off === !drawn))
+		return ;
+
+	CURSOR.swing = swing;
+	CURSOR.off = !drawn;
+
+	if (CURSOR.started)
+	{
+		CURSOR.started.stop();
+		CURSOR.started = null;
+	}
+
+	if (drawn && !CURSOR.suspended)
+		cursor_start();
 }
 
 /* "1 VARIANT", "3 VARIANTS" */
@@ -1885,6 +1926,12 @@ function
 		box.appendChild(setting_row(t(1144), null, theme));
 		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
 		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); })));
+
+		/* THE CURSOR: DRAWN BY THE APP (IT SWINGS AND TURNS WITH WHAT IT POINTS AT), OR WINDOWS' OWN */
+		box.appendChild(setting_row(t(1417), t(1418), switch_control(app.page.cursor_drawn !== false, function(on) { app.page.cursor_drawn = on; page_save(); look_apply(); settings_draw(); })));
+
+		if (app.page.cursor_drawn !== false)
+			box.appendChild(setting_row(t(1419), t(1420), switch_control(app.page.cursor_swing !== false, function(on) { app.page.cursor_swing = on; page_save(); look_apply(); })));
 	}
 	else if (open.section === "about")
 	{
@@ -1966,6 +2013,7 @@ function
 	root.dataset.theme = theme;
 	root.dataset.glass = (settings.glass === false || (app.state && app.state.alpha === false)) ? "0" : "1";
 	root.dataset.motion = (app.page && app.page.motion === false) ? "0" : "1";
+	cursor_settings_apply();
 
 	/* THE START'S FLOW FOLLOWS THE THEME AND THE ANIMATIONS SETTING */
 	if (typeof(start_bg_update) === "function")

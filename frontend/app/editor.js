@@ -1047,6 +1047,20 @@ function
 	link_ports_auto(link);
 }
 
+/*
+** ONE END'S PLUG CHANGED ("from" OR "to"): THE OTHER END KEEPS ITS OWN. THE
+** SAME ON BOTH ENDS IS ONE PLUG AGAIN (NO kind_b).
+*/
+function
+	link_end_set(link, end, id)
+{
+	const	from = end === "from" ? id : link_connector(link, "from");
+	const	to = end === "to" ? id : link_connector(link, "to");
+
+	link.kind_b = to !== from ? to : null;
+	link_kind_set(link, from);
+}
+
 /* DRAWS THE MAP: NEW ITEMS GET NODES, GONE ONES LOSE THEM, ALL ARE UPDATED */
 function
 	map_draw()
@@ -3092,6 +3106,10 @@ function
 			{
 				/* WHAT THE CABLE TOOL IS SET TO (THE RIGHT PANEL WHILE IT IS ON) */
 				made = {id: uid(), from: drawing.from, to: target, kind: ed.cable_kind, label: "", points: flat};
+
+				/* ITS OTHER END, WHEN THE TOOL HAS ONE (A PRINTER CABLE: USB-A TO USB-B) */
+				if (ed.cable_kind_b && ed.cable_kind_b !== ed.cable_kind)
+					made.kind_b = ed.cable_kind_b;
 
 				if (ed.cable_size && ed.cable_size !== "m")
 					made.size = ed.cable_size;

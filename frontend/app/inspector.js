@@ -302,7 +302,8 @@ function
 			if (deeper)
 				row.insertAdjacentHTML("beforeend", icon("chevron"));
 
-			row.title = t(827);
+			/* ITS WHOLE NAME (THE ROW CUTS IT), AND ITS SECOND LINE */
+			row.title = object_label(child) + "\n" + (object_sub(child) || child.fields.model || local(type_of(child.type).meta.name));
 			row.draggable = true;
 			row.addEventListener("dragstart", function(event) { event.dataTransfer.setData("qp/object", child.id); });
 			row.addEventListener(
@@ -823,42 +824,132 @@ function
 	setTimeout(function() { label.focus(); }, 30);
 }
 
-/* WHAT IS INSIDE AN OBJECT, AS TILES; "+" ADDS ONE OF WHAT ITS TYPE ALLOWS */
+/* WHAT IS PICKED AMONG THE THINGS INSIDE AN OBJECT (DEL DELETES THEM) */
+const	CHILD_PICK = {owner: null, ids: [], last: null};
+const	SOFTWARE_TYPES = ["software", "service", "share"];
+
+/* THE PICKED TILES LIT, THE OTHERS NOT */
+function
+	children_pick_paint()
+{
+	document.querySelectorAll(".tiles .tile[data-child]").forEach(function(tile) { tile.classList.toggle("picked", CHILD_PICK.ids.indexOf(tile.dataset.child) >= 0); });
+}
+
+/* DEL: THE PICKED THINGS INSIDE AN OBJECT GO. 1: THERE WERE SOME (THE KEY IS USED) */
+function
+	children_pick_delete()
+{
+	const	ids = CHILD_PICK.ids.filter(function(id) { return (object_of(id) && document.querySelector(".tile[data-child=\"" + id + "\"]")); });
+
+	if (!ids.length || app.readonly)
+		return (0);
+
+	CHILD_PICK.ids = [];
+	change(function() { ids.forEach(function(id) { object_delete(id); }); });
+	object_window_refresh();
+	return (1);
+}
+
+/*
+** WHAT IS INSIDE AN OBJECT, AS TILES: ITS PARTS FIRST, ITS PROGRAMS UNDER
+** THEIR OWN HEADING. A CLICK PICKS ONE (CTRL: ONE MORE, SHIFT: ALL BETWEEN),
+** DEL DELETES WHAT IS PICKED, A DOUBLE CLICK OPENS ONE. "+" ADDS ONE OF
+** WHAT ITS TYPE ALLOWS.
+*/
 function
 	children_card(object, on_open)
 {
 	const	meta = type_of(object.type).meta;
 	const	children = object_children(object.id);
 	const	box = card(t(826));
-	const	tiles = el("div", "tiles");
+	const	parts = children.filter(function(child) { return (SOFTWARE_TYPES.indexOf(child.type) < 0); });
+	const	programs = children.filter(function(child) { return (SOFTWARE_TYPES.indexOf(child.type) >= 0); });
+	const	order = parts.concat(programs);
+	var		tiles = el("div", "tiles");
 
 	if (!meta.children.length && !children.length)
 		return (null);
 
-	children.forEach(
-		function(child)
+	if (CHILD_PICK.owner !== object.id)
+	{
+		CHILD_PICK.owner = object.id;
+		CHILD_PICK.ids = [];
+		CHILD_PICK.last = null;
+	}
+
+	function
+		pick(child, event)
+	{
+		const	at = CHILD_PICK.ids.indexOf(child.id);
+
+		if (event.shiftKey && CHILD_PICK.last)
 		{
-			const	tile = el("div", "tile");
+			const	from = order.findIndex(function(one) { return (one.id === CHILD_PICK.last); });
+			const	to = order.indexOf(child);
+
+			order.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function(one) { if (CHILD_PICK.ids.indexOf(one.id) < 0) CHILD_PICK.ids.push(one.id); });
+		}
+		else if (event.ctrlKey || event.metaKey)
+		{
+			if (at >= 0)
+				CHILD_PICK.ids.splice(at, 1);
+			else
+				CHILD_PICK.ids.push(child.id);
+
+			CHILD_PICK.last = child.id;
+		}
+		else
+		{
+			CHILD_PICK.ids = [child.id];
+			CHILD_PICK.last = child.id;
+		}
+
+		children_pick_paint();
+	}
+
+	order.forEach(
+		function(child, index)
+		{
+			const	tile = el("div", "tile" + (CHILD_PICK.ids.indexOf(child.id) >= 0 ? " picked" : ""));
 			const	child_meta = type_of(child.type).meta;
 			const	detail = child.fields.capacity || child.fields.model || child.fields.version || local(child_meta.name);
 
+			/* THE PROGRAMS UNDER THEIR OWN HEADING, AFTER THE PARTS */
+			if (index === parts.length && parts.length && programs.length)
+			{
+				box.appendChild(el("div", "tiles_head", t(1395)));
+				box.appendChild(tiles);
+				tiles = el("div", "tiles");
+				box.appendChild(el("div", "tiles_head", t(1396, programs.length)));
+			}
+			else if (index === 0 && !parts.length && programs.length)
+				box.appendChild(el("div", "tiles_head", t(1396, programs.length)));
+
+			tile.dataset.child = child.id;
 			tile.innerHTML = object_icon(child);
 			tile.appendChild(el("b", null, object_label(child)));
 			tile.appendChild(el("small", null, detail));
-			tile.title = t(827);
+			tile.title = object_label(child) + "\n" + detail;
+			tile.addEventListener("click", function(event) { pick(child, event); });
 			tile.addEventListener("dblclick", function() { on_open(child.id); });
 			tile.addEventListener(
 				"contextmenu",
 				function(event)
 				{
+					const	many = CHILD_PICK.ids.indexOf(child.id) >= 0 && CHILD_PICK.ids.length > 1;
+
 					event.preventDefault();
+
+					if (CHILD_PICK.ids.indexOf(child.id) < 0)
+						pick(child, {});
+
 					menu_open(
 						event.clientX,
 						event.clientY,
 						[
 							{label: t(800), icon: "open", run: function() { on_open(child.id); }},
 							"-",
-							{label: t(828), icon: "trash", danger: true, run: function() { change(function() { object_delete(child.id); }); }}
+							{label: many ? t(1397, CHILD_PICK.ids.length) : t(828), icon: "trash", danger: true, keys: "Del", run: children_pick_delete}
 						]
 					);
 				}
@@ -1756,7 +1847,8 @@ async function
 		function()
 		{
 			app.doc.files[answer.data.id] = {id: answer.data.id, name: name, size: answer.data.size, added: now_text()};
-			variant_list_add(object, "photos", answer.data.id);
+			/* ITS OWN, NEXT TO ITS VARIANT'S (MAKE STATIC GIVES IT TO THE VARIANT) */
+			object.photos = (object.photos || []).concat([answer.data.id]);
 			object_note_history(object, "photo:" + name);
 		}
 	);
@@ -1862,37 +1954,188 @@ async function
 			run: function()
 			{
 				modal_close();
-				change(function() { variant_list_remove(object, "photos", file_id); });
+				change(function() { photo_drop(object, [file_id], false); });
 			}
 		}])
 	});
 }
 
-/* THE PHOTOS OF THE DEVICE ITSELF, AS THUMBNAILS */
+/* WHAT IS PICKED AMONG AN OBJECT'S PHOTOS (DEL, CTRL + DEL, MAKE STATIC ...) */
+const	PHOTO_PICK = {owner: null, ids: [], last: null};
+
+/* IS A PHOTO ONE OF ITS VARIANT'S (STATIC: EVERY ONE OF THE MODEL HAS IT) */
+function
+	photo_static(object, file_id)
+{
+	const	variant = variant_linked(object);
+
+	return (!!variant && (variant.meta.photos || []).indexOf(file_id) >= 0);
+}
+
+/*
+** PHOTOS TAKEN AWAY FROM AN OBJECT: ITS OWN GO; A STATIC ONE IS ONLY HIDDEN
+** ON IT (object.photos_off), UNLESS everywhere (CTRL + DEL): THEN IT LEAVES
+** THE VARIANT, SO EVERY ONE OF THE MODEL.
+*/
+function
+	photo_drop(object, ids, everywhere)
+{
+	const	variant = variant_linked(object);
+
+	ids.forEach(
+		function(file_id)
+		{
+			if (photo_static(object, file_id))
+			{
+				if (everywhere)
+				{
+					const	meta = JSON.parse(JSON.stringify(variant_linked(object).meta));
+
+					meta.photos = meta.photos.filter(function(id) { return (id !== file_id); });
+					variant_meta_save(variant_linked(object), meta);
+				}
+				else
+					object.photos_off = unique_list((object.photos_off || []).concat([file_id]));
+			}
+
+			object.photos = (object.photos || []).filter(function(id) { return (id !== file_id); });
+		}
+	);
+
+	if (variant && object.photos_off && !object.photos_off.length)
+		delete object.photos_off;
+}
+
+/* MAKE STATIC: ITS OWN PICKED PHOTOS GO TO ITS VARIANT (EVERY ONE OF THE MODEL SHOWS THEM) */
+function
+	photo_make_static(object, ids)
+{
+	const	variant = variant_linked(object);
+	const	mine = ids.filter(function(id) { return (!photo_static(object, id)); });
+
+	if (!variant || !mine.length)
+		return ;
+
+	const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+	meta.photos = unique_list((meta.photos || []).concat(mine));
+	variant_meta_save(variant, meta);
+	object.photos = (object.photos || []).filter(function(id) { return (mine.indexOf(id) < 0); });
+}
+
+/* REMOVE FROM STATIC: THE VARIANT LETS GO OF THEM, THIS OBJECT KEEPS THEM AS ITS OWN */
+function
+	photo_unstatic(object, ids)
+{
+	const	variant = variant_linked(object);
+	const	shared = ids.filter(function(id) { return (photo_static(object, id)); });
+
+	if (!variant || !shared.length)
+		return ;
+
+	const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+	meta.photos = (meta.photos || []).filter(function(id) { return (shared.indexOf(id) < 0); });
+	variant_meta_save(variant, meta);
+	object.photos = unique_list((object.photos || []).concat(shared));
+}
+
+/* DEL (CTRL + DEL: FROM THE VARIANT TOO) ON PICKED PHOTOS. 1: THERE WERE SOME */
+function
+	photos_pick_delete(everywhere)
+{
+	const	object = object_of(PHOTO_PICK.owner);
+	const	ids = PHOTO_PICK.ids.filter(function(id) { return (document.querySelector(".photo_thumb[data-photo=\"" + id + "\"]")); });
+
+	if (!object || !ids.length || app.readonly)
+		return (0);
+
+	PHOTO_PICK.ids = [];
+	change(function() { photo_drop(object, ids, everywhere); });
+	object_window_refresh();
+	return (1);
+}
+
+function
+	photos_pick_paint()
+{
+	document.querySelectorAll(".photo_thumb[data-photo]").forEach(function(thumb) { thumb.classList.toggle("picked", PHOTO_PICK.ids.indexOf(thumb.dataset.photo) >= 0); });
+	document.querySelectorAll(".photo_tools").forEach(function(row) { row.hidden = !PHOTO_PICK.ids.length; });
+}
+
+/*
+** THE PHOTOS OF THE DEVICE: ITS VARIANT'S (STATIC, AN AMBER DOT) AND ITS OWN.
+** A CLICK PICKS ONE (CTRL: ONE MORE, SHIFT: ALL BETWEEN), A DOUBLE CLICK
+** OPENS IT. PICKED: MAKE STATIC, REMOVE FROM STATIC, DEL, CTRL + DEL.
+*/
 function
 	photos_card(object)
 {
 	const	box = card(t(1160));
 	const	grid = el("div", "photo_grid");
+	const	variant = variant_linked(object);
+	const	list = variant_list(object, "photos");
+	const	tools = el("div", "row photo_tools");
+	const	hidden = variant ? (object.photos_off || []).filter(function(id) { return ((variant.meta.photos || []).indexOf(id) >= 0); }) : [];
 
 	box.dataset.drop = "photos";
 	box.dataset.object = object.id;
-	const	variant = variant_linked(object);
 
-	variant_list(object, "photos").forEach(
+	if (PHOTO_PICK.owner !== object.id)
+	{
+		PHOTO_PICK.owner = object.id;
+		PHOTO_PICK.ids = [];
+		PHOTO_PICK.last = null;
+	}
+
+	PHOTO_PICK.ids = PHOTO_PICK.ids.filter(function(id) { return (list.indexOf(id) >= 0); });
+
+	function
+		pick(file_id, event)
+	{
+		const	at = PHOTO_PICK.ids.indexOf(file_id);
+
+		if (event.shiftKey && PHOTO_PICK.last)
+		{
+			const	from = list.indexOf(PHOTO_PICK.last);
+			const	to = list.indexOf(file_id);
+
+			list.slice(Math.min(from, to), Math.max(from, to) + 1).forEach(function(id) { if (PHOTO_PICK.ids.indexOf(id) < 0) PHOTO_PICK.ids.push(id); });
+		}
+		else if (event.ctrlKey || event.metaKey)
+		{
+			if (at >= 0)
+				PHOTO_PICK.ids.splice(at, 1);
+			else
+				PHOTO_PICK.ids.push(file_id);
+
+			PHOTO_PICK.last = file_id;
+		}
+		else
+		{
+			PHOTO_PICK.ids = at >= 0 && PHOTO_PICK.ids.length === 1 ? [] : [file_id];
+			PHOTO_PICK.last = file_id;
+		}
+
+		photos_pick_paint();
+	}
+
+	list.forEach(
 		function(file_id)
 		{
-			const	thumb = el("button", "photo_thumb");
+			const	thumb = el("button", "photo_thumb" + (PHOTO_PICK.ids.indexOf(file_id) >= 0 ? " picked" : ""));
 			const	picture = el("img");
 
 			thumb.type = "button";
+			thumb.dataset.photo = file_id;
 			picture.alt = "";
 			thumb.appendChild(picture);
 			photo_url(file_id).then(function(url) { if (url) picture.src = url; });
-			thumb.addEventListener("click", function() { photo_show(object, file_id); });
+			thumb.addEventListener("click", function(event) { pick(file_id, event); });
+			thumb.addEventListener("dblclick", function() { photo_open(object, file_id); });
 
-			/* SHARED BY EVERY ONE OF THIS MODEL */
-			if (variant && (variant.meta.photos || []).indexOf(file_id) >= 0)
+			/* STATIC: EVERY ONE OF THIS MODEL HAS IT */
+			if (photo_static(object, file_id))
 			{
 				thumb.classList.add("shared");
 				thumb.title = t(1353, local(variant.meta.name));
@@ -1911,6 +2154,25 @@ function
 	}
 
 	box.appendChild(grid);
+
+	/* WHAT CAN BE DONE WITH THE PICKED ONES */
+	if (!app.readonly)
+	{
+		if (variant)
+		{
+			tools.appendChild(button("button small", "link", t(1398), function() { const ids = PHOTO_PICK.ids.slice(); change(function() { photo_make_static(object, ids); }); })).title = t(1399);
+			tools.appendChild(button("button small", "unlock", t(1400), function() { const ids = PHOTO_PICK.ids.slice(); change(function() { photo_unstatic(object, ids); }); })).title = t(1401);
+		}
+
+		tools.appendChild(button("button small danger", "trash", t(828), function() { photos_pick_delete(false); })).title = variant ? t(1402) : "Del";
+		tools.hidden = !PHOTO_PICK.ids.length;
+		box.appendChild(tools);
+
+		/* STATIC ONES HIDDEN ON THIS ONE: THEY CAN COME BACK */
+		if (hidden.length)
+			box.appendChild(el("div", "row end")).appendChild(button("button small", "undo", t(1403, hidden.length), function() { change(function() { object.photos_off = (object.photos_off || []).filter(function(id) { return (hidden.indexOf(id) < 0); }); }); }));
+	}
+
 	return (box);
 }
 
@@ -2184,13 +2446,7 @@ function
 	const	name = el("input", "input");
 	const	bends = (link.points || []).length;
 
-	/* ITS PLUG, AND THE OTHER END'S WHEN IT IS AN ADAPTER CABLE (HDMI TO DVI ...) */
-	grid.appendChild(el("label", null, t(1202)));
-	grid.appendChild(connector_button(connector_id(link.kind), function(id) { change(function() { link_kind_set(link, id); }); }, false));
-	grid.appendChild(el("label", null, t(1203)));
-	grid.appendChild(connector_button(link.kind_b ? connector_id(link.kind_b) : "", function(id) { change(function() { link.kind_b = id || null; link_kind_set(link, link.kind); }); }, true));
-
-	/* EACH END: THE OBJECT, AND WHICH OF ITS PORTS */
+	/* EACH END: THE OBJECT, ITS PLUG (A PRINTER CABLE: USB-A HERE, USB-B THERE), WHICH OF ITS PORTS */
 	[["from", 843], ["to", 844]].forEach(
 		function(pair)
 		{
@@ -2201,6 +2457,7 @@ function
 			const	ports = port_select(link, end);
 
 			cell.appendChild(el("b", null, object ? object_label(object) : t(1194)));
+			cell.appendChild(connector_button(link_connector(link, end), function(id) { change(function() { link_end_set(link, end, id); }); }, false));
 
 			if (ports)
 				cell.appendChild(ports);
@@ -2294,6 +2551,7 @@ function
 	}
 
 	box.appendChild(setting_row(t(1324), null, size_pick(ed.cable_size || "m", function(size) { ed.cable_size = size; })));
+
 	box.appendChild(connector_grid(ed.cable_kind, function(id) { ed.cable_kind = id; }, false));
 	inspector_box.appendChild(box);
 }
@@ -2676,4 +2934,840 @@ async function
 		toast_answer(answer);
 	else
 		toast(t(861), "good");
+}
+
+/* ***************************** PHOTO EDITOR ***************************** */
+
+/*
+** A PHOTO OPENED (A DOUBLE CLICK ON IT) IS EDITED: WRITE ON IT, PUT OTHER
+** PICTURES OVER IT, DRAW, ARROWS; ZOOM WITH THE WHEEL, DRAG THE VIEW. WHAT
+** IS ADDED STAYS IN LAYERS (object.photo_edits[RESULT] = {base, layers}), SO
+** IT OPENS AGAIN AS IT WAS LEFT. SAVE MAKES A NEW PICTURE (JPEG) FOR THIS
+** OBJECT ONLY: A STATIC ONE STAYS ON ITS VARIANT, THIS ONE SHOWS ITS EDIT.
+** LAYERS (IN THE PICTURE'S OWN PIXELS):
+**   text   {x, y, text, size, color}
+**   pen    {points: [[x, y] ...], width, color}
+**   arrow  {x1, y1, x2, y2, width, color}
+**   image  {x, y, w, h, file}
+*/
+const	PE_TOOLS = [["move", "move", "V"], ["text", "text", "T"], ["pen", "pencil", "P"], ["arrow", "line", "A"], ["image", "image", "I"]];
+
+/* A PICTURE OF THE PROJECT AS AN <img>, LOADED */
+function
+	pe_picture(file_id)
+{
+	return (
+		photo_url(file_id).then(
+			function(url)
+			{
+				return (new Promise(
+					function(resolve)
+					{
+						const	picture = new Image();
+
+						picture.onload = function() { resolve(picture); };
+						picture.onerror = function() { resolve(null); };
+						picture.src = url || "";
+					}
+				));
+			}
+		)
+	);
+}
+
+/* OPENS A PHOTO OF AN OBJECT IN THE EDITOR (ITS ORIGINAL AND ITS LAYERS WHEN IT WAS EDITED) */
+async function
+	photo_open(object, file_id)
+{
+	const	edit = (object.photo_edits || {})[file_id];
+	const	base_id = edit ? edit.base : file_id;
+	const	base = await pe_picture(base_id);
+
+	if (!base)
+	{
+		toast(t(1132), "error");
+		return ;
+	}
+
+	const	pe = {
+		object: object,
+		file: file_id,
+		base_id: base_id,
+		base: base,
+		layers: edit ? JSON.parse(JSON.stringify(edit.layers)) : [],
+		pictures: {},
+		tool: "move",
+		color: "#FF3B30",
+		size: 4,
+		sel: -1,
+		drag: null,
+		view: {k: 1, x: 0, y: 0},
+		undo: [],
+		redo: [],
+		dirty: false,
+		space: false
+	};
+
+	for (const layer of pe.layers)
+		if (layer.kind === "image" && !pe.pictures[layer.file])
+			pe.pictures[layer.file] = await pe_picture(layer.file);
+
+	app.pe = pe;
+	pe_build();
+}
+
+function
+	pe_build()
+{
+	const	pe = app.pe;
+	const	layer = el("div", "te_layer pe_layer");
+	const	frame = el("div", "te_window");
+	const	head = el("div", "te_head");
+	const	body = el("div", "pe_body");
+	const	tools = el("div", "te_tools");
+	const	stage = el("div", "pe_stage");
+	const	canvas = el("canvas", "pe_canvas");
+	const	color = el("input", "input color_input pe_color");
+	const	size = el("input", "pe_size");
+
+	head.appendChild(el("h2", null, t(1404, (app.doc.files[pe.file] || {}).name || "")));
+	head.appendChild(el("div", "grow"));
+	color.type = "color";
+	color.value = pe.color;
+	color.title = t(1368);
+	color.addEventListener("input", function() { pe.color = color.value; pe_layer_style("color", color.value); });
+	size.type = "range";
+	size.min = 1;
+	size.max = 40;
+	size.value = pe.size;
+	size.title = t(1405);
+	size.addEventListener("input", function() { pe.size = Number(size.value); pe_layer_style("size", pe.size); });
+	head.appendChild(color);
+	head.appendChild(size);
+	head.appendChild(button("button", "fit", t(1385), function() { pe_fit(); pe_draw(); }));
+	head.appendChild(button("button", null, t(901), function() { pe_close(false); }));
+	head.appendChild(button("button primary", "save", t(1406), pe_save));
+	PE_TOOLS.forEach(
+		function(one)
+		{
+			const	node = button("icon_button te_tool" + (pe.tool === one[0] ? " active" : ""), one[1], null, function() { pe_tool(one[0]); });
+
+			node.title = t(1407 + PE_TOOLS.indexOf(one)) + " (" + one[2] + ")";
+			node.dataset.tool = one[0];
+			tools.appendChild(node);
+		}
+	);
+	tools.appendChild(el("div", "te_tools_gap"));
+	tools.appendChild(button("icon_button", "undo", null, pe_undo)).title = "Ctrl Z";
+	tools.appendChild(button("icon_button", "redo", null, pe_redo)).title = "Ctrl Y";
+	stage.appendChild(canvas);
+	body.appendChild(tools);
+	body.appendChild(stage);
+	frame.appendChild(head);
+	frame.appendChild(body);
+	layer.appendChild(frame);
+	document.body.appendChild(layer);
+	pe.layer = layer;
+	pe.stage = stage;
+	pe.canvas = canvas;
+	canvas.addEventListener("pointerdown", pe_down);
+	canvas.addEventListener("pointermove", pe_move);
+	canvas.addEventListener("pointerup", pe_up);
+	canvas.addEventListener("dblclick", pe_double);
+	canvas.addEventListener("wheel", pe_wheel, {passive: false});
+	new ResizeObserver(function() { if (app.pe === pe) { pe_size_canvas(); pe_draw(); } }).observe(stage);
+	pe_size_canvas();
+	pe_fit();
+	pe_draw();
+}
+
+function
+	pe_size_canvas()
+{
+	const	pe = app.pe;
+	const	ratio = window.devicePixelRatio || 1;
+
+	pe.canvas.width = Math.max(1, pe.stage.clientWidth * ratio);
+	pe.canvas.height = Math.max(1, pe.stage.clientHeight * ratio);
+	pe.canvas.style.width = pe.stage.clientWidth + "px";
+	pe.canvas.style.height = pe.stage.clientHeight + "px";
+}
+
+/* THE WHOLE PICTURE IN VIEW */
+function
+	pe_fit()
+{
+	const	pe = app.pe;
+	const	width = pe.stage.clientWidth;
+	const	height = pe.stage.clientHeight;
+	const	k = Math.min((width - 40) / pe.base.naturalWidth, (height - 40) / pe.base.naturalHeight);
+
+	pe.view.k = Math.max(0.02, k);
+	pe.view.x = (width - pe.base.naturalWidth * pe.view.k) / 2;
+	pe.view.y = (height - pe.base.naturalHeight * pe.view.k) / 2;
+}
+
+/* A MOUSE POINT IN THE PICTURE'S OWN PIXELS */
+function
+	pe_point(event)
+{
+	const	pe = app.pe;
+	const	box = pe.canvas.getBoundingClientRect();
+
+	return ({x: (event.clientX - box.left - pe.view.x) / pe.view.k, y: (event.clientY - box.top - pe.view.y) / pe.view.k});
+}
+
+/* ONE LAYER DRAWN ON A CANVAS (ITS CONTEXT ALREADY IN PICTURE PIXELS) */
+function
+	pe_paint_layer(context, layer, pictures)
+{
+	context.save();
+	context.strokeStyle = layer.color;
+	context.fillStyle = layer.color;
+	context.lineCap = "round";
+	context.lineJoin = "round";
+
+	if (layer.kind === "text")
+	{
+		context.font = "600 " + layer.size + "px Segoe UI, Arial, sans-serif";
+		context.textBaseline = "top";
+		context.lineWidth = Math.max(2, layer.size / 8);
+		context.strokeStyle = "rgba(0, 0, 0, 0.55)";
+		String(layer.text).split("\n").forEach(
+			function(line, index)
+			{
+				context.strokeText(line, layer.x, layer.y + index * layer.size * 1.2);
+				context.fillText(line, layer.x, layer.y + index * layer.size * 1.2);
+			}
+		);
+	}
+	else if (layer.kind === "pen" && layer.points.length)
+	{
+		context.lineWidth = layer.width;
+		context.beginPath();
+		context.moveTo(layer.points[0][0], layer.points[0][1]);
+		layer.points.forEach(function(one) { context.lineTo(one[0], one[1]); });
+		context.stroke();
+	}
+	else if (layer.kind === "arrow")
+	{
+		const	angle = Math.atan2(layer.y2 - layer.y1, layer.x2 - layer.x1);
+		const	head = Math.max(10, layer.width * 4);
+
+		context.lineWidth = layer.width;
+		context.beginPath();
+		context.moveTo(layer.x1, layer.y1);
+		context.lineTo(layer.x2, layer.y2);
+		context.stroke();
+		context.beginPath();
+		context.moveTo(layer.x2, layer.y2);
+		context.lineTo(layer.x2 - head * Math.cos(angle - 0.45), layer.y2 - head * Math.sin(angle - 0.45));
+		context.lineTo(layer.x2 - head * Math.cos(angle + 0.45), layer.y2 - head * Math.sin(angle + 0.45));
+		context.closePath();
+		context.fill();
+	}
+	else if (layer.kind === "image" && pictures[layer.file])
+		context.drawImage(pictures[layer.file], layer.x, layer.y, layer.w, layer.h);
+
+	context.restore();
+}
+
+/* A LAYER'S BOX IN PICTURE PIXELS {x, y, w, h} */
+function
+	pe_box(layer)
+{
+	if (layer.kind === "text")
+	{
+		const	context = app.pe.canvas.getContext("2d");
+		const	lines = String(layer.text).split("\n");
+
+		context.font = "600 " + layer.size + "px Segoe UI, Arial, sans-serif";
+		return ({x: layer.x, y: layer.y, w: Math.max.apply(null, lines.map(function(line) { return (context.measureText(line).width); })), h: lines.length * layer.size * 1.2});
+	}
+
+	if (layer.kind === "pen")
+	{
+		const	xs = layer.points.map(function(one) { return (one[0]); });
+		const	ys = layer.points.map(function(one) { return (one[1]); });
+
+		return ({x: Math.min.apply(null, xs), y: Math.min.apply(null, ys), w: Math.max.apply(null, xs) - Math.min.apply(null, xs), h: Math.max.apply(null, ys) - Math.min.apply(null, ys)});
+	}
+
+	if (layer.kind === "arrow")
+		return ({x: Math.min(layer.x1, layer.x2), y: Math.min(layer.y1, layer.y2), w: Math.abs(layer.x2 - layer.x1), h: Math.abs(layer.y2 - layer.y1)});
+
+	return ({x: layer.x, y: layer.y, w: layer.w, h: layer.h});
+}
+
+function
+	pe_draw()
+{
+	const	pe = app.pe;
+	const	context = pe.canvas.getContext("2d");
+	const	ratio = window.devicePixelRatio || 1;
+
+	context.setTransform(1, 0, 0, 1, 0, 0);
+	context.clearRect(0, 0, pe.canvas.width, pe.canvas.height);
+	context.setTransform(ratio * pe.view.k, 0, 0, ratio * pe.view.k, ratio * pe.view.x, ratio * pe.view.y);
+	context.imageSmoothingQuality = "high";
+	context.drawImage(pe.base, 0, 0);
+	pe.layers.forEach(function(layer) { pe_paint_layer(context, layer, pe.pictures); });
+
+	/* THE PICKED LAYER: A BLUE BOX, A PICTURE'S CORNER TO SIZE IT */
+	if (pe.sel >= 0 && pe.layers[pe.sel])
+	{
+		const	box = pe_box(pe.layers[pe.sel]);
+		const	pad = 6 / pe.view.k;
+
+		context.strokeStyle = "#2F8CFF";
+		context.lineWidth = 1.5 / pe.view.k;
+		context.setLineDash([5 / pe.view.k, 4 / pe.view.k]);
+		context.strokeRect(box.x - pad, box.y - pad, box.w + pad * 2, box.h + pad * 2);
+		context.setLineDash([]);
+
+		if (pe.layers[pe.sel].kind === "image")
+		{
+			context.fillStyle = "#FFFFFF";
+			context.fillRect(box.x + box.w - 5 / pe.view.k, box.y + box.h - 5 / pe.view.k, 10 / pe.view.k, 10 / pe.view.k);
+			context.strokeRect(box.x + box.w - 5 / pe.view.k, box.y + box.h - 5 / pe.view.k, 10 / pe.view.k, 10 / pe.view.k);
+		}
+	}
+
+	pe.canvas.style.cursor = pe.drag && pe.drag.kind === "pan" ? "grabbing" : (pe.space ? "grab" : (pe.tool === "move" ? "default" : (pe.tool === "text" ? "text" : "crosshair")));
+}
+
+function
+	pe_keep()
+{
+	const	pe = app.pe;
+
+	pe.undo.push(JSON.stringify(pe.layers));
+	pe.redo = [];
+	pe.dirty = true;
+
+	if (pe.undo.length > 100)
+		pe.undo.shift();
+}
+
+function
+	pe_undo()
+{
+	const	pe = app.pe;
+
+	if (!pe.undo.length)
+		return ;
+
+	pe.redo.push(JSON.stringify(pe.layers));
+	pe.layers = JSON.parse(pe.undo.pop());
+	pe.sel = -1;
+	pe_draw();
+}
+
+function
+	pe_redo()
+{
+	const	pe = app.pe;
+
+	if (!pe.redo.length)
+		return ;
+
+	pe.undo.push(JSON.stringify(pe.layers));
+	pe.layers = JSON.parse(pe.redo.pop());
+	pe.sel = -1;
+	pe_draw();
+}
+
+function
+	pe_tool(name)
+{
+	const	pe = app.pe;
+
+	if (name === "image")
+	{
+		pe_add_picture();
+		return ;
+	}
+
+	pe.tool = name;
+	pe.layer.querySelectorAll(".te_tool").forEach(function(node) { node.classList.toggle("active", node.dataset.tool === name); });
+	pe_draw();
+}
+
+/* THE PICKED LAYER TAKES THE COLOUR OR SIZE JUST CHOSEN */
+function
+	pe_layer_style(what, value)
+{
+	const	pe = app.pe;
+	const	layer = pe.layers[pe.sel];
+
+	if (!layer || layer.kind === "image")
+		return ;
+
+	pe_keep();
+
+	if (what === "color")
+		layer.color = value;
+	else if (layer.kind === "text")
+		layer.size = value * 6;
+	else
+		layer.width = value;
+
+	pe_draw();
+}
+
+/* THE TOP LAYER UNDER A POINT, OR -1 */
+function
+	pe_hit(point)
+{
+	const	pe = app.pe;
+	const	pad = 8 / pe.view.k;
+
+	for (var index = pe.layers.length - 1; index >= 0; index--)
+	{
+		const	box = pe_box(pe.layers[index]);
+
+		if (point.x >= box.x - pad && point.x <= box.x + box.w + pad && point.y >= box.y - pad && point.y <= box.y + box.h + pad)
+			return (index);
+	}
+
+	return (-1);
+}
+
+/* A PICTURE PICKED, OVER THE PHOTO (A THIRD OF ITS WIDTH, IN THE MIDDLE) */
+async function
+	pe_add_picture()
+{
+	const	pe = app.pe;
+	const	file = await picture_store_pick();
+
+	if (!file || app.pe !== pe)
+		return ;
+
+	app.doc.files[file.id] = file;
+	pe.pictures[file.id] = await pe_picture(file.id);
+
+	if (!pe.pictures[file.id])
+		return ;
+
+	const	w = pe.base.naturalWidth / 3;
+	const	h = w * pe.pictures[file.id].naturalHeight / pe.pictures[file.id].naturalWidth;
+
+	pe_keep();
+	pe.layers.push({kind: "image", file: file.id, x: (pe.base.naturalWidth - w) / 2, y: (pe.base.naturalHeight - h) / 2, w: w, h: h});
+	pe.sel = pe.layers.length - 1;
+	pe_tool("move");
+}
+
+/* A TEXT BOX OVER THE PHOTO AT point; ENTER KEEPS IT (SHIFT + ENTER: A NEW LINE), ESC DROPS IT */
+function
+	pe_text_ask(point, index)
+{
+	const	pe = app.pe;
+	const	old = index >= 0 ? pe.layers[index] : null;
+	const	box = el("textarea", "pe_text");
+	const	size = old ? old.size : pe.size * 6;
+
+	box.value = old ? old.text : "";
+	box.style.left = (pe.view.x + point.x * pe.view.k) + "px";
+	box.style.top = (pe.view.y + point.y * pe.view.k) + "px";
+	box.style.fontSize = Math.max(12, size * pe.view.k) + "px";
+	box.style.color = old ? old.color : pe.color;
+	pe.stage.appendChild(box);
+	setTimeout(function() { box.focus(); }, 0);
+
+	var		done = false;
+
+	function
+		finish(keep)
+	{
+		const	text = box.value.replace(/\s+$/, "");
+
+		/* ONCE: TAKING THE BOX AWAY BLURS IT, WHICH WOULD FINISH IT AGAIN */
+		if (done)
+			return ;
+
+		done = true;
+		pe.typing = null;
+		box.remove();
+
+		if (!keep)
+			return ;
+
+		pe_keep();
+
+		if (old && text)
+			old.text = text;
+		else if (old)
+			pe.layers.splice(index, 1);
+		else if (text)
+		{
+			pe.layers.push({kind: "text", x: point.x, y: point.y, text: text, size: size, color: pe.color});
+			pe.sel = pe.layers.length - 1;
+		}
+
+		pe_draw();
+	}
+
+	pe.typing = finish;
+	box.addEventListener(
+		"keydown",
+		function(event)
+		{
+			event.stopPropagation();
+
+			if (event.key === "Enter" && !event.shiftKey)
+			{
+				event.preventDefault();
+				finish(true);
+			}
+			else if (event.key === "Escape")
+				finish(false);
+		}
+	);
+	box.addEventListener("blur", function() { if (pe.typing === finish) finish(true); });
+}
+
+function
+	pe_down(event)
+{
+	const	pe = app.pe;
+	const	point = pe_point(event);
+
+	pe.canvas.setPointerCapture(event.pointerId);
+
+	/* THE MIDDLE BUTTON, OR SPACE HELD: THE VIEW MOVES */
+	if (event.button === 1 || pe.space)
+	{
+		pe.drag = {kind: "pan", x: event.clientX, y: event.clientY, vx: pe.view.x, vy: pe.view.y};
+		pe_draw();
+		return ;
+	}
+
+	/* THE TEXT BOX OPENS WHEN THE BUTTON IS LET GO (ELSE THE CLICK TAKES ITS FOCUS AWAY) */
+	if (pe.tool === "text")
+	{
+		event.preventDefault();
+		pe.drag = {kind: "text", at: point};
+		return ;
+	}
+
+	if (pe.tool === "pen")
+	{
+		pe_keep();
+		pe.layers.push({kind: "pen", points: [[point.x, point.y]], width: pe.size, color: pe.color});
+		pe.drag = {kind: "pen"};
+		return ;
+	}
+
+	if (pe.tool === "arrow")
+	{
+		pe_keep();
+		pe.layers.push({kind: "arrow", x1: point.x, y1: point.y, x2: point.x, y2: point.y, width: pe.size, color: pe.color});
+		pe.drag = {kind: "arrow"};
+		return ;
+	}
+
+	/* MOVE: A PICTURE'S CORNER SIZES IT, A LAYER MOVES, EMPTY PLACES MOVE THE VIEW */
+	const	picked = pe.layers[pe.sel];
+
+	if (picked && picked.kind === "image" && Math.abs(point.x - (picked.x + picked.w)) <= 9 / pe.view.k && Math.abs(point.y - (picked.y + picked.h)) <= 9 / pe.view.k)
+	{
+		pe_keep();
+		pe.drag = {kind: "size", ratio: picked.h / picked.w};
+		return ;
+	}
+
+	pe.sel = pe_hit(point);
+
+	if (pe.sel >= 0)
+	{
+		pe_keep();
+		pe.drag = {kind: "layer", from: point, was: JSON.parse(JSON.stringify(pe.layers[pe.sel]))};
+	}
+	else
+		pe.drag = {kind: "pan", x: event.clientX, y: event.clientY, vx: pe.view.x, vy: pe.view.y};
+
+	pe_draw();
+}
+
+function
+	pe_move(event)
+{
+	const	pe = app.pe;
+	const	drag = pe.drag;
+	const	point = pe_point(event);
+	const	layer = pe.layers[pe.layers.length - 1];
+
+	if (!drag)
+		return ;
+
+	if (drag.kind === "pan")
+	{
+		pe.view.x = drag.vx + event.clientX - drag.x;
+		pe.view.y = drag.vy + event.clientY - drag.y;
+	}
+	else if (drag.kind === "pen")
+		layer.points.push([point.x, point.y]);
+	else if (drag.kind === "arrow")
+	{
+		layer.x2 = point.x;
+		layer.y2 = point.y;
+	}
+	else if (drag.kind === "size")
+	{
+		const	picked = pe.layers[pe.sel];
+
+		picked.w = Math.max(10, point.x - picked.x);
+		picked.h = picked.w * drag.ratio;
+	}
+	else if (drag.kind === "layer")
+	{
+		const	dx = point.x - drag.from.x;
+		const	dy = point.y - drag.from.y;
+		const	one = pe.layers[pe.sel];
+		const	was = drag.was;
+
+		if (one.kind === "pen")
+			one.points = was.points.map(function(p) { return ([p[0] + dx, p[1] + dy]); });
+		else if (one.kind === "arrow")
+		{
+			one.x1 = was.x1 + dx;
+			one.y1 = was.y1 + dy;
+			one.x2 = was.x2 + dx;
+			one.y2 = was.y2 + dy;
+		}
+		else
+		{
+			one.x = was.x + dx;
+			one.y = was.y + dy;
+		}
+	}
+
+	pe_draw();
+}
+
+function
+	pe_up()
+{
+	const	pe = app.pe;
+
+	/* A CLICK ON NOTHING: NOTHING WAS DRAWN (AN ARROW OF NO LENGTH, A MOVE THAT DID NOT MOVE) */
+	if (pe.drag && pe.drag.kind === "arrow")
+	{
+		const	last = pe.layers[pe.layers.length - 1];
+
+		if (Math.hypot(last.x2 - last.x1, last.y2 - last.y1) < 3)
+		{
+			pe.layers.pop();
+			pe.undo.pop();
+		}
+	}
+
+	if (pe.drag && pe.drag.kind === "text")
+	{
+		const	at = pe.drag.at;
+
+		pe.drag = null;
+		setTimeout(function() { if (app.pe === pe) pe_text_ask(at, -1); }, 0);
+		return ;
+	}
+
+	pe.drag = null;
+	pe_draw();
+}
+
+/* A DOUBLE CLICK ON A TEXT CHANGES IT */
+function
+	pe_double(event)
+{
+	const	pe = app.pe;
+	const	index = pe_hit(pe_point(event));
+
+	if (index >= 0 && pe.layers[index].kind === "text")
+		pe_text_ask({x: pe.layers[index].x, y: pe.layers[index].y}, index);
+}
+
+/* THE WHEEL ZOOMS AROUND THE MOUSE */
+function
+	pe_wheel(event)
+{
+	const	pe = app.pe;
+	const	box = pe.canvas.getBoundingClientRect();
+	const	mx = event.clientX - box.left;
+	const	my = event.clientY - box.top;
+	const	k = clamp(pe.view.k * Math.pow(1.0015, -event.deltaY), 0.02, 20);
+
+	event.preventDefault();
+	pe.view.x = mx - (mx - pe.view.x) * k / pe.view.k;
+	pe.view.y = my - (my - pe.view.y) * k / pe.view.k;
+	pe.view.k = k;
+	pe_draw();
+}
+
+/* THE EDITOR'S KEYS (WHILE IT IS OPEN THE MAP'S WAIT) */
+function
+	pe_key(event)
+{
+	const	pe = app.pe;
+	const	ctrl = event.ctrlKey || event.metaKey;
+	const	key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+	if (pe.typing || typing(event))
+		return ;
+
+	if (key === "Escape")
+	{
+		if (pe.sel >= 0)
+		{
+			pe.sel = -1;
+			pe_draw();
+		}
+		else
+			pe_close(false);
+	}
+	else if (ctrl && key === "z")
+		pe_undo();
+	else if (ctrl && key === "y")
+		pe_redo();
+	else if (ctrl && key === "s")
+	{
+		event.preventDefault();
+		pe_save();
+	}
+	else if ((key === "Delete" || key === "Backspace") && pe.sel >= 0)
+	{
+		pe_keep();
+		pe.layers.splice(pe.sel, 1);
+		pe.sel = -1;
+		pe_draw();
+	}
+	else if (key === " ")
+	{
+		event.preventDefault();
+		pe.space = true;
+		pe_draw();
+	}
+	else if (!ctrl)
+	{
+		const	tool = PE_TOOLS.find(function(one) { return (one[2].toLowerCase() === key); });
+
+		if (tool)
+			pe_tool(tool[0]);
+	}
+}
+
+function
+	pe_key_up(event)
+{
+	if (app.pe && event.key === " ")
+	{
+		app.pe.space = false;
+		pe_draw();
+	}
+}
+
+/* CLOSES THE EDITOR; WITH CHANGES NOT SAVED IT ASKS FIRST (UNLESS force) */
+function
+	pe_close(force)
+{
+	const	pe = app.pe;
+
+	if (!pe)
+		return ;
+
+	if (pe.dirty && !force)
+	{
+		modal_open({
+			title: t(1412),
+			body: el("p", null, t(1413)),
+			buttons: [
+				{text: t(1414), kind: "danger", run: function() { modal_close(); pe_close(true); }},
+				{text: t(1415), kind: "primary", run: function() { modal_close(); }}
+			]
+		});
+		return ;
+	}
+
+	pe.layer.remove();
+	app.pe = null;
+}
+
+/*
+** SAVE: THE PHOTO WITH ITS LAYERS BECOMES A NEW JPEG OF THIS OBJECT, IN THE
+** PLACE OF THE ONE OPENED. A STATIC ONE STAYS ON ITS VARIANT (HIDDEN HERE),
+** THIS OBJECT SHOWS ITS EDIT. NO LAYERS: THE ORIGINAL AGAIN.
+*/
+async function
+	pe_save()
+{
+	const	pe = app.pe;
+	const	object = pe.object;
+	var		result = pe.base_id;
+
+	if (pe.typing)
+		pe.typing(true);
+
+	if (pe.layers.length)
+	{
+		const	canvas = document.createElement("canvas");
+		const	context = canvas.getContext("2d");
+
+		canvas.width = pe.base.naturalWidth;
+		canvas.height = pe.base.naturalHeight;
+		context.fillStyle = "#FFFFFF";
+		context.fillRect(0, 0, canvas.width, canvas.height);
+		context.drawImage(pe.base, 0, 0);
+		pe.layers.forEach(function(layer) { pe_paint_layer(context, layer, pe.pictures); });
+
+		const	data = canvas.toDataURL("image/jpeg", PHOTO_QUALITY).split(",")[1];
+		const	name = String((app.doc.files[pe.base_id] || {}).name || "photo").replace(/\.[^.]+$/, "") + " (edited).jpg";
+		const	answer = await call("file.add_data", {name: name, data: data});
+
+		if (!answer.ok)
+		{
+			toast_answer(answer);
+			return ;
+		}
+
+		photo_cache[answer.data.id] = "data:image/jpeg;base64," + data;
+		app.doc.files[answer.data.id] = {id: answer.data.id, name: name, size: answer.data.size, added: now_text()};
+		result = answer.data.id;
+	}
+
+	change(
+		function()
+		{
+			const	was_static = photo_static(object, pe.file);
+			const	own = object.photos || [];
+			const	at = own.indexOf(pe.file);
+
+			object.photo_edits = object.photo_edits || {};
+			delete object.photo_edits[pe.file];
+
+			/* A STATIC ONE: HIDDEN HERE, ITS EDIT IS THIS OBJECT'S OWN */
+			if (was_static)
+			{
+				if (result !== pe.file)
+				{
+					object.photos_off = unique_list((object.photos_off || []).concat([pe.file]));
+					object.photos = own.concat([result]);
+				}
+			}
+			else if (at >= 0)
+				own[at] = result;
+			else
+				object.photos = own.concat([result]);
+
+			if (pe.layers.length)
+				object.photo_edits[result] = {base: pe.base_id, layers: pe.layers};
+
+			if (!Object.keys(object.photo_edits).length)
+				delete object.photo_edits;
+
+			object_note_history(object, "photo:" + ((app.doc.files[result] || {}).name || ""));
+		}
+	);
+	pe_close(true);
+	object_window_refresh();
+	toast(t(1416), "good");
 }

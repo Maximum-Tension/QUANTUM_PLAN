@@ -1833,6 +1833,34 @@ svg.plug
 	text-overflow: ellipsis;
 }
 
+/* PICKED (DEL DELETES IT): AMBER */
+.tile.picked,
+.tile.picked:hover
+{
+	  background: var(--accent_dim);
+	border-color: var(--accent);
+}
+
+.tile
+{
+	user-select: none;
+}
+
+/* HARDWARE, THEN SOFTWARE: A SMALL HEADING OVER EACH */
+.tiles_head
+{
+	         color: var(--muted);
+	        margin: 12px 0 8px;
+	     font-size: 12px;
+	   font-weight: 600;
+	letter-spacing: 0.3px;
+}
+
+.card_title + .tiles_head
+{
+	margin-top: 0;
+}
+
 .tile.add
 {
 	          color: var(--muted);
@@ -3910,6 +3938,80 @@ html[data-icon="1"] .app_logo
 	      flex: 1;
 	   display: flex;
 	min-height: 0;
+}
+
+/* THE PHOTO EDITOR: THE TYPE EDITOR'S WINDOW, THE PHOTO ON A DARK BOARD */
+.pe_layer .grow
+{
+	flex: 1;
+}
+
+.pe_body
+{
+	      flex: 1;
+	   display: flex;
+	min-height: 0;
+}
+
+.pe_stage
+{
+	      flex: 1;
+	  overflow: hidden;
+	  position: relative;
+	background: repeating-conic-gradient(rgba(128, 128, 128, 0.08) 0 25%, transparent 0 50%) 0 0 / 24px 24px;
+}
+
+.pe_canvas
+{
+	     display: block;
+	touch-action: none;
+}
+
+.pe_color
+{
+	 width: 44px;
+	height: 36px;
+}
+
+.pe_size
+{
+	       width: 110px;
+	accent-color: var(--accent);
+}
+
+/* TYPING A TEXT ON THE PHOTO */
+.pe_text
+{
+	     border: 1px dashed #2F8CFF;
+	     resize: both;
+	    outline: none;
+	    padding: 0 2px;
+	   position: absolute;
+	  min-width: 120px;
+	 background: rgba(0, 0, 0, 0.25);
+	font-family: Segoe UI, Arial, sans-serif;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+/* A PICKED PHOTO: AN AMBER RING */
+.photo_thumb.picked
+{
+	  box-shadow: 0 0 0 2px var(--accent);
+	border-color: var(--accent);
+}
+
+/* WHAT CAN BE DONE WITH PICKED PHOTOS */
+.photo_tools
+{
+	       gap: 6px;
+	 flex-wrap: wrap;
+	margin-top: 10px;
+}
+
+.photo_tools[hidden]
+{
+	display: none;
 }
 
 .te_tools

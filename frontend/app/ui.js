@@ -2205,6 +2205,7 @@ const	VU_CURSOR_ART = {
 
 const	CURSOR = {
 	swing: "spring",
+	off: false, /* QUANTUM PLAN: THE SETTINGS TURNED THE DRAWN CURSOR OFF (WINDOWS' OWN ONES) */
 	step: 5,
 	pad: 12,
 	started: null,
@@ -2435,7 +2436,7 @@ function
 function
 	cursor_start()
 {
-	if (CURSOR.started || !cursor_has_art() || typeof(dynamic_cursor) === "undefined")
+	if (CURSOR.off || CURSOR.started || !cursor_has_art() || typeof(dynamic_cursor) === "undefined")
 		return (null);
 
 	const	cursors = {};
@@ -2508,7 +2509,7 @@ function
 	if (!over && media && target && target.tagName === "IFRAME" && media.ownerDocument !== document)
 		over = media.ownerDocument.defaultView && media.ownerDocument.defaultView.frameElement === target;
 
-	if (over !== CURSOR.suspended)
+	if (over !== CURSOR.suspended && !CURSOR.off)
 		cursor_suspend(over);
 }
 

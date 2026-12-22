@@ -221,6 +221,13 @@ function
 	const	ctrl = event.ctrlKey || event.metaKey;
 	const	key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
 
+	/* THE PHOTO EDITOR HAS ITS OWN KEYS (A DIALOG OVER IT TAKES THEM FIRST) */
+	if (app.pe && !modal_is_open())
+	{
+		pe_key(event);
+		return ;
+	}
+
 	/* THE TYPE EDITOR HAS ITS OWN KEYS */
 	if (app.te)
 	{
@@ -305,6 +312,20 @@ function
 	{
 		event.preventDefault();
 		palette_open(null);
+		return ;
+	}
+
+	/* DEL ON THINGS PICKED INSIDE AN OBJECT (ITS WINDOW OR ITS CARD): THEY GO, NOT THE MAP'S */
+	if (key === "Delete" && app.doc && !typing(event) && children_pick_delete())
+	{
+		event.preventDefault();
+		return ;
+	}
+
+	/* DEL ON PICKED PHOTOS: OFF THIS OBJECT; CTRL + DEL: A STATIC ONE OFF ITS VARIANT TOO */
+	if (key === "Delete" && app.doc && !typing(event) && photos_pick_delete(ctrl))
+	{
+		event.preventDefault();
 		return ;
 	}
 
@@ -569,6 +590,7 @@ async function
 	drop_start();
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
+	document.addEventListener("keyup", pe_key_up);
 	/* CTRL + C ON THE MAP: THE MARK OF WHAT WAS COPIED GOES ON WINDOWS' CLIPBOARD (copy_selection) */
 	document.addEventListener(
 		"copy",
@@ -604,6 +626,25 @@ async function
 	);
 	document.addEventListener("mousedown", function(event) { if (!menu_box.hidden && !menu_box.contains(event.target)) menu_close(); });
 	document.addEventListener("mousedown", function(event) { if (app.variant_pop && !app.variant_pop.contains(event.target)) variants_close(); });
+
+	/* A CLICK ANYWHERE ELSE LETS GO OF THE THINGS PICKED INSIDE AN OBJECT (SO DEL IS THE MAP'S AGAIN) */
+	document.addEventListener(
+		"mousedown",
+		function(event)
+		{
+			if (CHILD_PICK.ids.length && !event.target.closest(".tile[data-child], .menu"))
+			{
+				CHILD_PICK.ids = [];
+				children_pick_paint();
+			}
+
+			if (PHOTO_PICK.ids.length && !event.target.closest(".photo_thumb[data-photo], .photo_tools, .menu"))
+			{
+				PHOTO_PICK.ids = [];
+				photos_pick_paint();
+			}
+		}
+	);
 	document.querySelectorAll(".dock_button[data-view]").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });
 	DOM.GET.ID("project_settings").addEventListener("click", function() { settings_open("project"); });
 	DOM.GET.ID("app_settings").addEventListener("click", function() { settings_open("app"); });

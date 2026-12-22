@@ -751,12 +751,50 @@ function
 			if (!object || link[end + "_port"])
 				return ;
 
-			const	port = port_pick(object, link_connector(link, end), pair[1], link);
+			var		port = port_pick(object, link_connector(link, end), pair[1], link);
+
+			/* NO PORT FOR ITS PLUG: THAT END BECOMES ONE OF THE SAME FAMILY IT HAS (A PRINTER'S USB-B) */
+			if (!port && link_end_adapt(link, end, object, pair[1]))
+				port = port_pick(object, link_connector(link, end), pair[1], link);
 
 			if (port)
 				link[end + "_port"] = port.key;
 		}
 	);
+}
+
+/*
+** A CABLE END ON AN OBJECT WITHOUT A FREE PORT FOR ITS PLUG, BUT WITH A FREE
+** ONE OF THE SAME FAMILY: IT BECOMES THAT PLUG, AS A REAL CABLE IS (USB-A TO
+** A PRINTER'S USB-B, A SCHUKO PLUG TO A PC'S C13, RJ45 TO A PHONE'S RJ11).
+** ONLY AN END STILL "THE SAME PLUG": ONE PICKED BY HAND STAYS. 1: IT CHANGED.
+*/
+function
+	link_end_adapt(link, end, object, want)
+{
+	const	plug = CONNECTORS[link_connector(link, end)];
+	const	others = ports_of(object).filter(
+		function(port)
+		{
+			const	one = CONNECTORS[port.connector];
+
+			return (one && one.plug && one.group === plug.group && !port_user(object.id, port.key, link));
+		}
+	);
+	const	best = others.find(function(port) { return (port.dir === want || port.dir === "both"); }) || others[0];
+
+	if (!plug.plug || link.kind_b || !best)
+		return (0);
+
+	if (end === "to")
+		link.kind_b = best.connector;
+	else
+	{
+		link.kind_b = link.kind;
+		link.kind = best.connector;
+	}
+
+	return (1);
 }
 
 /* *********************** ONE MODEL: A VARIANT ************************ */
@@ -1025,7 +1063,8 @@ function
 		}
 	);
 	object.type = from;
-	object.photos = unique_list((variant.meta.photos || []).concat(object.photos || []));
+	object.photos = unique_list((variant.meta.photos || []).filter(function(id) { return ((object.photos_off || []).indexOf(id) < 0); }).concat(object.photos || []));
+	delete object.photos_off;
 	object.files = unique_list((variant.meta.files || []).concat(object.files || []));
 	object.ports = own;
 	object.ports_off = off;
@@ -1080,8 +1119,10 @@ function
 	variant_list(object, key)
 {
 	const	variant = variant_linked(object);
+	const	off = object[key + "_off"] || [];
 
-	return (unique_list((variant ? variant.meta[key] || [] : []).concat(object[key] || [])));
+	/* A STATIC ONE HIDDEN ON THIS OBJECT (DEL ON IT) IS NOT SHOWN HERE */
+	return (unique_list((variant ? variant.meta[key] || [] : []).filter(function(id) { return (off.indexOf(id) < 0); }).concat(object[key] || [])));
 }
 
 /* ADDS A PHOTO OR FILE: TO THE VARIANT WHEN IT IS LINKED (SO TO ALL OF THEM) */
@@ -1242,6 +1283,11 @@ function
 	object_art(object)
 {
 	const	type = type_of(object ? object.type : "");
+	const	own = object ? icon_data(object.icon) : "";
+
+	/* ITS OWN ICON (A PROGRAM'S, FROM SCOPE): THAT, NOT ITS TYPE'S PICTURE */
+	if (own)
+		return ({view: "0 0 64 64", inner: "<image href=\"data:image/png;base64," + own + "\" x=\"4\" y=\"4\" width=\"56\" height=\"56\"/>", key: "icon:" + object.icon});
 
 	if (!object || !type.meta.group)
 		return ({view: type.view, inner: type.inner, key: object ? object.type : ""});
@@ -1269,6 +1315,52 @@ function
 		}
 	);
 	return ({view: "0 0 64 64", inner: inner, key: "group:" + kids.map(function(kid) { return (kid.type); }).join(",")});
+}
+
+/*
+** ICONS ARE KEPT ONCE IN THE PROJECT (doc.icons: {KEY: PNG BASE64}); AN
+** OBJECT POINTS TO ONE (object.icon = ITS KEY). THE SAME PROGRAM ON TWENTY
+** PCS IS ONE ICON. THE KEY IS MADE FROM THE PICTURE ITSELF.
+*/
+function
+	icon_keep(png)
+{
+	var		hash = 0X811C9DC5;
+
+	for (var at = 0; at < png.length; at++)
+	{
+		hash ^= png.charCodeAt(at);
+		hash = Math.imul(hash, 0X01000193) >>> 0;
+	}
+
+	const	key = "i" + hash.toString(16) + png.length.toString(16);
+
+	app.doc.icons = app.doc.icons || {};
+	app.doc.icons[key] = png;
+	return (key);
+}
+
+/* AN OBJECT'S ICON (ITS KEY) AS PNG BASE64, OR "" */
+function
+	icon_data(key)
+{
+	if (!key || !app.doc || !app.doc.icons)
+		return ("");
+
+	return (app.doc.icons[key] || "");
+}
+
+/* ICONS NO OBJECT POINTS TO ANY MORE ARE LET GO (BEFORE A SAVE) */
+function
+	icons_prune()
+{
+	const	used = {};
+
+	if (!app.doc || !app.doc.icons)
+		return ;
+
+	Object.keys(app.doc.objects).forEach(function(id) { if (app.doc.objects[id].icon) used[app.doc.objects[id].icon] = true; });
+	Object.keys(app.doc.icons).forEach(function(key) { if (!used[key]) delete app.doc.icons[key]; });
 }
 
 /* THE SAME, AS AN <svg> TEXT FOR LISTS AND CARDS */
@@ -1315,7 +1407,8 @@ function
 		drawer: [],
 		counters: {},
 		connectors: {},
-		cable_photos: {}
+		cable_photos: {},
+		icons: {}
 	});
 }
 
@@ -1331,6 +1424,7 @@ function
 	doc.counters = doc.counters || {};
 	doc.connectors = doc.connectors || {};
 	doc.cable_photos = doc.cable_photos || {};
+	doc.icons = doc.icons || {};
 
 	/* AN OBJECT'S OLD "inway" ACTIONS ARE COMMANDS NOW (action_old) */
 	Object.keys(doc.objects).forEach(
@@ -1663,8 +1757,19 @@ function
 	Object.keys(app.doc.objects).forEach(
 		function(id)
 		{
+			const	edits = app.doc.objects[id].photo_edits || {};
+
 			(app.doc.objects[id].files || []).forEach(function(file) { used[file] = true; });
 			(app.doc.objects[id].photos || []).forEach(function(file) { used[file] = true; });
+
+			/* AN EDITED PHOTO KEEPS ITS ORIGINAL AND THE PICTURES PUT OVER IT */
+			Object.keys(edits).forEach(
+				function(key)
+				{
+					used[edits[key].base] = true;
+					(edits[key].layers || []).forEach(function(layer) { if (layer.file) used[layer.file] = true; });
+				}
+			);
 		}
 	);
 	app.doc.drawer.forEach(

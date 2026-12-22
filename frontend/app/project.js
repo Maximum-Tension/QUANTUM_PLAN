@@ -753,6 +753,8 @@ async function
 async function
 	save_args(extra)
 {
+	icons_prune();
+
 	return (Object.assign(
 		{
 			doc: JSON.stringify(app.doc),
