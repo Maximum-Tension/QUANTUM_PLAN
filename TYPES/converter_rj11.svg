@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "converter_rj11",
+ "name": {"en": "RJ45 to RJ11", "tr": "RJ45 - RJ11"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "variant_of": "converter",
+ "ports": [
+  {"id": "rj45", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "RJ45", "tr": "RJ45"}},
+  {"id": "rj11", "connector": "rj11", "dir": "both", "count": 1, "label": {"en": "RJ11", "tr": "RJ11"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M1 26h14v8h-3v3h-8v-3h-3z" stroke-width="1.8"/><path d="M4.5 28.5v3M6.8 28.5v3M9.2 28.5v3M11.5 28.5v3" stroke-width="1.2"/>
+  <path d="M51 27h10v7h-2v2.5h-6V34h-2z" stroke-width="1.8"/><path d="M54 29v2.5M56 29v2.5M58 29v2.5" stroke-width="1.2"/>
+  <path d="M15 32h6M43 32h6"/>
+  <rect x="21" y="21" width="22" height="22" rx="5"/>
+  <path d="M29 28l-4 4 4 4M35 28l4 4-4 4" style="stroke: var(--qp_accent, #F5B731)"/>
+  <text x="32" y="54" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="700" style="fill: currentColor; stroke: none">RJ11</text>
+ </g>
+</svg>

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "converter_rs485",
+ "name": {"en": "USB to RS-485", "tr": "USB - RS-485"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "driver", "label": {"en": "Driver (COM port)", "tr": "Sürücü (COM portu)"}, "type": "text"},
+  {"key": "settings", "label": {"en": "Settings (baud, ...)", "tr": "Ayarlar (baud, ...)"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "variant_of": "converter",
+ "ports": [
+  {"id": "usb", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "USB", "tr": "USB"}},
+  {"id": "rs485", "connector": "rs485", "dir": "both", "count": 1, "label": {"en": "RS-485", "tr": "RS-485"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="1" y="27" width="14" height="10" rx="1.5" stroke-width="1.8"/><rect x="4" y="29.5" width="8" height="2.5" style="fill: currentColor; stroke: none"/>
+  <rect x="49" y="27" width="14" height="10" rx="1.5" stroke-width="1.8"/><circle cx="52.5" cy="32" r="1.4" style="fill: currentColor; stroke: none"/><circle cx="56" cy="32" r="1.4" style="fill: currentColor; stroke: none"/><circle cx="59.5" cy="32" r="1.4" style="fill: currentColor; stroke: none"/>
+  <path d="M15 32h6M43 32h6"/>
+  <rect x="21" y="21" width="22" height="22" rx="5"/>
+  <path d="M29 28l-4 4 4 4M35 28l4 4-4 4" style="stroke: var(--qp_accent, #F5B731)"/>
+  <text x="32" y="54" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="700" style="fill: currentColor; stroke: none">RS485</text>
+ </g>
+</svg>

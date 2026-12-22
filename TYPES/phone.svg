@@ -20,6 +20,7 @@
  "children": [],
  "actions": [],
  "ports": [
+  {"id": "line", "connector": "rj11", "dir": "in", "count": 1, "label": {"en": "Line", "tr": "Hat"}},
   {"id": "lan", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "LAN", "tr": "LAN"}},
   {"id": "pc", "connector": "rj45", "dir": "both", "count": 1, "label": {"en": "PC", "tr": "PC"}},
   {"id": "power", "connector": "dc", "dir": "in", "count": 1, "label": {"en": "Power", "tr": "Güç"}}

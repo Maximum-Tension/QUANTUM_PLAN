@@ -150,11 +150,15 @@ Double click a PC: its window opens. **Inside it** holds what its type allows (a
 
 ## Cables And Ports
 
-A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial, SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
+A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial (RS-232), RS-485 (screw terminal), SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
 
 **Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change its plug and which port each end is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. An **adapter cable** has another plug on its **other end** (HDMI to DVI). A wireless receiver is a USB stick: it goes into a USB-A port.
 
-New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+**Make your own cable** when one is missing (RJ12, M12, Profibus ...): in the cable tool's panel, **Your cables > New cable**. Give it a name, **its colour** and **its line** (solid, dashed or dotted), and **its plug**: start from any built-in plug, or **import an .svg** of its face (with a body behind it if you like). The preview shows the cable with its plug on both ends while you change it. Untick **It has a plug** for a link without a plug (like Wi-Fi). It is in every list at once: the cable tool, a selected cable, and the ports of the type editor and of **Add a port**, so a type can have a port of it and the cable plugs in. The pencil on it (or a right click) changes it or takes it away; its cables then become Ethernet, and `CTRL` + `Z` brings it back. Your cables travel inside the project file.
+
+**Every kind of cable can have photos**: select a cable and its **How ... looks** card shows how that kind of cable really looks (an RJ45, a Profibus plug). Add one there or in **New cable**.
+
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
 
 ## Packs
 
@@ -166,7 +170,7 @@ For things packed together: select a few objects on the map (a case, its monitor
 
 ## Photos
 
-Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. Drop a photo from Explorer on a selected object and it becomes its photo too.
+Every object has **Photos**: pictures of the device itself. **A photo is made smaller before it goes in** (1600 px on its longest side, JPEG), so a 6 MB phone photo is a few hundred KB in the project. **Drop photos on its Photos card** (it lights up), or anywhere with the object selected, and they become its photos; files dropped on its **Files** card are its files. **`CTRL` + `V` pastes a picture** from the clipboard (a screenshot, a copied image) as a photo of the selected object, or of the one whose window is open.
 
 ## Objects In And Out
 
@@ -248,7 +252,7 @@ Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map'
 
 # Types
 
-The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** writes one out, **Import .svg types** reads one back into the project (it travels inside the file).
+The built-in ones are in `TYPES\`. **Catalog** in the dock shows them all by category, like Library. A type with variants is one card with them fanned up to its right: click it and the whole family opens in a row of its own (it closes again when you leave the Catalog). A search finds a variant by its type too ("monitor" finds "AOC 2280W"), and by its brand and model. **Export** writes one out, **Import .svg types** reads one back into the project (it travels inside the file).
 
 **A plain picture works too** (a FontAwesome icon, anything from a drawing program): import it and pick what it is for, **the picture of a type that is there** (its fields stay) or **a new type** named after the file. Black icons take the theme's colour.
 
@@ -285,7 +289,7 @@ The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** 
 
 ## Variants
 
-**Right click a type in Library** to see its variants: Printer has **HP printer**, **Brother printer** and **Label printer**. Drag one onto the map or double click it, the same as any type. A small number on a tile says how many variants it has, and a search finds them too.
+**Right click a type in Library** to see its variants: Printer has **HP printer**, **Brother printer** and **Label printer**. Drag one onto the map or double click it, the same as any type. A small number on a tile says how many variants it has, and a search finds them too (by their type's name as well).
 
 ### A Variant From a Device
 
@@ -294,15 +298,15 @@ I have twenty monitors of the same model. I don't want to put the same photos an
 **Right click a device on the map > Add as variant.** The type editor opens with everything from it already filled in: its brand and model as the name, its picture, its fields, its ports (the ones you took away on it stay away), its photos and its files. Change what you want and press **Save to project**.
 
 * **It links by itself.** That device, and every other one of the same kind with **the same brand and model** (any case, any spaces), is linked to the variant. One scanned in later with SCOPE, imported, or typed in by hand links too. A new one from Library already has the brand and model in it.
-* **Linked ones share.** Their photos (with a small amber dot), files and ports come from the variant. A photo or file added on any of them goes to all of them, and a port taken away or added is taken away or added on all of them. Its own fields (serial number, IP, notes) stay its own.
+* **Linked ones share.** Their photos (with a small amber dot), files and ports come from the variant. A photo or file added on any of them goes to all of them, and a port taken away or added is taken away or added on all of them. **Shared fields** are the ones that describe the model (brand, model, size, year ...: what was filled in on it when it was made). They are amber on every linked device, and **changing one on any of them changes the variant and all of them**. Its own fields (serial number, IP, user, place, dates, notes) stay its own. **Same model** in the variant's editor says which fields are shared.
 * **One click to unlink.** The device's head says **Linked**, with how many more there are, and has **Unlink** (or right click > **Unlink**). It keeps its own copy of the photos, files and ports, its cables stay plugged in, and it does not link itself to that variant again. **Link** brings it back.
 * **Not computers.** PCs, laptops and servers are never linked: two of one model still have different parts. People and groups neither.
 
-Exporting a linked device writes it on its own, with the photos, files and ports in it, so another project links it to its own variant of that model. Deleting the variant in **Types** unlinks its devices first.
+Exporting a linked device writes it on its own, with the photos, files and ports in it, so another project links it to its own variant of that model. Deleting the variant in the **Catalog** unlinks its devices first.
 
 ## The Type Editor
 
-**Types > New type**, **Edit** on a type, or **New variant** in its right click box opens the type editor. On the left a small drawing board: **rectangle** (`R`), **ellipse** (`O`), **line** (`L`), **pen** (`P`, click the corners, click the first one to close it, `ENTER` to end), **pencil** (`B`) and **text** (`T`). It draws on a 64 x 64 grid (`ALT`: off the grid, `SHIFT`: a square, a circle, 8 directions). Drag a shape to move it and its corners to stretch it; it keeps clean numbers, not transforms. Pick its fill and line (**the theme's colour**, **the accent** or a colour), thickness, see-through and corners, and bring it forward or back. **Add SVG picture** puts a FontAwesome icon (any plain .svg) in the middle.
+**Catalog > New type**, **Edit** on a type, or **New variant** in its right click box opens the type editor. On the left a small drawing board: **rectangle** (`R`), **ellipse** (`O`), **line** (`L`), **pen** (`P`, click the corners, click the first one to close it, `ENTER` to end), **pencil** (`B`) and **text** (`T`). It draws on a 64 x 64 grid (`ALT`: off the grid, `SHIFT`: a square, a circle, 8 directions). Drag a shape to move it and its corners to stretch it; it keeps clean numbers, not transforms. Pick its fill and line (**the theme's colour**, **the accent** or a colour), thickness, see-through and corners, and bring it forward or back. **Add SVG picture** puts a FontAwesome icon (any plain .svg) in the middle.
 
 | Key                                      | What it does                     |
 | ---------------------------------------- | -------------------------------- |

@@ -426,7 +426,7 @@ function
 			const	types = app.type_list.filter(
 				function(type)
 				{
-					const	found = !query || local(type.meta.name).toLowerCase().indexOf(query) >= 0 || type.meta.id.indexOf(query) >= 0;
+					const	found = !query || type_matches(type, query);
 
 					/* A SEARCH FINDS VARIANTS TOO; ELSE THEY WAIT BEHIND THEIR TYPE */
 					return (
@@ -472,8 +472,10 @@ function
 		text_of(one)
 	{
 		const	meta = type_of(one.type).meta;
+		const	base = meta.variant_of && app.types[meta.variant_of] ? app.types[meta.variant_of].meta : null;
 
-		return ((object_label(one) + " " + local(meta.name) + " " + meta.id + " " + Object.keys(one.fields).map(function(key) { return (one.fields[key]); }).join(" ") + " " + (one.note || "")).toLowerCase());
+		/* A VARIANT'S OBJECT IS FOUND BY ITS TYPE TOO: "monitor" FINDS A LINKED "AOC 2280W" */
+		return ((object_label(one) + " " + local(meta.name) + " " + meta.id + " " + (base ? local(base.name) + " " + base.id + " " : "") + Object.keys(one.fields).map(function(key) { return (one.fields[key]); }).join(" ") + " " + (one.note || "")).toLowerCase());
 	}
 
 	function
@@ -498,7 +500,7 @@ function
 				const	value = colon > 0 ? token.slice(colon + 1).replace(/"/g, "") : token;
 
 				if (key === "type")
-					return (type.meta.id.indexOf(value) >= 0 || local(type.meta.name).toLowerCase().indexOf(value) >= 0 || type.meta.category.indexOf(value) >= 0);
+					return (type.meta.category.indexOf(value) >= 0 || type_matches(type, value));
 
 				if (key === "has")
 					return (inside(object, value));
@@ -1310,35 +1312,154 @@ function
 
 /* ******************************* TYPES ******************************** */
 
+/*
+** THE CATALOG: EVERY TYPE, BY CATEGORY, AS IN THE LIBRARY. A TYPE WITH
+** VARIANTS IS ONE CARD WITH THEM FANNED UP TO ITS RIGHT; A CLICK OPENS
+** THE FAMILY IN A ROW OF ITS OWN (UNTIL THE CATALOG IS LEFT). A SEARCH
+** SHOWS EVERY TYPE IT FINDS, VARIANTS TOO, ON ITS OWN.
+*/
 function
 	types_draw()
 {
 	const	query = type_search.value.trim().toLowerCase();
 
+	app.catalog_open = app.catalog_open || {};
 	type_grid.innerHTML = "";
-	app.type_list
-		.filter(function(type) { return (!query || local(type.meta.name).toLowerCase().indexOf(query) >= 0 || type.meta.id.indexOf(query) >= 0); })
-		.sort(function(a, b) { return (CATEGORIES.indexOf(a.meta.category) - CATEGORIES.indexOf(b.meta.category) || local(a.meta.name).localeCompare(local(b.meta.name))); })
-		.forEach(
-			function(type)
-			{
-				const	node = el("div", "type_card");
-				const	row = el("div", "row");
+	CATEGORIES.forEach(
+		function(category)
+		{
+			const	types = app.type_list
+				.filter(
+					function(type)
+					{
+						if (type.meta.category !== category)
+							return (false);
 
-				node.innerHTML = type_icon(type.meta.id);
-				node.appendChild(el("b", null, local(type.meta.name)));
-				node.appendChild(el("small", null, category_name(type.meta.category) + " · " + t(501 + 10, type.meta.fields.length) + (type.builtin ? "" : " · " + t(512))));
-				row.appendChild(button("button", "edit", t(1231), function() { type_editor_open(type, false); }));
-				row.appendChild(button("icon_button", "plus", null, function() { type_editor_open(type, true); })).title = t(1232);
-				row.appendChild(button("icon_button", "down", null, function() { type_export(type); })).title = t(513);
+						if (query)
+							return (type_matches(type, query));
 
-				if (!type.builtin && !app.readonly)
-					row.appendChild(button("icon_button", "trash", null, function() { change(function() { variant_objects(type.meta.id).forEach(function(one) { variant_unlink(one); }); delete app.doc.types[type.meta.id]; types_load(); }); }));
+						return (!type.meta.variant_of || !app.types[type.meta.variant_of]);
+					}
+				)
+				.sort(function(a, b) { return (local(a.meta.name).localeCompare(local(b.meta.name))); });
+			const	grid = el("div", "catalog_grid");
 
-				node.appendChild(row);
-				type_grid.appendChild(node);
-			}
-		);
+			if (!types.length)
+				return ;
+
+			types.forEach(
+				function(type)
+				{
+					const	family = query ? [] : catalog_family(type);
+
+					if (family.length < 2)
+						grid.appendChild(catalog_tile(type));
+					else if (app.catalog_open[type.meta.id])
+						grid.appendChild(catalog_family_row(type, family));
+					else
+						grid.appendChild(catalog_deck(type, family));
+				}
+			);
+			type_grid.appendChild(el("div", "library_group", category_name(category)));
+			type_grid.appendChild(grid);
+		}
+	);
+
+	if (!type_grid.children.length)
+		type_grid.appendChild(el("p", "muted", t(226)));
+}
+
+/* "1 VARIANT", "3 VARIANTS" */
+function
+	variants_text(count)
+{
+	return (count === 1 ? t(1364) : t(1362, count));
+}
+
+/* A TYPE AND ITS VARIANTS, IT FIRST */
+function
+	catalog_family(type)
+{
+	return ([type].concat(app.type_list.filter(function(one) { return (one.meta.variant_of === type.meta.id); }).sort(function(a, b) { return (local(a.meta.name).localeCompare(local(b.meta.name))); })));
+}
+
+/* ONE TYPE: ITS PICTURE, NAME, WHAT IT IS, AND WHAT CAN BE DONE WITH IT */
+function
+	catalog_tile(type)
+{
+	const	node = el("div", "type_card");
+	const	row = el("div", "row");
+	const	base = type.meta.variant_of && app.types[type.meta.variant_of] ? app.types[type.meta.variant_of] : null;
+	const	facts = [t(511, type.meta.fields.length)];
+
+	/* ITS CATEGORY IS THE HEADING ABOVE IT; WHAT IT IS A VARIANT OF IS NOT */
+	if (base)
+		facts.unshift(t(1360, local(base.meta.name)));
+
+	if (!type.builtin)
+		facts.push(t(512));
+
+	if (type.meta.model)
+		facts.push(t(1361, variant_objects(type.meta.id).length));
+
+	node.innerHTML = type_icon(type.meta.id);
+	node.appendChild(el("b", null, local(type.meta.name)));
+	node.appendChild(el("small", null, facts.join(" · ")));
+	row.appendChild(button("button", "edit", t(1231), function() { type_editor_open(type, false); }));
+	row.appendChild(button("icon_button", "plus", null, function() { type_editor_open(type, true); })).title = t(1232);
+	row.appendChild(button("icon_button", "down", null, function() { type_export(type); })).title = t(513);
+
+	if (!type.builtin && !app.readonly)
+		row.appendChild(button("icon_button", "trash", null, function() { change(function() { variant_objects(type.meta.id).forEach(function(one) { variant_unlink(one); }); delete app.doc.types[type.meta.id]; types_load(); }); })).title = t(136);
+
+	node.appendChild(row);
+	return (node);
+}
+
+/* A TYPE WITH VARIANTS, SHUT: ITS PICTURE, AND UP TO THREE OF THEM FANNED BEHIND IT */
+function
+	catalog_deck(type, family)
+{
+	const	node = el("button", "type_card catalog_deck");
+	const	fan = el("div", "catalog_fan");
+
+	node.type = "button";
+	family.slice(0, 4).forEach(
+		function(one, index)
+		{
+			const	chip = el("span", "fan_chip");
+
+			chip.innerHTML = type_icon(one.meta.id);
+			chip.style.setProperty("--n", index);
+			fan.appendChild(chip);
+		}
+	);
+	node.appendChild(fan);
+	node.appendChild(el("b", null, local(type.meta.name)));
+	node.appendChild(el("small", null, variants_text(family.length - 1)));
+	node.appendChild(el("span", "catalog_more", t(1363, family.length)));
+	node.addEventListener("click", function() { app.catalog_open[type.meta.id] = true; types_draw(); });
+
+	/* TWO CARDS PEEK OUT BEHIND IT, UP TO THE RIGHT: A DECK */
+	const	deck = el("div", "deck_wrap");
+
+	deck.appendChild(el("div", "deck_back"));
+	deck.appendChild(el("div", "deck_back"));
+	deck.appendChild(node);
+	return (deck);
+}
+
+/* A TYPE WITH VARIANTS, OPEN: ALL OF THEM, IN A ROW OF THEIR OWN */
+function
+	catalog_family_row(type, family)
+{
+	const	box = el("div", "catalog_family");
+	const	grid = el("div", "catalog_grid");
+
+	box.appendChild(el("div", "catalog_family_head", local(type.meta.name) + " · " + variants_text(family.length - 1)));
+	family.forEach(function(one) { grid.appendChild(catalog_tile(one)); });
+	box.appendChild(grid);
+	return (box);
 }
 
 async function
@@ -2322,6 +2443,18 @@ function
 	meta.photos = (from.photos || []).slice();
 	meta.files = (from.files || []).slice();
 	meta.placeable = true;
+
+	/* WHAT DESCRIBES THE MODEL (FILLED IN ON IT) IS THE SAME ON EVERY ONE: ITS NUMBERS AND DATES ARE NOT */
+	meta.shared = meta.fields
+		.filter(function(field) { return (field_sharable(field) && (field.key === "brand" || field.key === "model" || String(from.fields[field.key] || "") !== "")); })
+		.map(function(field) { return (field.key); });
+	meta.fields.forEach(
+		function(field)
+		{
+			if (meta.shared.indexOf(field.key) >= 0 && String(from.fields[field.key] || "") !== "")
+				field.default = from.fields[field.key];
+		}
+	);
 	delete meta.ports_off;
 
 	/* ONE PORT ROW FOR EACH KIND IT HAS, COUNTED AGAIN: "USB-A x 3" */
@@ -3526,6 +3659,38 @@ function
 	);
 	box.appendChild(grid);
 	box.appendChild(el("p", "muted small", t(1344, (meta.photos || []).length, (meta.files || []).length)));
+
+	/* THE SAME ON EVERY ONE: A SWITCH FOR EACH FIELD THAT MAY BE */
+	const	list = el("div", "shared_list");
+
+	meta.shared = Array.isArray(meta.shared) ? meta.shared : ["brand", "model"];
+	list.appendChild(el("b", "small", t(1358)));
+	meta.fields.filter(field_sharable).forEach(
+		function(field)
+		{
+			const	row = el("label", "shared_pick");
+			const	tick = el("input");
+
+			tick.type = "checkbox";
+			tick.checked = meta.shared.indexOf(field.key) >= 0;
+			tick.disabled = field.key === "brand" || field.key === "model";
+			tick.addEventListener(
+				"change",
+				function()
+				{
+					te_keep();
+					meta.shared = meta.shared.filter(function(key) { return (key !== field.key); });
+
+					if (tick.checked)
+						meta.shared.push(field.key);
+				}
+			);
+			row.appendChild(tick);
+			row.appendChild(el("span", null, local(field.label) || field.key));
+			list.appendChild(row);
+		}
+	);
+	box.appendChild(list);
 	return (box);
 }
 
@@ -3718,6 +3883,9 @@ function
 	if (!meta.variant_of)
 		delete meta.variant_of;
 
+	if (meta.model && Array.isArray(meta.shared))
+		meta.shared = meta.shared.filter(function(key) { return (meta.fields.some(function(field) { return (field.key === key); })); });
+
 	/* A DEVICE'S VARIANT: ITS BRAND AND MODEL ARE WHAT A NEW ONE FROM THE LIBRARY HAS */
 	if (meta.model)
 		meta.fields.forEach(
@@ -3757,6 +3925,9 @@ function
 		{
 			app.doc.types[type.meta.id] = text;
 			types_load();
+
+			if (app.types[type.meta.id].meta.model)
+				variant_objects(type.meta.id).forEach(function(one) { variant_fields_push(app.types[type.meta.id], one); });
 
 			if (from && !variant_linked(from))
 			{

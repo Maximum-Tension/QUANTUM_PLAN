@@ -346,12 +346,21 @@ function
 	function
 		save(new_value)
 	{
+		const	variant = variant_linked(object);
+
 		if ((object.fields[field.key] || "") === new_value)
 			return ;
 
 		change(
 			function()
 			{
+				/* THE SAME ON EVERY ONE OF ITS MODEL: THE VARIANT AND ALL OF THEM CHANGE */
+				if (variant_shared(variant).indexOf(field.key) >= 0)
+				{
+					variant_field_set(variant, field.key, new_value);
+					return ;
+				}
+
 				if (new_value === "")
 					delete object.fields[field.key];
 				else
@@ -432,6 +441,7 @@ function
 	const	grid = el("div", "fields");
 	const	meta = type_of(object.type).meta;
 	const	name = el("input", "input");
+	const	variant = variant_linked(object);
 
 	grid.appendChild(el("label", null, t(820)));
 	name.value = object.name || "";
@@ -451,6 +461,14 @@ function
 			const	input = field_input(object, field);
 
 			label.title = local(field.label);
+
+			/* SHARED BY EVERY ONE OF ITS MODEL: AMBER, AND IT SAYS SO */
+			if (variant_shared(variant).indexOf(field.key) >= 0)
+			{
+				label.classList.add("shared_field");
+				input.classList.add("shared");
+				label.title = t(1359, local(variant.meta.name));
+			}
 
 			if (field.type === "textarea")
 			{
@@ -1110,7 +1128,10 @@ function
 		{
 			const	ids = Object.keys(CONNECTORS).filter(function(id) { return (CONNECTORS[id].group === group); });
 
-			node.appendChild(el("div", "connector_family", t(1216 + CONNECTOR_GROUPS.indexOf(group))));
+			if (group === "custom" && app.readonly && !ids.length)
+				return ;
+
+			node.appendChild(el("div", "connector_family", group === "custom" ? t(1365) : t(1216 + CONNECTOR_GROUPS.indexOf(group))));
 			ids.forEach(
 				function(id)
 				{
@@ -1122,12 +1143,431 @@ function
 					one.appendChild(el("span", null, local(CONNECTORS[id].name)));
 					one.disabled = app.readonly;
 					one.addEventListener("click", function() { pick(id, one); });
+
+					/* ONE OF YOURS: A SMALL PENCIL CHANGES IT (A RIGHT CLICK TOO) */
+					if (CONNECTORS[id].custom && !app.readonly)
+					{
+						const	edit = el("span", "connector_edit");
+
+						edit.innerHTML = icon("edit");
+						edit.title = t(1366);
+						edit.addEventListener("click", function(event) { event.stopPropagation(); cable_kind_edit(id); });
+						one.addEventListener("contextmenu", function(event) { event.preventDefault(); cable_kind_edit(id); });
+						one.appendChild(edit);
+					}
+
 					node.appendChild(one);
 				}
 			);
+
+			/* YOUR CABLES END WITH ONE TO MAKE A NEW ONE */
+			if (group === "custom" && !app.readonly)
+			{
+				const	make = el("button", "connector_button make");
+
+				make.type = "button";
+				make.innerHTML = icon("plus");
+				make.appendChild(el("span", null, t(1367)));
+				make.addEventListener("click", function() { cable_kind_edit(null); });
+				node.appendChild(make);
+			}
 		}
 	);
 	return (node);
+}
+
+/* ************************** CABLES YOU MAKE *************************** */
+
+/* A PICTURE FILE PICKED AND KEPT IN THE PROJECT, MADE SMALLER: {id, name, size} OR null */
+async function
+	picture_store_pick()
+{
+	const	path = await window.qp.browse("open", t(1161));
+	const	types = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp"};
+
+	if (!path)
+		return (null);
+
+	const	read = await call("disk.read_picture", {path: path});
+
+	if (!read.ok)
+	{
+		toast_answer(read);
+		return (null);
+	}
+
+	const	small = await photo_shrink(read.data, types[path.split(".").pop().toLowerCase()] || "image/jpeg");
+
+	if (!small)
+	{
+		toast(t(1132), "error");
+		return (null);
+	}
+
+	const	name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") + ".jpg";
+	const	answer = await call("file.add_data", {name: name, data: small});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return (null);
+	}
+
+	photo_cache[answer.data.id] = "data:image/jpeg;base64," + small;
+	return ({id: answer.data.id, name: name, size: answer.data.size, added: now_text()});
+}
+
+/* ONE PHOTO, BIG, WITH A WAY TO TAKE IT AWAY (on_remove) */
+function
+	photo_view(file_id, on_remove)
+{
+	const	body = el("div", "photo_big");
+	const	picture = el("img");
+
+	picture.alt = "";
+	body.appendChild(picture);
+	photo_url(file_id).then(function(url) { if (url) picture.src = url; });
+	modal_open({
+		title: (app.doc.files[file_id] || {}).name || "",
+		big: true,
+		body: body,
+		buttons: [{text: t(1163), icon: "down", run: function() { file_save_out(file_id); }}].concat(app.readonly || !on_remove ? [] : [{text: t(828), icon: "trash", kind: "danger", run: function() { modal_close(); on_remove(); }}])
+	});
+}
+
+/* THUMBNAILS OF FILE IDS; on_add: THE ADD TILE; on_open(id): A CLICK ON ONE */
+function
+	photo_strip(ids, on_add, on_open)
+{
+	const	grid = el("div", "photo_grid");
+
+	ids.forEach(
+		function(file_id)
+		{
+			const	thumb = el("button", "photo_thumb");
+			const	picture = el("img");
+
+			thumb.type = "button";
+			picture.alt = "";
+			thumb.appendChild(picture);
+			photo_url(file_id).then(function(url) { if (url) picture.src = url; });
+			thumb.addEventListener("click", function() { on_open(file_id); });
+			grid.appendChild(thumb);
+		}
+	);
+
+	if (on_add && !app.readonly)
+	{
+		const	add = button("photo_thumb add", "image", null, on_add);
+
+		add.title = t(1161);
+		grid.appendChild(add);
+	}
+
+	return (grid);
+}
+
+/* A CABLE KIND'S PREVIEW: A PIECE OF ITS LINE WITH ITS PLUG ON BOTH ENDS */
+function
+	cable_preview(draft)
+{
+	const	plug = draft.plug_on ? plug_markup(draft.plug) : "";
+	const	sign = "<path class=\"plug_wave\" d=\"M-8 -1a11 11 0 0 1 16 0M-5 2.5a6.5 6.5 0 0 1 10 0\"/><circle class=\"plug_pin\" cx=\"0\" cy=\"6\" r=\"1.6\"/>";
+	const	face = plug || sign;
+
+	return (
+		"<svg class=\"cable_preview\" viewBox=\"0 0 300 70\">" +
+		"<g class=\"link group_custom line_" + draft.line + "\" style=\"--cable: " + draft.color + "; --cable_w: 3\">" +
+		"<path class=\"link_line\" d=\"M62 35H238\"/>" +
+		"<g class=\"plug_end\" transform=\"translate(40 35) scale(1.7)\">" + face + "</g>" +
+		"<g class=\"plug_end\" transform=\"translate(260 35) scale(1.7)\">" + face + "</g>" +
+		"</g></svg>"
+	);
+}
+
+/*
+** MAKES A KIND OF CABLE, OR CHANGES ONE OF YOURS (id): ITS NAME, ITS
+** COLOUR, ITS LINE (SOLID, DASHED, DOTTED), ITS PLUG'S FACE (FROM A BUILT-IN
+** PLUG, OR AN .svg; OR NO PLUG, LIKE A RADIO LINK) AND PHOTOS OF HOW IT LOOKS.
+*/
+function
+	cable_kind_edit(id)
+{
+	const	old = id && app.doc.connectors[id] ? app.doc.connectors[id] : null;
+	const	draft = old ? JSON.parse(JSON.stringify(old)) : {name: {en: "", tr: ""}, color: "#E0A030", line: "solid", plug: {inner: CONNECTORS.rj11.plug, view: "-12 -9 24 18", body: false}};
+	const	photos = cable_photos(id || "").slice();
+	const	added = {};
+	const	body = el("div", "cable_editor");
+	const	grid = el("div", "fields");
+	const	preview = el("div", "cable_preview_box");
+	const	name_en = el("input", "input");
+	const	name_tr = el("input", "input");
+	const	color = el("input", "input color_input");
+	const	line = el("select", "input");
+	const	start = el("select", "input");
+	const	body_tick = el("input");
+	const	plug_tick = el("input");
+	const	photo_box = el("div");
+
+	draft.plug_on = !!draft.plug;
+	draft.plug = draft.plug || {inner: CONNECTORS.rj11.plug, view: "-12 -9 24 18", body: false};
+
+	function
+		redraw()
+	{
+		preview.innerHTML = cable_preview(draft);
+		start.disabled = !draft.plug_on;
+		body_tick.disabled = !draft.plug_on;
+	}
+
+	function
+		photos_draw()
+	{
+		photo_box.innerHTML = "";
+		photo_box.appendChild(
+			photo_strip(
+				photos,
+				async function()
+				{
+					const	file = await picture_store_pick();
+
+					if (file)
+					{
+						added[file.id] = file;
+						photos.push(file.id);
+						photos_draw();
+					}
+				},
+				function(file_id) { photos.splice(photos.indexOf(file_id), 1); photos_draw(); }
+			)
+		);
+	}
+
+	function
+		row(label, node)
+	{
+		grid.appendChild(el("label", null, label));
+		grid.appendChild(node);
+	}
+
+	name_en.value = draft.name.en || "";
+	name_tr.value = draft.name.tr || "";
+	name_en.placeholder = "RJ12, M12, Profibus ...";
+	row(t(1262), name_en);
+	row(t(1263), name_tr);
+	color.type = "color";
+	color.value = draft.color;
+	color.addEventListener("input", function() { draft.color = color.value; redraw(); });
+	row(t(1368), color);
+	[["solid", 1369], ["dashed", 1370], ["dotted", 1371]].forEach(
+		function(pair)
+		{
+			const	option = el("option", null, t(pair[1]));
+
+			option.value = pair[0];
+			line.appendChild(option);
+		}
+	);
+	line.value = draft.line;
+	line.addEventListener("change", function() { draft.line = line.value; redraw(); });
+	row(t(1372), line);
+
+	/* A PLUG, OR NONE (A RADIO-LIKE LINK, NO PORT) */
+	plug_tick.type = "checkbox";
+	plug_tick.checked = draft.plug_on;
+	plug_tick.addEventListener("change", function() { draft.plug_on = plug_tick.checked; redraw(); });
+	const	plug_row = el("label", "shared_pick");
+
+	plug_row.append(plug_tick, el("span", null, t(1374)));
+	row(t(1373), plug_row);
+
+	/* ITS FACE: FROM A BUILT-IN PLUG, OR AN .svg WITH A BODY BEHIND IT */
+	const	pick = el("option", null, "—");
+
+	pick.value = "";
+	start.appendChild(pick);
+	CONNECTORS_BUILTIN.filter(function(one) { return (!!CONNECTORS[one].plug); }).forEach(
+		function(one)
+		{
+			const	option = el("option", null, local(CONNECTORS[one].name));
+
+			option.value = one;
+			start.appendChild(option);
+		}
+	);
+	start.addEventListener(
+		"change",
+		function()
+		{
+			if (!start.value)
+				return ;
+
+			draft.plug = {inner: CONNECTORS[start.value].plug, view: "-12 -9 24 18", body: false};
+			body_tick.checked = false;
+			redraw();
+		}
+	);
+	row(t(1375), start);
+
+	const	svg_row = el("div", "row");
+	const	import_button = button("button", "image", t(1376), async function()
+	{
+		const	path = await window.qp.browse("open", t(501));
+
+		if (!path)
+			return ;
+
+		const	read = await call("disk.read_text", {path: path});
+		const	picture = read.ok ? svg_picture(read.data) : null;
+
+		if (!picture)
+		{
+			toast(t(514), "error");
+			return ;
+		}
+
+		draft.plug = {inner: picture.inner, view: picture.view, body: body_tick.checked};
+		start.value = "";
+		redraw();
+	});
+
+	body_tick.type = "checkbox";
+	body_tick.checked = !!draft.plug.body;
+	body_tick.addEventListener("change", function() { draft.plug.body = body_tick.checked; redraw(); });
+	svg_row.appendChild(import_button);
+	svg_row.appendChild(el("label", "shared_pick")).append(body_tick, el("span", null, t(1377)));
+	row(t(1378), svg_row);
+	body.appendChild(preview);
+	body.appendChild(grid);
+	body.appendChild(el("h3", "card_title", t(1160)));
+	body.appendChild(photo_box);
+	redraw();
+	photos_draw();
+	modal_open({
+		title: old ? t(1366) : t(1367),
+		body: body,
+		buttons: (old ? [{text: t(136), icon: "trash", kind: "danger", run: function() { modal_close(); cable_kind_delete(id); }}] : []).concat([
+			{text: t(901), run: function() { modal_close(); }},
+			{
+				text: t(1379),
+				icon: "save",
+				kind: "primary",
+				run: function()
+				{
+					const	en = name_en.value.trim() || name_tr.value.trim();
+					const	tr = name_tr.value.trim() || en;
+					var		new_id = id;
+
+					if (!en)
+					{
+						toast(t(1282), "error");
+						return ;
+					}
+
+					if (!new_id)
+					{
+						new_id = "cable_" + (en.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "own").slice(0, 30);
+
+						while (CONNECTORS[new_id])
+							new_id += "_2";
+					}
+
+					modal_close();
+					change(
+						function()
+						{
+							app.doc.connectors = app.doc.connectors || {};
+							app.doc.cable_photos = app.doc.cable_photos || {};
+							app.doc.connectors[new_id] = {id: new_id, name: {en: en, tr: tr}, color: draft.color, line: draft.line, plug: draft.plug_on ? draft.plug : null};
+							Object.keys(added).forEach(function(file_id) { app.doc.files[file_id] = added[file_id]; });
+							app.doc.cable_photos[new_id] = photos;
+
+							if (!photos.length)
+								delete app.doc.cable_photos[new_id];
+
+							types_load();
+
+							if (!id)
+								ed.cable_kind = new_id;
+						}
+					);
+					toast(t(1380, en), "good");
+				}
+			}
+		])
+	});
+	modal_layer.querySelector(".modal").style.width = "620px";
+}
+
+/* TAKES ONE OF YOUR CABLE KINDS AWAY: ITS CABLES BECOME ETHERNET (CTRL + Z BRINGS IT BACK) */
+function
+	cable_kind_delete(id)
+{
+	var		used = 0;
+
+	change(
+		function()
+		{
+			app.doc.maps.forEach(
+				function(map)
+				{
+					map.links.forEach(
+						function(link)
+						{
+							if (link.kind === id || link.kind_b === id)
+								used++;
+
+							if (link.kind === id)
+								link.kind = "rj45";
+
+							if (link.kind_b === id)
+								link.kind_b = null;
+						}
+					);
+				}
+			);
+			delete app.doc.connectors[id];
+			delete (app.doc.cable_photos || {})[id];
+
+			if (ed.cable_kind === id)
+				ed.cable_kind = "rj45";
+
+			types_load();
+		}
+	);
+
+	if (used)
+		toast(t(1381, used), "good");
+}
+
+/* HOW A KIND OF CABLE LOOKS: ITS PHOTOS, FOR EVERY CABLE OF THAT KIND (A BUILT-IN ONE TOO) */
+function
+	cable_photos_card(kind)
+{
+	const	box = card(t(1382, local(CONNECTORS[connector_id(kind)].name)));
+	const	id = connector_id(kind);
+
+	box.appendChild(
+		photo_strip(
+			cable_photos(id),
+			async function()
+			{
+				const	file = await picture_store_pick();
+
+				if (file)
+					change(function() { app.doc.files[file.id] = file; app.doc.cable_photos = app.doc.cable_photos || {}; app.doc.cable_photos[id] = cable_photos(id).concat([file.id]); });
+			},
+			function(file_id)
+			{
+				photo_view(file_id, function() { change(function() { app.doc.cable_photos[id] = cable_photos(id).filter(function(one) { return (one !== file_id); }); }); });
+			}
+		)
+	);
+
+	if (CONNECTORS[id].custom && !app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button", "edit", t(1366), function() { cable_kind_edit(id); }));
+
+	return (box);
 }
 
 /* A BUTTON SHOWING A CONNECTOR; A CLICK OPENS THE GRID TO PICK ANOTHER */
@@ -1273,7 +1713,14 @@ async function
 		return ;
 	}
 
-	const	small = await photo_shrink(read.data, mime);
+	await photo_add_data(object, read.data, mime, path.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""));
+}
+
+/* A PICTURE (BASE64) AS A PHOTO OF OBJECT, MADE SMALLER: FROM A FILE, OR PASTED */
+async function
+	photo_add_data(object, data, mime, base)
+{
+	const	small = await photo_shrink(data, mime);
 
 	if (!small)
 	{
@@ -1281,7 +1728,7 @@ async function
 		return ;
 	}
 
-	const	name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") + ".jpg";
+	const	name = base + ".jpg";
 	const	answer = await call("file.add_data", {name: name, data: small});
 
 	if (!answer.ok)
@@ -1299,7 +1746,47 @@ async function
 			object_note_history(object, "photo:" + name);
 		}
 	);
-	toast(t(1162, size_text(read.data.length * 3 / 4), size_text(answer.data.size)), "good");
+	toast(t(1162, size_text(data.length * 3 / 4), size_text(answer.data.size)), "good");
+}
+
+/*
+** THE OBJECT A PASTED OR DROPPED PHOTO IS FOR: THE ONE WHOSE WINDOW IS OPEN,
+** ELSE THE ONE OBJECT SELECTED ON THE MAP. null: NONE.
+*/
+function
+	photo_target()
+{
+	if (object_window.stack && modal_layer.querySelector(".object_modal"))
+		return (object_of(object_window.stack[object_window.stack.length - 1]));
+
+	if (app.view === "map" && !modal_is_open() && selected_items().length === 1 && selected_items()[0].kind === "object")
+		return (object_of(selected_items()[0].object));
+
+	return (null);
+}
+
+/* A PICTURE ON THE CLIPBOARD (A SCREENSHOT, A COPIED IMAGE) PASTED AS A PHOTO. true: IT WAS ONE */
+function
+	photo_paste(event)
+{
+	const	object = photo_target();
+	const	items = event.clipboardData ? Array.prototype.slice.call(event.clipboardData.items || []) : [];
+	const	item = items.find(function(one) { return (one.kind === "file" && /^image\//.test(one.type)); });
+
+	if (!object || !item || app.readonly)
+		return (false);
+
+	const	blob = item.getAsFile();
+	const	reader = new FileReader();
+
+	reader.onload = function()
+	{
+		const	text = String(reader.result);
+
+		photo_add_data(object, text.slice(text.indexOf(",") + 1), item.type, t(1357) + " " + date_text(now_text()).replace(/[^0-9A-Za-z]+/g, "-"));
+	};
+	reader.readAsDataURL(blob);
+	return (true);
 }
 
 /* A PHOTO'S data: URL, FROM THE CACHE OR READ FROM THE PROJECT */
@@ -1359,6 +1846,9 @@ function
 {
 	const	box = card(t(1160));
 	const	grid = el("div", "photo_grid");
+
+	box.dataset.drop = "photos";
+	box.dataset.object = object.id;
 	const	variant = variant_linked(object);
 
 	variant_list(object, "photos").forEach(
@@ -1402,6 +1892,9 @@ function
 {
 	const	box = card(t(833));
 	const	list = el("div", "stack");
+
+	box.dataset.drop = "files";
+	box.dataset.object = object.id;
 
 	variant_list(object, "files").forEach(
 		function(file_id)
@@ -1718,6 +2211,7 @@ function
 	}
 
 	inspector_box.appendChild(box);
+	inspector_box.appendChild(cable_photos_card(link.kind));
 }
 
 /* SMALL, MEDIUM, LARGE: THREE BUTTONS; on_pick GETS "s", "m" OR "l" */

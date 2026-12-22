@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -85,6 +85,10 @@ function
 function
 	view_show(name)
 {
+	/* THE CATALOG FORGETS WHICH FAMILIES WERE OPENED WHEN IT IS LEFT */
+	if (app.view === "types" && name !== "types")
+		app.catalog_open = {};
+
 	app.view = name;
 	["map", "objects", "drawer", "vault", "types"].forEach(
 		function(view)
@@ -354,9 +358,14 @@ function
 		return ;
 	}
 
+	/*
+	** CTRL + V: A PICTURE ON THE CLIPBOARD IS A PHOTO (THE "paste" EVENT
+	** COMES RIGHT AFTER THIS AND SAYS SO); ANYTHING ELSE PASTES WHAT WAS COPIED.
+	*/
 	if (ctrl && key === "v" && !app.readonly)
 	{
-		paste();
+		app.paste_waiting = true;
+		setTimeout(function() { if (app.paste_waiting) { app.paste_waiting = false; paste(); } }, 40);
 		return ;
 	}
 
@@ -481,6 +490,13 @@ function
 
 /* ******************************** MAIN ******************************** */
 
+/* NO CARD LIT UP FOR A DROP ANY MORE */
+function
+	drop_cards_off()
+{
+	document.querySelectorAll(".drop_here").forEach(function(node) { node.classList.remove("drop_here"); });
+}
+
 /*
 ** FILES DRAGGED IN FROM EXPLORER: THE PAGE HANDS THEM TO WEBVIEW2 WITH
 ** postMessageWithAdditionalObjects, AND MAIN.C SENDS THEIR PATHS BACK
@@ -498,7 +514,7 @@ function
 	}
 
 	window.addEventListener("dragenter", function(event) { if (has_files(event)) { depth++; drop_veil.hidden = false; } });
-	window.addEventListener("dragleave", function(event) { if (has_files(event) && --depth <= 0) { depth = 0; drop_veil.hidden = true; } });
+	window.addEventListener("dragleave", function(event) { if (has_files(event) && --depth <= 0) { depth = 0; drop_veil.hidden = true; drop_cards_off(); } });
 	window.addEventListener(
 		"dragover",
 		function(event)
@@ -513,6 +529,16 @@ function
 				app.drop_at = {world: to_world(screen_point(event)), time: Date.now()};
 			else
 				app.drop_at = null;
+
+			/* OVER AN OBJECT'S PHOTOS OR FILES: THEY GO THERE */
+			const	over = event.target.closest ? event.target.closest("[data-drop]") : null;
+
+			document.querySelectorAll(".drop_here").forEach(function(node) { if (node !== over) node.classList.remove("drop_here"); });
+
+			if (over)
+				over.classList.add("drop_here");
+
+			app.drop_card = over ? {kind: over.dataset.drop, object: over.dataset.object, time: Date.now()} : null;
 		}
 	);
 	window.addEventListener(
@@ -525,6 +551,7 @@ function
 			event.preventDefault();
 			depth = 0;
 			drop_veil.hidden = true;
+			drop_cards_off();
 
 			if (window.chrome && window.chrome.webview && window.chrome.webview.postMessageWithAdditionalObjects)
 				window.chrome.webview.postMessageWithAdditionalObjects("qp:drop", event.dataTransfer.files);
@@ -542,6 +569,20 @@ async function
 	drop_start();
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
+	document.addEventListener(
+		"paste",
+		function(event)
+		{
+			if (typing(event) || !app.doc)
+				return ;
+
+			if (photo_paste(event))
+			{
+				event.preventDefault();
+				app.paste_waiting = false;
+			}
+		}
+	);
 	document.addEventListener("mousedown", function(event) { if (!menu_box.hidden && !menu_box.contains(event.target)) menu_close(); });
 	document.addEventListener("mousedown", function(event) { if (app.variant_pop && !app.variant_pop.contains(event.target)) variants_close(); });
 	document.querySelectorAll(".dock_button[data-view]").forEach(function(node) { node.addEventListener("click", function() { view_show(node.dataset.view); }); });

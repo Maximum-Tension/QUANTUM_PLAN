@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "phone_socket",
+ "name": {"en": "Phone socket", "tr": "Telefon prizi"},
+ "category": "furniture",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "label", "label": {"en": "Label on it", "tr": "Üzerindeki etiket"}, "type": "text"},
+  {"key": "extension", "label": {"en": "Extension", "tr": "Dahili"}, "type": "text"},
+  {"key": "patch", "label": {"en": "Goes to (exchange port)", "tr": "Gittiği yer (santral portu)"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "line", "connector": "rj11", "dir": "both", "count": 1, "label": {"en": "Line", "tr": "Hat"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="14" y="14" width="36" height="36" rx="6"/>
+  <path d="M25 26h14v9h-3v3h-8v-3h-3z"/>
+  <path d="M28 29v3M31 29v3M34 29v3M37 29v3" opacity=".55" stroke-width="1.6"/>
+  <path d="M26 44h12" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

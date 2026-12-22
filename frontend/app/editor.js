@@ -922,7 +922,14 @@ function
 	const	label = group.children[4];
 
 	group.style.display = "";
-	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (ed.link === link.id ? " selected" : ""));
+	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (connector_of(link.kind).line ? " line_" + connector_of(link.kind).line : "") + (ed.link === link.id ? " selected" : ""));
+
+	/* A CABLE OF A KIND MADE IN THE PROJECT: ITS OWN COLOUR */
+	if (connector_of(link.kind).custom)
+		group.style.setProperty("--cable", connector_of(link.kind).color);
+	else
+		group.style.removeProperty("--cable");
+
 	group.children[0].setAttribute("d", path.d);
 	group.children[1].setAttribute("d", path.d);
 	group.children[2].setAttribute("cx", path.a.x);

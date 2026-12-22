@@ -339,7 +339,7 @@ function
 */
 const	PLUG_B = "class=\"plug_body\"";
 const	PLUG_P = "class=\"plug_pin\"";
-const	CONNECTOR_GROUPS = ["network", "video", "usb", "power", "audio", "other", "wireless"];
+const	CONNECTOR_GROUPS = ["network", "video", "usb", "power", "audio", "other", "wireless", "custom"];
 const	CONNECTORS = {
 	rj45: {name: {en: "Ethernet (RJ45)", tr: "Ethernet (RJ45)"}, group: "network", plug:
 		"<path " + PLUG_B + " d=\"M-9 -8h18v12h-4v4h-10v-4h-4z\"/>" +
@@ -424,6 +424,10 @@ const	CONNECTORS = {
 		"<path " + PLUG_B + " d=\"M-9 -5h18l-2.2 10h-13.6z\"/>" +
 		"<g " + PLUG_P + "><circle cx=\"-5\" cy=\"-2\" r=\".9\"/><circle cx=\"-2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"0\" cy=\"-2\" r=\".9\"/><circle cx=\"2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"5\" cy=\"-2\" r=\".9\"/>" +
 		"<circle cx=\"-3.7\" cy=\"1.8\" r=\".9\"/><circle cx=\"-1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"3.7\" cy=\"1.8\" r=\".9\"/></g>"},
+	rs485: {name: {en: "RS-485 (screw terminal)", tr: "RS-485 (vidalı klemens)"}, group: "other", plug:
+		"<rect " + PLUG_B + " x=\"-11\" y=\"-6\" width=\"22\" height=\"12\" rx=\"1.5\"/>" +
+		"<g " + PLUG_P + "><circle cx=\"-6.5\" cy=\"0\" r=\"2.4\"/><circle cx=\"0\" cy=\"0\" r=\"2.4\"/><circle cx=\"6.5\" cy=\"0\" r=\"2.4\"/></g>" +
+		"<path " + PLUG_B + " d=\"M-8 0h3M-1.5 0h3M5 0h3\"/>"},
 	sata: {name: {en: "SATA", tr: "SATA"}, group: "other", plug:
 		"<path " + PLUG_B + " d=\"M-10 -3h20v6h-17l-3-2z\"/>" +
 		"<rect " + PLUG_P + " x=\"-7\" y=\"-1\" width=\"14\" height=\"2\"/>"},
@@ -434,6 +438,76 @@ const	CONNECTORS = {
 
 /* WHAT AN OLD PROJECT CALLED ITS CABLES */
 const	CONNECTOR_OLD = {ethernet: "rj45", power: "schuko", phone: "rj11"};
+const	CONNECTORS_BUILTIN = Object.keys(CONNECTORS);
+
+/*
+** CABLES MADE IN THE PROJECT (doc.connectors): {id, name, color, line,
+** plug: {inner, view, body} OR null}. THEY ARE IN CONNECTORS (FAMILY
+** "custom") WHILE THE PROJECT IS OPEN, SO EVERY LIST AND PORT HAS THEM.
+** line: "solid", "dashed" OR "dotted".
+*/
+function
+	connectors_load()
+{
+	Object.keys(CONNECTORS).forEach(
+		function(id)
+		{
+			if (CONNECTORS_BUILTIN.indexOf(id) < 0)
+				delete CONNECTORS[id];
+		}
+	);
+
+	if (!app.doc || !app.doc.connectors)
+		return ;
+
+	Object.keys(app.doc.connectors).forEach(
+		function(id)
+		{
+			const	def = app.doc.connectors[id];
+
+			if (!def || CONNECTORS_BUILTIN.indexOf(id) >= 0)
+				return ;
+
+			CONNECTORS[id] = {
+				name: def.name,
+				group: "custom",
+				custom: true,
+				color: def.color || "#A0A4AE",
+				line: def.line || "solid",
+				plug: plug_markup(def.plug) || undefined
+			};
+		}
+	);
+}
+
+/* A MADE CABLE'S PLUG FACE: ITS PICTURE FITTED IN THE PLUG'S BOX, A BODY BEHIND IT IF ASKED */
+function
+	plug_markup(plug)
+{
+	if (!plug || !plug.inner)
+		return ("");
+
+	return (
+		(plug.body ? "<rect " + PLUG_B + " x=\"-12\" y=\"-9\" width=\"24\" height=\"18\" rx=\"3\"/>" : "") +
+		"<svg x=\"-12\" y=\"-9\" width=\"24\" height=\"18\" overflow=\"visible\" viewBox=\"" + escape_html(plug.view || "-12 -9 24 18") + "\">" + plug.inner + "</svg>"
+	);
+}
+
+/* THE STYLE A CABLE OF A MADE KIND CARRIES: ITS COLOUR (EMPTY FOR A BUILT-IN ONE) */
+function
+	connector_style(id)
+{
+	const	one = CONNECTORS[connector_id(id)];
+
+	return (one.custom ? "color: " + one.color + "; --cable: " + one.color : "");
+}
+
+/* THE PHOTOS OF A KIND OF CABLE (ANY KIND: HOW AN RJ45 OR YOUR OWN ONE LOOKS) */
+function
+	cable_photos(id)
+{
+	return ((app.doc && app.doc.cable_photos && app.doc.cable_photos[connector_id(id)]) || []);
+}
 
 /*
 ** WHAT A PLUG FITS BESIDES A PORT OF ITS OWN KIND: A WIRELESS RECEIVER IS
@@ -488,10 +562,12 @@ function
 	const	id = connector_id(name);
 	const	one = CONNECTORS[id];
 
-	if (!one.plug)
-		return ("<svg viewBox=\"-12 -12 24 24\" class=\"plug group_" + one.group + "\">" + connector_sign(id) + "</svg>");
+	const	style = connector_style(id) ? " style=\"" + connector_style(id) + "\"" : "";
 
-	return ("<svg viewBox=\"-17 -12 34 24\" class=\"plug group_" + one.group + "\">" + one.plug + "</svg>");
+	if (!one.plug)
+		return ("<svg viewBox=\"-12 -12 24 24\" class=\"plug group_" + one.group + "\"" + style + ">" + connector_sign(id) + "</svg>");
+
+	return ("<svg viewBox=\"-17 -12 34 24\" class=\"plug group_" + one.group + "\"" + style + ">" + one.plug + "</svg>");
 }
 
 /* ******************************** PORTS ******************************* */
@@ -822,6 +898,79 @@ function
 	);
 }
 
+/*
+** WHAT ONE OF A MODEL HAS THAT ANOTHER DOES NOT: NEVER SHARED BY A VARIANT
+** (ITS NUMBER, ADDRESS, PERSON, PLACE, DATES ...).
+*/
+const	FIELDS_OWN = [
+	"serial", "ip", "ip_mode", "hostname", "mac", "number", "extension",
+	"wan_ip", "user", "location", "purchase_date", "warranty_until", "login",
+	"web_url", "base", "line", "os", "firmware", "via", "wifi_profile"
+];
+const	FIELD_TYPES_OWN = ["date", "person", "object", "secret", "ip", "mac", "textarea"];
+
+/* MAY A FIELD BE THE SAME ON EVERY ONE OF A MODEL */
+function
+	field_sharable(field)
+{
+	return (FIELDS_OWN.indexOf(field.key) < 0 && FIELD_TYPES_OWN.indexOf(field.type) < 0);
+}
+
+/* THE FIELDS EVERY OBJECT LINKED TO A VARIANT HAS THE SAME (BRAND AND MODEL AT LEAST) */
+function
+	variant_shared(variant)
+{
+	if (!variant || !variant.meta.model)
+		return ([]);
+
+	return (Array.isArray(variant.meta.shared) ? variant.meta.shared : ["brand", "model"]);
+}
+
+/* A VARIANT'S SHARED VALUES INTO ONE OF ITS OBJECTS */
+function
+	variant_fields_push(variant, object)
+{
+	const	shared = variant_shared(variant);
+
+	variant.meta.fields.forEach(
+		function(field)
+		{
+			if (shared.indexOf(field.key) < 0)
+				return ;
+
+			if (typeof(field.default) === "undefined" || field.default === "")
+				delete object.fields[field.key];
+			else
+				object.fields[field.key] = field.default;
+		}
+	);
+}
+
+/*
+** A SHARED FIELD CHANGED ON ONE OBJECT: THE VARIANT CHANGES (ITS BRAND AND
+** MODEL TOO), AND SO DOES EVERY OBJECT LINKED TO IT.
+*/
+function
+	variant_field_set(variant, key, value)
+{
+	const	meta = JSON.parse(JSON.stringify(variant.meta));
+	const	id = meta.id;
+
+	meta.fields.forEach(
+		function(field)
+		{
+			if (field.key === key)
+				field.default = value === "" ? undefined : value;
+		}
+	);
+
+	if (key === "brand" || key === "model")
+		meta.model[key] = value;
+
+	variant_meta_save(variant, meta);
+	variant_objects(id).forEach(function(one) { variant_fields_push(app.types[id], one); });
+}
+
 /* LINKS AN OBJECT TO A VARIANT: ITS OWN PORTS GO, ITS OWN COPIES OF THE VARIANT'S FILES TOO */
 function
 	variant_link(object, variant)
@@ -834,6 +983,7 @@ function
 	delete object.ports;
 	delete object.ports_off;
 	delete object.variant_off;
+	variant_fields_push(variant, object);
 	variant_ports_fix(object);
 	object_note_history(object, "variant:" + local(variant.meta.name));
 }
@@ -1025,6 +1175,26 @@ function
 			return (app.types[id]);
 		}
 	);
+	connectors_load();
+}
+
+/*
+** DOES A SEARCH FIND A TYPE: ITS NAMES (BOTH LANGUAGES), ITS ID, ITS
+** CATEGORY, THE TYPE IT IS A VARIANT OF ("monitor" FINDS "AOC 2280W") AND A
+** DEVICE VARIANT'S BRAND AND MODEL. EVERY WORD SOMEWHERE.
+*/
+function
+	type_matches(type, query)
+{
+	const	base = type.meta.variant_of && app.types[type.meta.variant_of] ? app.types[type.meta.variant_of].meta : null;
+	const	model = type.meta.model || {};
+	const	text = [
+		type.meta.name.en, type.meta.name.tr, type.meta.id, category_name(type.meta.category),
+		base ? base.name.en : "", base ? base.name.tr : "", base ? base.id : "",
+		model.brand, model.model
+	].join(" ").toLowerCase();
+
+	return (String(query || "").toLowerCase().split(/\s+/).filter(Boolean).every(function(word) { return (text.indexOf(word) >= 0); }));
 }
 
 /* THE TYPE OF AN ID; AN UNKNOWN ONE (FROM A NEWER PROJECT) STILL DRAWS */
@@ -1143,7 +1313,9 @@ function
 		maps: [{id: map_id, name: t(700), kind: "network", items: [], links: []}],
 		files: {},
 		drawer: [],
-		counters: {}
+		counters: {},
+		connectors: {},
+		cable_photos: {}
 	});
 }
 
@@ -1157,6 +1329,8 @@ function
 	doc.files = doc.files || {};
 	doc.drawer = Array.isArray(doc.drawer) ? doc.drawer : [];
 	doc.counters = doc.counters || {};
+	doc.connectors = doc.connectors || {};
+	doc.cable_photos = doc.cable_photos || {};
 
 	/* AN OBJECT'S OLD "inway" ACTIONS ARE COMMANDS NOW (action_old) */
 	Object.keys(doc.objects).forEach(
@@ -1498,6 +1672,12 @@ function
 		{
 			if (entry.file)
 				used[entry.file] = true;
+		}
+	);
+	Object.keys(app.doc.cable_photos || {}).forEach(
+		function(id)
+		{
+			(app.doc.cable_photos[id] || []).forEach(function(file) { used[file] = true; });
 		}
 	);
 	Object.keys(app.doc.types).forEach(

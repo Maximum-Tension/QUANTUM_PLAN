@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -654,6 +654,26 @@ async function
 
 	if (app.readonly)
 		return ;
+
+	/* DROPPED ON AN OBJECT'S PHOTOS OR FILES CARD: THEY ARE ITS (A PICTURE ON PHOTOS IS A PHOTO) */
+	const	card = app.drop_card && Date.now() - app.drop_card.time < 3000 ? app.drop_card : null;
+
+	app.drop_card = null;
+
+	if (card && object_of(card.object))
+	{
+		for (const path of paths)
+		{
+			const	picture = /\.(jpe?g|png|webp|bmp|gif)$/i.exec(path);
+
+			if (card.kind === "photos" && picture)
+				await photo_add_path(object_of(card.object), path, "image/" + picture[1].toLowerCase().replace("jpg", "jpeg"));
+			else
+				await file_add_path_to(object_of(card.object), path);
+		}
+
+		return ;
+	}
 
 	/* DROPPED ON THE MAP: THERE (ELSE THE MIDDLE OF THE VIEW) */
 	const	recent = app.drop_at && Date.now() - app.drop_at.time < 3000 ? app.drop_at.world : null;
