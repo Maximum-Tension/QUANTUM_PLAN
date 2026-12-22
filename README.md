@@ -71,6 +71,8 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already ha
 
 **SCOPE** builds the same way from its own folder: `SCOPE\MAKE.bat` gives `SCOPE\bin\QUANTUM_PLAN_SCOPE.exe`, `SCOPE\MAKE32.bat` the 32-bit `QUANTUM_PLAN_SCOPE32.exe`.
 
+**Drop a project on `QUANTUM_PLAN.exe`** (or on its shortcut) and it opens. The same with **Open with** and from the command line: `QUANTUM_PLAN.exe "C:\IT\MAP.qplan.png"`. A project dropped on the start screen opens too.
+
 `QUANTUM_PLAN.exe -debug` writes the web library's log to `QUANTUM_PLAN_LOG.txt` and turns on `F12`.
 
 ---

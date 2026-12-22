@@ -699,7 +699,12 @@ async function
 	);
 	types_load();
 	render_all();
-	start_show();
+
+	/* STARTED WITH A PROJECT (DROPPED ON THE EXE, "OPEN WITH", A SHORTCUT): IT OPENS */
+	if (app.state && app.state.open)
+		project_open_path(app.state.open);
+	else
+		start_show();
 
 	if (app.state && app.state.updated)
 		toast(t(10, app.state.updated), "good");

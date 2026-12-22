@@ -162,6 +162,9 @@ static struct webview			G_WINDOW;
 static int						G_DROP_HOOKED;
 static EventRegistrationToken	G_DROP_TOKEN;
 static int						G_ALPHA; /* THE PAGE DRAWS THE ROUND FRAME */
+static WCHAR					G_OPEN[1024]; /*
+	THE PROJECT GIVEN AS AN ARGUMENT: DROPPED ON THE EXE, "OPEN WITH" ...
+*/
 static int						G_UPDATED; /*
 	STARTED BY THE UPDATER, JUST NOW
 */
@@ -568,7 +571,7 @@ static int
 
 /*
  * {"glass", "alpha", "updated", "version", "settings", "page", "maximized",
- * "computer", "user"}
+ * "computer", "user", "open"}
  */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -615,6 +618,9 @@ static char *
 	else
 		JSON_STRING(&JSON, "");
 
+	/* THE PAGE OPENS IT WHEN IT STARTS */
+	JSON_KEY(&JSON, "open");
+	JSON_WSTRING(&JSON, G_OPEN);
 	JSON_OBJECT_END(&JSON);
 	TEXT = _strdup(JSON_TEXT(&JSON));
 	JSON_FREE(&JSON);
@@ -1234,6 +1240,19 @@ static char *
 	return (PAGE);
 }
 
+/*
+ * QUANTUM_PLAN.exe "C:\IT\MAP.qplan.png": THE PROJECT TO OPEN, AS A WHOLE
+ * PATH (IT MAY BE GIVEN RELATIVE TO WHERE THE COMMAND WAS TYPED)
+ */
+static void
+	LOCALFUNCTION__OPEN_ARGUMENT(const WCHAR *PATH)
+{
+	const DWORD	LENGTH = GetFullPathNameW(PATH, 1024, G_OPEN, NULL);
+
+	if ((LENGTH == 0) || (LENGTH >= 1024))
+		G_OPEN[0] = L'\0';
+}
+
 int
 	main(void)
 {
@@ -1258,6 +1277,8 @@ int
 			NO_UPDATE = 1;
 		else if (lstrcmpiW(ARGV[INDEX], L"-debug") == 0)
 			DEBUG_MODE = 1;
+		else if ((ARGV[INDEX][0] != L'-') && (G_OPEN[0] == L'\0'))
+			LOCALFUNCTION__OPEN_ARGUMENT(ARGV[INDEX]);
 
 	if (ARGV != NULL)
 		LocalFree(ARGV);
