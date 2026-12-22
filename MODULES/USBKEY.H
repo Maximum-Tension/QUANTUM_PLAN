@@ -1048,10 +1048,11 @@ static char *
 	)
 		return (ANSWER_FAIL("args", "Which stick, and whose key is it?"));
 
+	/* THE SIZE IS NOT READ WITH ARG_INT: A long STOPS AT 2 GB ON WINDOWS */
 	if (
 		!LOCALFUNCTION__USBKEY_STICK((DWORD)ARG_INT(ARGS, "disk", -1), &ONE) ||
 		(strcmp(ONE.NAME, NAME) != 0) ||
-		((long long)ONE.SIZE != (long long)ARG_INT(ARGS, "size", -1))
+		((long long)ONE.SIZE != (long long)wv_number(wv_get(ARGS, "size")))
 	)
 		return (ANSWER_FAIL("changed", "The sticks changed: look again"));
 
