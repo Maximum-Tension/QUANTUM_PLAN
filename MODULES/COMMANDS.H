@@ -42,10 +42,13 @@
  * static char	*PROJECT_OPEN(wv_value *);
  * static char	*PROJECT_SAVE(wv_value *);
  * static char	*PROJECT_CLOSE(wv_value *);
+ * static char	*PROJECT_RELOAD(wv_value *);
+ * static char	*PROJECT_LOCK(wv_value *);
  * static char	*PROJECT_STATE(wv_value *);
  * static char	*PROJECT_FILE_ADD(wv_value *);
  * static char	*PROJECT_FILE_EXTRACT(wv_value *);
  * static char	*PROJECT_FILE_READ(wv_value *);
+ * static char	*PROJECT_FILE_TAKE_IN(wv_value *);
  */
 #include "LAUNCH.H"
 /******* "^^^^^^^^"
@@ -129,6 +132,8 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{ "project.open", &PROJECT_OPEN },
 	{ "project.save", &PROJECT_SAVE },
 	{ "project.close", &PROJECT_CLOSE },
+	{ "project.reload", &PROJECT_RELOAD },
+	{ "project.lock", &PROJECT_LOCK },
 	{ "project.state", &PROJECT_STATE },
 	{ "project.protect", &PROJECT_PROTECT },
 	{ "project.unprotect", &PROJECT_UNPROTECT },
@@ -147,6 +152,7 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{ "file.add_data", &PROJECT_FILE_ADD_DATA },
 	{ "file.extract", &PROJECT_FILE_EXTRACT },
 	{ "file.read", &PROJECT_FILE_READ },
+	{ "file.take_in", &PROJECT_FILE_TAKE_IN },
 	{ "launch.rdp", &LAUNCH_RDP },
 	{ "launch.url", &LAUNCH_URL },
 	{ "launch.folder", &LAUNCH_FOLDER },

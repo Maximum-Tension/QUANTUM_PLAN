@@ -105,6 +105,7 @@ function
 	const	mock = {
 		open: null,
 		readonly: false,
+		guest: false,
 		by: "plain"
 	};
 
@@ -113,7 +114,7 @@ function
 	{
 		const	file = mock.open ? read("files", {})[mock.open] : null;
 
-		return ({open: !!mock.open, path: mock.open, readonly: mock.readonly, protected: !!(file && file.protected), unlocked_by: mock.by});
+		return ({open: !!mock.open, path: mock.open, readonly: mock.readonly && !mock.guest, guest: !!mock.guest, protected: !!(file && file.protected), unlocked_by: mock.by});
 	}
 
 	/* THE STAND-IN'S "PLUGGED IN" USB KEYS: [{id, label}] */
@@ -179,6 +180,16 @@ function
 	** "session" EVENT IN THE OTHER (THE STORAGE EVENT).
 	*/
 	const	session_key = "qp_session_";
+	const	lock_mine = String(Math.random());
+
+	/* THE PROJECT'S .lock, THE SAME WAY: WHICH TAB SAVES IT */
+	const	lock_free = function()
+	{
+		if (mock.open && localStorage.getItem("qp_lock_" + mock.open) === lock_mine)
+			localStorage.removeItem("qp_lock_" + mock.open);
+	};
+
+	window.addEventListener("pagehide", lock_free);
 	const	session_names = function()
 	{
 		return (Object.keys(localStorage).filter(function(key) { return (key.indexOf(session_key) === 0); }).map(function(key) { return (key.slice(session_key.length)); }));
@@ -188,7 +199,7 @@ function
 		"storage",
 		function(event)
 		{
-			if (event.key && event.key.indexOf(session_key) === 0 && bridge.listeners.session)
+			if (event.key && event.key.indexOf(session_key) === 0 && mock.open && bridge.listeners.session)
 				bridge.listeners.session(null);
 		}
 	);
@@ -231,9 +242,12 @@ function
 
 			files[args.path] = {protected: false, doc: args.doc, attachments: {}, keys: []};
 			write("files", files);
+			lock_free();
 			mock.open = args.path;
 			mock.readonly = false;
+			mock.guest = false;
 			mock.by = "plain";
+			localStorage.setItem("qp_lock_" + args.path, lock_mine);
 			return (ok(state()));
 		},
 		"project.open": function(args)
@@ -259,9 +273,20 @@ function
 					return (fail("password", "Wrong password"));
 			}
 
+			const	lock = localStorage.getItem("qp_lock_" + args.path);
+
+			if (lock && lock !== lock_mine && args.mode === "normal")
+				return ({ok: false, code: "locked", error: "Someone else has this project open", holder: {user: "?", host: "?", time: "?"}});
+
+			lock_free();
 			mock.open = args.path;
-			mock.readonly = args.mode === "readonly";
+			mock.guest = args.mode === "guest";
+			mock.readonly = args.mode === "readonly" || mock.guest;
 			mock.by = by;
+
+			if (!mock.readonly)
+				localStorage.setItem("qp_lock_" + args.path, lock_mine);
+
 			return (ok({state: state(), doc: file.doc}));
 		},
 		"project.save": function(args)
@@ -416,9 +441,30 @@ function
 			write("labels", labels);
 			return (ok({id: id, label: args.label}));
 		},
+		"project.reload": function()
+		{
+			return (ok({doc: file_now().doc}));
+		},
+		"project.lock": function(args)
+		{
+			const	name = "qp_lock_" + mock.open;
+
+			if (args.mode === "force" || (args.mode === "take" && !localStorage.getItem(name)))
+				localStorage.setItem(name, lock_mine);
+
+			mock.guest = localStorage.getItem(name) !== lock_mine;
+			mock.readonly = mock.guest;
+			return (ok({mine: !mock.guest}));
+		},
+		"file.take_in": function()
+		{
+			return (ok(0));
+		},
 		"project.close": function()
 		{
+			lock_free();
 			mock.open = null;
+			mock.guest = false;
 			mock.readonly = false;
 			return (ok(state()));
 		},

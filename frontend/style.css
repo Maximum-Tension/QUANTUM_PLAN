@@ -1157,27 +1157,157 @@ select.input option
 	border-radius: 999px;
 }
 
-/* IN THE TITLE BAR: WHO ELSE IS HERE */
-.session_count
+/* IN THE TITLE BAR: WHO ELSE IS HERE. A CLICK SHOWS WHAT THEY SEE */
+.session_people
 {
-	        gap: 3px;
-	      color: var(--muted);
-	    display: inline-flex;
-	  font-size: 12px;
-	margin-left: 10px;
+	           gap: 6px;
+	       display: inline-flex;
+	     min-width: 0;
+	   margin-left: 4px;
+	   align-items: center;
+	pointer-events: auto;
+}
+
+.session_person
+{
+	          gap: 5px;
+	        color: #16161A;
+	       border: 0;
+	       cursor: pointer;
+	       height: 21px;
+	      display: inline-flex;
+	      padding: 0 8px;
+	    font-size: 11.5px;
+	    max-width: 160px;
+	   background: var(--peer);
+	  font-weight: 700;
+	  align-items: center;
+	border-radius: 7px;
+}
+
+.session_person span
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.session_person .icon
+{
+	  flex: none;
+	 width: 13px;
+	height: 13px;
+}
+
+.session_person:hover,
+.session_person.on
+{
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--peer) 35%, transparent);
+}
+
+.session_person:disabled
+{
+	    cursor: default;
+	box-shadow: none;
+}
+
+/* SEEING WHAT SOMEONE ELSE SEES: THEIR WHOLE WINDOW OVER OUR PANELS */
+.follow_view
+{
+	         inset: 48px 10px 10px;
+	        border: 2px solid var(--peer);
+	       display: flex;
+	       z-index: 2500;
+	      overflow: hidden;
+	      position: absolute;
+	    background: #101013;
+	 border-radius: 14px;
+	flex-direction: column;
+}
+
+.follow_bar
+{
+	        gap: 8px;
+	      color: #16161A;
+	    display: flex;
+	    padding: 0 6px 0 12px;
+	  font-size: 12.5px;
+	 min-height: 32px;
+	 background: var(--peer);
+	font-weight: 700;
 	align-items: center;
 }
 
-.session_count i
+.follow_bar > .icon
 {
-	        width: 8px;
-	       height: 8px;
-	border-radius: 50%;
+	 width: 16px;
+	height: 16px;
 }
 
-.session_count span
+.follow_stop
 {
-	margin-left: 4px;
+	          gap: 5px;
+	        color: inherit;
+	       border: 0;
+	       cursor: pointer;
+	       height: 24px;
+	      display: inline-flex;
+	      padding: 0 10px 0 7px;
+	    font-size: 12px;
+	   background: rgba(0, 0, 0, 0.14);
+	  font-weight: 700;
+	  align-items: center;
+	  margin-left: auto;
+	border-radius: 7px;
+}
+
+.follow_stop:hover
+{
+	background: rgba(0, 0, 0, 0.24);
+}
+
+.follow_stop .icon
+{
+	 width: 13px;
+	height: 13px;
+}
+
+.follow_stage
+{
+	      flex: 1;
+	  overflow: hidden;
+	  position: relative;
+	min-height: 0;
+}
+
+.follow_page
+{
+	             top: 0;
+	            left: 0;
+	          border: 0;
+	         opacity: 0;
+	        position: absolute;
+	  pointer-events: none;
+	transform-origin: 0 0;
+}
+
+.follow_view.ready .follow_page
+{
+	opacity: 1;
+}
+
+.follow_wait
+{
+	      color: #8E93A0;
+	      inset: 0;
+	    display: grid;
+	   position: absolute;
+	place-items: center;
+}
+
+.follow_view.ready .follow_wait
+{
+	display: none;
 }
 
 /* THE CABLES OF WHAT IS SELECTED: THICKER, GLOWING IN THEIR OWN COLOUR; THE OTHERS STEP BACK */
@@ -1997,6 +2127,12 @@ svg.plug
 .xywh + .xywh
 {
 	margin-top: 8px;
+}
+
+/* THE LINE OF "LOCKED" DOES NOT TOUCH THE BOXES ABOVE IT */
+.xywh + .setting
+{
+	margin-top: 14px;
 }
 
 .num

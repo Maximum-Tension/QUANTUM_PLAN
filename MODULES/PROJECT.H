@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -31,8 +31,9 @@
 |*| OPENS IT, AND CHANGING ONE ONLY WRITES "qpKy" AGAIN.                     |*|
 |*|                                                                          |*|
 |*| A HIDDEN FILE NEXT TO IT, .lock, SAYS WHO HAS IT OPEN, SO A SECOND       |*|
-|*| PERSON OPENS IT READ-ONLY (IT IS NOT IN %TEMP%: THE OTHER PCS MUST SEE   |*|
-|*| IT). EVERY SAVE KEEPS THE DATA OF THE ONE BEFORE IN .bak1 (UP TO .bak10) |*|
+|*| PERSON WORKS ON IT AS A GUEST (SESSION.H): THE ONE WITH THE LOCK SAVES   |*|
+|*| FOR EVERYONE. (IT IS NOT IN %TEMP%: THE OTHER PCS MUST SEE IT.) EVERY    |*|
+|*| SAVE KEEPS THE DATA OF THE ONE BEFORE IN .bak1 (UP TO .bak10)            |*|
 |*| IN %TEMP%\QUANTUM_PLAN\: THE MAP'S LAST TEN STATES, ON THIS PC.          |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
@@ -205,6 +206,7 @@ typedef struct S_PROJECT
 	CRITICAL_SECTION	LOCK; /* EVERY CALL RUNS ON ITS OWN THREAD */
 	int					OPEN;
 	int					READONLY;
+	int					GUEST; /* EDITS WITH OTHERS; ONE OF THEM SAVES */
 	int					LOCKED; /* THE .lock FILE IS OURS */
 	WCHAR				PATH[1024];
 	unsigned char		HEAD[PROJECT_HEAD]; /* MAGIC, VERSION, FLAGS, ID */
@@ -1620,6 +1622,323 @@ static int
 }
 /* ***************************** [^] WRITING [^] **************************** */
 
+/* *********************** [v] THE SESSION FOLDER [v] *********************** */
+#define SHARED_MAGIC "QPE1" /* AN ENCRYPTED FILE OF THE SESSION FOLDER */
+
+/*
+ * PUTS TEMP IN THE PLACE OF PATH. WINDOWS SAYS NO WHILE SOMEONE ELSE ON THE
+ * SHARE IS READING PATH; THEY ARE DONE IN A MOMENT, SO IT IS TRIED AGAIN.
+ */
+static int
+	LOCALFUNCTION__FILE_SWAP(const WCHAR *TEMP, const WCHAR *PATH, DWORD FLAGS)
+{
+	DWORD	ERROR_CODE;
+	int		TRY;
+
+	ERROR_CODE = 0;
+
+	for (TRY = 0; TRY < 20; TRY++)
+	{
+		if (MoveFileExW(TEMP, PATH, FLAGS | MOVEFILE_REPLACE_EXISTING))
+			return (1);
+
+		ERROR_CODE = GetLastError();
+
+		if (
+			(ERROR_CODE != ERROR_ACCESS_DENIED) &&
+			(ERROR_CODE != ERROR_SHARING_VIOLATION)
+		)
+			break ;
+
+		Sleep(10 + TRY * 8);
+	}
+
+	SetLastError(ERROR_CODE);
+	return (0);
+}
+
+/* THE SESSION FOLDER OF THE OPEN PROJECT: "<ITS FOLDER>\.<ITS NAME>.session" */
+static int
+	LOCALFUNCTION__SESSION_DIR_OF(WCHAR *OUT_DIR, size_t CAP)
+{
+	WCHAR	PATH[1024];
+	WCHAR	*SLASH;
+	int		OPEN;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	OPEN = G_PROJECT.OPEN;
+	lstrcpynW(PATH, G_PROJECT.PATH, 1024);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (!OPEN || (PATH[0] == L'\0'))
+		return (0);
+
+	SLASH = wcsrchr(PATH, L'\\');
+
+	if (SLASH == NULL)
+		return (0);
+
+	*SLASH = L'\0';
+
+	if (
+		_snwprintf(OUT_DIR, CAP, L"%ls\\.%ls.session", PATH, SLASH + 1) < 0
+	)
+		return (0);
+
+	OUT_DIR[CAP - 1] = L'\0';
+	return (1);
+}
+
+/*
+ * WRITES ONE FILE OF THE SESSION FOLDER WHOLE (A TEMPORARY ONE FIRST, THEN
+ * RENAMED: NOBODY READS IT HALF WRITTEN). A PROTECTED PROJECT'S ARE
+ * ENCRYPTED WITH THE PROJECT KEY: "QPE1", NONCE, TAG, THE DATA. ITS NAME IS
+ * CHECKED WITH IT, SO ONE FILE CAN NOT STAND IN FOR ANOTHER. 1 = DONE.
+ */
+static int
+	LOCALFUNCTION__SHARED_WRITE(
+		const WCHAR *PATH,
+		const char *NAME,
+		const unsigned char *PLAIN,
+		unsigned long long SIZE
+	)
+{
+	unsigned char	HEAD[PROJECT_HEAD];
+	unsigned char	KEY[CRYPTO_KEY];
+	unsigned char	NONCE[CRYPTO_NONCE];
+	unsigned char	TAG[CRYPTO_TAG];
+	unsigned char	*SEALED;
+	WCHAR			TEMP[1300];
+	HANDLE			FILE;
+	DWORD			ERROR_CODE;
+	int				OK;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	memcpy(HEAD, G_PROJECT.HEAD, PROJECT_HEAD);
+	memcpy(KEY, G_PROJECT.KEY, CRYPTO_KEY);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	SEALED = NULL;
+	OK = 1;
+
+	if (LOCALFUNCTION__IS_PROTECTED(HEAD))
+	{
+		SEALED = (unsigned char *)malloc((size_t)SIZE + 1);
+		OK = (SEALED != NULL) &&
+			CRYPTO_RANDOM(NONCE, CRYPTO_NONCE) &&
+			CRYPTO_SEAL(
+				KEY,
+				NONCE,
+				(const unsigned char *)NAME,
+				(ULONG)strlen(NAME),
+				PLAIN,
+				(ULONG)SIZE,
+				SEALED,
+				TAG
+			);
+	}
+
+	CRYPTO_WIPE(KEY, sizeof(KEY));
+
+	if (!OK)
+	{
+		free(SEALED);
+		SetLastError(ERROR_NOT_ENOUGH_MEMORY);
+		return (0);
+	}
+
+	_snwprintf(
+		TEMP,
+		1300,
+		L"%ls.%lu.%lu.tmp",
+		PATH,
+		GetCurrentProcessId(),
+		GetCurrentThreadId()
+	);
+	TEMP[1299] = L'\0';
+	FILE = CreateFileW(
+		TEMP,
+		GENERIC_WRITE,
+		0,
+		NULL,
+		CREATE_ALWAYS,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+	{
+		ERROR_CODE = GetLastError();
+		free(SEALED);
+		SetLastError(ERROR_CODE);
+		return (0);
+	}
+
+	if (SEALED != NULL)
+		OK = LOCALFUNCTION__WRITE_ALL(FILE, SHARED_MAGIC, 4) &&
+			LOCALFUNCTION__WRITE_ALL(FILE, NONCE, CRYPTO_NONCE) &&
+			LOCALFUNCTION__WRITE_ALL(FILE, TAG, CRYPTO_TAG) &&
+			LOCALFUNCTION__WRITE_ALL(FILE, SEALED, SIZE);
+	else
+		OK = LOCALFUNCTION__WRITE_ALL(FILE, PLAIN, SIZE);
+
+	ERROR_CODE = GetLastError();
+	CloseHandle(FILE);
+	free(SEALED);
+
+	if (OK)
+	{
+		OK = LOCALFUNCTION__FILE_SWAP(TEMP, PATH, 0);
+		ERROR_CODE = GetLastError();
+	}
+
+	if (!OK)
+		DeleteFileW(TEMP);
+
+	SetLastError(ERROR_CODE);
+	return (OK);
+}
+
+/*
+ * READS ONE (free() IT; A ZERO IS AFTER IT). NULL: NOT THERE, OVER MAX, OR
+ * NOT ENCRYPTED WITH THIS PROJECT'S KEY WHEN IT IS PROTECTED
+ */
+static unsigned char *
+	LOCALFUNCTION__SHARED_READ(
+		const WCHAR *PATH,
+		const char *NAME,
+		unsigned long long MAX,
+		unsigned long long *SIZE
+	)
+{
+	const DWORD		EXTRA = 4 + CRYPTO_NONCE + CRYPTO_TAG;
+	unsigned char	HEAD[PROJECT_HEAD];
+	unsigned char	KEY[CRYPTO_KEY];
+	unsigned char	*RAW;
+	unsigned char	*PLAIN;
+	LARGE_INTEGER	BYTES;
+	HANDLE			FILE;
+	int				OK;
+
+	*SIZE = 0;
+	FILE = CreateFileW(
+		PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (NULL);
+
+	RAW = NULL;
+
+	if (
+		GetFileSizeEx(FILE, &BYTES) &&
+		((unsigned long long)BYTES.QuadPart <= MAX + EXTRA)
+	)
+		RAW = (unsigned char *)malloc((size_t)BYTES.QuadPart + 1);
+
+	OK = (RAW != NULL) && LOCALFUNCTION__READ_ALL(
+		FILE,
+		RAW,
+		(unsigned long long)BYTES.QuadPart
+	);
+	CloseHandle(FILE);
+
+	if (!OK)
+	{
+		free(RAW);
+		return (NULL);
+	}
+
+	RAW[BYTES.QuadPart] = '\0';
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	memcpy(HEAD, G_PROJECT.HEAD, PROJECT_HEAD);
+	memcpy(KEY, G_PROJECT.KEY, CRYPTO_KEY);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (!LOCALFUNCTION__IS_PROTECTED(HEAD))
+	{
+		CRYPTO_WIPE(KEY, sizeof(KEY));
+		*SIZE = (unsigned long long)BYTES.QuadPart;
+		return (RAW);
+	}
+
+	PLAIN = NULL;
+
+	if (
+		((unsigned long long)BYTES.QuadPart >= EXTRA) &&
+		(memcmp(RAW, SHARED_MAGIC, 4) == 0)
+	)
+		PLAIN = (unsigned char *)malloc((size_t)BYTES.QuadPart - EXTRA + 1);
+
+	OK = (PLAIN != NULL) && CRYPTO_OPEN(
+		KEY,
+		RAW + 4,
+		(const unsigned char *)NAME,
+		(ULONG)strlen(NAME),
+		RAW + EXTRA,
+		(ULONG)(BYTES.QuadPart - EXTRA),
+		PLAIN,
+		RAW + 4 + CRYPTO_NONCE
+	);
+	CRYPTO_WIPE(KEY, sizeof(KEY));
+	free(RAW);
+
+	if (!OK)
+	{
+		free(PLAIN);
+		return (NULL);
+	}
+
+	*SIZE = (unsigned long long)BYTES.QuadPart - EXTRA;
+	PLAIN[*SIZE] = '\0';
+	return (PLAIN);
+}
+
+/*
+ * A FILE A GUEST PUT IN: IT CAN NOT WRITE THE PROJECT, SO IT WAITS IN THE
+ * SESSION FOLDER AS "<ID>.blob" UNTIL THE ONE WHO SAVES TAKES IT IN. NAME
+ * NEEDS PROJECT_ID * 2 + 6 CHARACTERS. 0 = NOT AN ID.
+ */
+static int
+	LOCALFUNCTION__BLOB_PATH(
+		const char *ID_TEXT,
+		char *NAME,
+		WCHAR *PATH,
+		size_t CAP
+	)
+{
+	WCHAR	DIR[1100];
+	int		AT;
+
+	if ((ID_TEXT == NULL) || (strlen(ID_TEXT) != PROJECT_ID * 2))
+		return (0);
+
+	for (AT = 0; AT < PROJECT_ID * 2; AT++)
+	{
+		if (!isxdigit((unsigned char)ID_TEXT[AT]))
+			return (0);
+
+		NAME[AT] = ID_TEXT[AT];
+	}
+
+	strcpy(NAME + PROJECT_ID * 2, ".blob");
+
+	if (!LOCALFUNCTION__SESSION_DIR_OF(DIR, 1100))
+		return (0);
+
+	if (_snwprintf(PATH, CAP, L"%ls\\%hs", DIR, NAME) < 0)
+		return (0);
+
+	PATH[CAP - 1] = L'\0';
+	return (1);
+}
+/* *********************** [^] THE SESSION FOLDER [^] *********************** */
+
 /* ****************************** [v] LOCK [v] ****************************** */
 /* {"user","host","pid","time"} OF THIS PROGRAM, AS THE .lock FILE HOLDS IT */
 static char *
@@ -1988,12 +2307,13 @@ static void
 	G_PROJECT.SLOT_COUNT = 0;
 	G_PROJECT.OPEN = 0;
 	G_PROJECT.READONLY = 0;
+	G_PROJECT.GUEST = 0;
 	G_PROJECT.LOCKED = 0;
 	G_PROJECT.UNLOCKED_BY = NULL;
 	G_PROJECT.PATH[0] = L'\0';
 }
 
-/* {open, path, readonly, protected, unlocked_by} */
+/* {open, path, readonly, guest, locked, protected, unlocked_by} */
 static void
 	LOCALFUNCTION__STATE(S_JSON *JSON)
 {
@@ -2008,7 +2328,11 @@ static void
 		JSON_NULL(JSON);
 
 	JSON_KEY(JSON, "readonly");
-	JSON_BOOL(JSON, G_PROJECT.READONLY);
+	JSON_BOOL(JSON, G_PROJECT.READONLY && !G_PROJECT.GUEST);
+	JSON_KEY(JSON, "guest");
+	JSON_BOOL(JSON, G_PROJECT.GUEST);
+	JSON_KEY(JSON, "locked");
+	JSON_BOOL(JSON, G_PROJECT.LOCKED);
 	JSON_KEY(JSON, "protected");
 	JSON_BOOL(
 		JSON,
@@ -2118,7 +2442,8 @@ static char *
 
 /*
  * project.open {path, password, recovery, mode}: MODE "normal", "readonly"
- * (NO LOCK, NO SAVING) OR "takeover" (TAKES SOMEONE ELSE'S LOCK). A
+ * (NO LOCK, NO SAVING), "guest" (NO LOCK EITHER: IT EDITS WITH THE ONE WHO
+ * HAS IT, WHO SAVES) OR "takeover" (TAKES SOMEONE ELSE'S LOCK). A
  * PROTECTED PROJECT OPENS WITH A USB KEY PLUGGED IN, THE PASSWORD OR THE
  * RECOVERY CODE. ANSWERS {state, doc}, OR code "protected" (NOTHING THAT
  * OPENS IT WAS GIVEN), "password" (WHAT WAS GIVEN IS WRONG) OR "locked"
@@ -2147,7 +2472,7 @@ static char *
 	PASSWORD = ARG_STRING(ARGS, "password");
 	RECOVERY = ARG_STRING(ARGS, "recovery");
 	MODE = TEXT_OR(ARG_STRING(ARGS, "mode"), "normal");
-	READONLY = (strcmp(MODE, "readonly") == 0);
+	READONLY = (strcmp(MODE, "readonly") == 0) || (strcmp(MODE, "guest") == 0);
 
 	if ((PATH == NULL) || (wcslen(PATH) >= 1000))
 	{
@@ -2255,6 +2580,7 @@ static char *
 	CRYPTO_WIPE(INDEX.SLOTS, sizeof(INDEX.SLOTS));
 	G_PROJECT.OPEN = 1;
 	G_PROJECT.READONLY = READONLY;
+	G_PROJECT.GUEST = (strcmp(MODE, "guest") == 0);
 	G_PROJECT.LOCKED = !READONLY;
 	G_PROJECT.UNLOCKED_BY = BY;
 	JSON_INIT(&JSON);
@@ -2269,6 +2595,47 @@ static char *
 	free(DOC);
 	free(PATH);
 	return (ANSWER_OK_JSON(&JSON));
+}
+
+/* 1 = THE .lock FILE IS OURS, OR GONE. THE CALLER HOLDS G_PROJECT.LOCK */
+static int
+	LOCALFUNCTION__LOCK_STILL_OURS(void)
+{
+	WCHAR		*LOCK;
+	char		*THEIRS;
+	char		*MINE;
+	wv_value	*A;
+	wv_value	*B;
+	int			OK;
+
+	LOCK = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, L".lock");
+
+	if (LOCK == NULL)
+		return (1);
+
+	THEIRS = LOCALFUNCTION__LOCK_READ(LOCK);
+	free(LOCK);
+
+	if (THEIRS == NULL)
+		return (1);
+
+	MINE = LOCALFUNCTION__LOCK_TEXT();
+	A = wv_parse(THEIRS);
+	B = wv_parse(MINE);
+	OK = (A == NULL) || (B == NULL) || (
+		(ARG_INT(A, "pid", 0) == ARG_INT(B, "pid", 1)) &&
+		(
+			lstrcmpiA(
+				TEXT_OR(ARG_STRING(A, "host"), ""),
+				TEXT_OR(ARG_STRING(B, "host"), "?")
+			) == 0
+		)
+	);
+	wv_free(A);
+	wv_free(B);
+	free(THEIRS);
+	free(MINE);
+	return (OK);
 }
 
 /*
@@ -2294,6 +2661,10 @@ static char *
 
 	if (!G_PROJECT.OPEN || G_PROJECT.READONLY)
 		return (ANSWER_FAIL("readonly", "This project is open read-only"));
+
+	/* SOMEONE ELSE TOOK THE LOCK SINCE: THEIR SAVE MUST NOT BE WRITTEN OVER */
+	if (!LOCALFUNCTION__LOCK_STILL_OURS())
+		return (ANSWER_FAIL("lock_lost", "Someone else saves this now"));
 
 	TEMP = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, L".saving");
 	SOURCE = CreateFileW(
@@ -2340,10 +2711,10 @@ static char *
 	free(INDEX.LIST);
 
 	if (
-		!MoveFileExW(
+		!LOCALFUNCTION__FILE_SWAP(
 			TEMP,
 			G_PROJECT.PATH,
-			MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+			MOVEFILE_WRITE_THROUGH
 		)
 	)
 	{
@@ -2381,6 +2752,156 @@ static char *
 
 	JSON_INIT(&JSON);
 	LOCALFUNCTION__STATE(&JSON);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * READS THE OPEN PROJECT'S FILE AGAIN: ITS INDEX, AND ITS DATA WHEN DOC IS
+ * NOT NULL (free() IT). THE CALLER HOLDS G_PROJECT.LOCK. 0 = NOT THERE,
+ * DAMAGED, OR PROTECTED ANOTHER WAY SINCE (ITS HEAD OR KEY CHANGED).
+ */
+static int
+	LOCALFUNCTION__AGAIN(S_INDEX *INDEX, unsigned char **DOC)
+{
+	const S_SECTION	*DATA;
+	HANDLE			FILE;
+	int				OK;
+
+	memset(INDEX, 0, sizeof(*INDEX));
+
+	if (!G_PROJECT.OPEN)
+		return (0);
+
+	FILE = CreateFileW(
+		G_PROJECT.PATH,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (0);
+
+	OK = LOCALFUNCTION__INDEX(FILE, INDEX) &&
+		(memcmp(INDEX->HEAD, G_PROJECT.HEAD, PROJECT_HEAD) == 0);
+
+	if (OK && (DOC != NULL))
+	{
+		DATA = LOCALFUNCTION__DATA_OF(INDEX);
+		*DOC = NULL;
+
+		if (DATA != NULL)
+			*DOC = LOCALFUNCTION__SECTION_OPEN(
+				FILE,
+				INDEX->HEAD,
+				G_PROJECT.KEY,
+				DATA
+			);
+
+		OK = (*DOC != NULL);
+	}
+
+	CloseHandle(FILE);
+	return (OK);
+}
+
+/* project.reload: THE DATA AS THE FILE HAS IT NOW (ANOTHER PC SAVED IT) */
+static char *
+	PROJECT_RELOAD(wv_value *ARGS)
+{
+	unsigned char	*DOC;
+	S_INDEX			INDEX;
+	S_JSON			JSON;
+	int				OK;
+
+	(void)ARGS;
+	DOC = NULL;
+	EnterCriticalSection(&G_PROJECT.LOCK);
+	OK = LOCALFUNCTION__AGAIN(&INDEX, &DOC);
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	free(INDEX.LIST);
+
+	if (!OK)
+		return (ANSWER_FAIL("read", "The project could not be read again"));
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "doc");
+	JSON_STRING(&JSON, (const char *)DOC);
+	JSON_OBJECT_END(&JSON);
+	CRYPTO_WIPE(DOC, strlen((char *)DOC));
+	free(DOC);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * project.lock {mode}: WHO SAVES. "check": IS IT STILL US. "take": WE SAVE
+ * FROM NOW ON, IF THE LOCK IS FREE; "force": EVEN IF SOMEONE WHO IS GONE
+ * STILL HAS IT. "guest": WE DO NOT ANY MORE. ANSWERS {mine}.
+ */
+static char *
+	PROJECT_LOCK(wv_value *ARGS)
+{
+	const char	*MODE;
+	char		*HOLDER;
+	S_INDEX		INDEX;
+	S_JSON		JSON;
+	int			MINE;
+
+	MODE = TEXT_OR(ARG_STRING(ARGS, "mode"), "check");
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!G_PROJECT.OPEN || (G_PROJECT.READONLY && !G_PROJECT.GUEST))
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("readonly", "This project is open read-only"));
+	}
+
+	MINE = G_PROJECT.LOCKED && LOCALFUNCTION__LOCK_STILL_OURS();
+
+	if (strcmp(MODE, "guest") == 0)
+	{
+		if (MINE)
+			LOCALFUNCTION__LOCK_FREE(G_PROJECT.PATH);
+
+		MINE = 0;
+	}
+	else if (!MINE && (strcmp(MODE, "check") != 0))
+	{
+		HOLDER = NULL;
+		INDEX.LIST = NULL;
+
+		/* THE WAYS IN MAY HAVE CHANGED SINCE WE OPENED IT */
+		MINE = LOCALFUNCTION__AGAIN(&INDEX, NULL) &&
+			LOCALFUNCTION__LOCK_TAKE(
+				G_PROJECT.PATH,
+				strcmp(MODE, "force") == 0,
+				&HOLDER
+			);
+
+		if (MINE)
+		{
+			memcpy(G_PROJECT.SLOTS, INDEX.SLOTS, sizeof(G_PROJECT.SLOTS));
+			G_PROJECT.SLOT_COUNT = INDEX.SLOT_COUNT;
+		}
+
+		CRYPTO_WIPE(INDEX.SLOTS, sizeof(INDEX.SLOTS));
+		free(INDEX.LIST);
+		free(HOLDER);
+	}
+
+	G_PROJECT.LOCKED = MINE;
+	G_PROJECT.READONLY = !MINE;
+	G_PROJECT.GUEST = !MINE;
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "mine");
+	JSON_BOOL(&JSON, MINE);
+	JSON_OBJECT_END(&JSON);
 	LeaveCriticalSection(&G_PROJECT.LOCK);
 	return (ANSWER_OK_JSON(&JSON));
 }
@@ -3045,6 +3566,21 @@ static int
 	DWORD	ERROR_CODE;
 	int		OK;
 
+	/* A GUEST'S WAITS IN THE SESSION FOLDER FOR THE ONE WHO SAVES */
+	if (G_PROJECT.OPEN && G_PROJECT.GUEST)
+	{
+		char	ID_TEXT[PROJECT_ID * 2 + 1];
+		char	NAME[PROJECT_ID * 2 + 6];
+		WCHAR	PATH[1200];
+
+		LOCALFUNCTION__ID_TEXT(ID, ID_TEXT);
+
+		if (!LOCALFUNCTION__BLOB_PATH(ID_TEXT, NAME, PATH, 1200))
+			return (0);
+
+		return (LOCALFUNCTION__SHARED_WRITE(PATH, NAME, PLAIN, SIZE));
+	}
+
 	if (!G_PROJECT.OPEN || G_PROJECT.READONLY)
 	{
 		SetLastError(ERROR_ACCESS_DENIED);
@@ -3239,9 +3775,9 @@ static char *
 	return (ANSWER_OK_JSON(&JSON));
 }
 
-/* THE FILE OF ID, IN A NEW BUFFER (*SIZE BYTES), OR NULL */
+/* THE FILE OF ID IN THE PROJECT ITSELF, IN A NEW BUFFER, OR NULL */
 static unsigned char *
-	LOCALFUNCTION__FILE_GET(const char *ID_TEXT, unsigned long long *SIZE)
+	LOCALFUNCTION__FILE_GET_OWN(const char *ID_TEXT, unsigned long long *SIZE)
 {
 	HANDLE			FILE;
 	S_INDEX			INDEX;
@@ -3256,7 +3792,7 @@ static unsigned char *
 	FILE = CreateFileW(
 		G_PROJECT.PATH,
 		GENERIC_READ,
-		FILE_SHARE_READ | FILE_SHARE_WRITE,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
 		NULL,
 		OPEN_EXISTING,
 		FILE_ATTRIBUTE_NORMAL,
@@ -3293,6 +3829,102 @@ static unsigned char *
 
 	CloseHandle(FILE);
 	return (PLAIN);
+}
+
+/*
+ * THE FILE OF ID, IN A NEW BUFFER (*SIZE BYTES), OR NULL: FROM THE PROJECT,
+ * ELSE ONE SOMEONE ELSE PUT IN A MOMENT AGO (NOT SAVED INTO IT YET)
+ */
+static unsigned char *
+	LOCALFUNCTION__FILE_GET(const char *ID_TEXT, unsigned long long *SIZE)
+{
+	unsigned char	*PLAIN;
+	char			NAME[PROJECT_ID * 2 + 6];
+	WCHAR			PATH[1200];
+
+	PLAIN = LOCALFUNCTION__FILE_GET_OWN(ID_TEXT, SIZE);
+
+	if (PLAIN != NULL)
+		return (PLAIN);
+
+	if (!LOCALFUNCTION__BLOB_PATH(ID_TEXT, NAME, PATH, 1200))
+		return (NULL);
+
+	return (LOCALFUNCTION__SHARED_READ(PATH, NAME, PROJECT_MAX_FILE, SIZE));
+}
+
+/*
+ * file.take_in {files}: THE ONE WHO SAVES PUTS THE GUESTS' FILES (THE ONES
+ * ON THE LIST THAT WAIT IN THE SESSION FOLDER) INTO THE PROJECT. ANSWERS
+ * HOW MANY; FAILS WHEN ONE COULD NOT BE (NOTHING IS LOST: IT STAYS THERE).
+ */
+static char *
+	PROJECT_FILE_TAKE_IN(wv_value *ARGS)
+{
+	wv_value	*FILES;
+	char		TEXT[32];
+	int			INDEX;
+	int			DONE;
+	int			OK;
+
+	FILES = wv_get(ARGS, "files");
+	DONE = 0;
+	OK = 1;
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!G_PROJECT.OPEN || G_PROJECT.READONLY)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("readonly", "This project is open read-only"));
+	}
+
+	for (INDEX = 0; OK && (INDEX < wv_count(FILES)); INDEX++)
+	{
+		const char			*ID_TEXT = wv_string(wv_at(FILES, INDEX));
+		char				NAME[PROJECT_ID * 2 + 6];
+		WCHAR				PATH[1200];
+		unsigned char		ID[PROJECT_ID];
+		unsigned char		*PLAIN;
+		unsigned long long	SIZE;
+
+		if (
+			!LOCALFUNCTION__BLOB_PATH(ID_TEXT, NAME, PATH, 1200) ||
+			(GetFileAttributesW(PATH) == INVALID_FILE_ATTRIBUTES) ||
+			!LOCALFUNCTION__ID_PARSE(ID_TEXT, ID)
+		)
+			continue ;
+
+		/* ALREADY IN IT (AN EARLIER TRY): ONLY THE WAITING ONE GOES */
+		PLAIN = LOCALFUNCTION__FILE_GET_OWN(ID_TEXT, &SIZE);
+
+		if (PLAIN == NULL)
+		{
+			PLAIN = LOCALFUNCTION__SHARED_READ(
+				PATH,
+				NAME,
+				PROJECT_MAX_FILE,
+				&SIZE
+			);
+			OK = (PLAIN != NULL) && LOCALFUNCTION__FILE_PUT(ID, PLAIN, SIZE);
+			DONE += OK;
+		}
+
+		if (OK)
+			DeleteFileW(PATH);
+
+		if (PLAIN != NULL)
+			CRYPTO_WIPE(PLAIN, (size_t)SIZE);
+
+		free(PLAIN);
+	}
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+
+	if (!OK)
+		return (ANSWER_FAIL("write", "A file someone added is not in yet"));
+
+	snprintf(TEXT, sizeof(TEXT), "%d", DONE);
+	return (ANSWER_OK_RAW(TEXT));
 }
 
 /* file.extract {id, path}: WRITES THE FILE OUT TO PATH */
@@ -3515,7 +4147,8 @@ static char *
 		return (ANSWER_FAIL("args", "Which file?"));
 
 	EnterCriticalSection(&G_PROJECT.LOCK);
-	IS_OBJECT = G_PROJECT.OPEN && !G_PROJECT.READONLY;
+	IS_OBJECT = G_PROJECT.OPEN &&
+		(!G_PROJECT.READONLY || G_PROJECT.GUEST);
 	LeaveCriticalSection(&G_PROJECT.LOCK);
 
 	if (!IS_OBJECT)

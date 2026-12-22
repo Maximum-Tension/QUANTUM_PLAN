@@ -17,13 +17,14 @@
 |*|__________________________________________________________________________|*|
 |*|             ________                                                     |*|
 |*| PEOPLE WHO HAVE THE SAME PROJECT OPEN (FROM AN SMB SHARE) MEET IN A      |*|
-|*| HIDDEN FOLDER NEXT TO IT: "\\SERVER\IT\.Kevser Carpet.qplan.session\".   |*|
-|*| EACH ONE KEEPS ITS OWN SMALL FILES THERE (WHO IT IS, WHERE ITS CURSOR    |*|
-|*| IS); THE OTHERS READ THEM. NO SERVER: THE SHARE ITSELF IS THE MEETING    |*|
+|*| HIDDEN FOLDER NEXT TO IT: "\\SERVER\IT\.Atlas.qplan.png.session\".       |*|
+|*| EACH ONE KEEPS ITS OWN SMALL FILES THERE (WHO IT IS, ITS CURSOR, WHAT IT |*|
+|*| CHANGED); THE OTHERS READ THEM. NO SERVER: THE SHARE IS THE MEETING      |*|
 |*| POINT. A WATCH ON THE FOLDER TELLS THE PAGE AT ONCE WHEN ONE CHANGES.    |*|
 |*|                                                                          |*|
 |*| THE FOLDER IS ALWAYS THE OPEN PROJECT'S: THE PAGE NAMES ONLY A FILE IN   |*|
-|*| IT (LETTERS, DIGITS, "_", "-", "."), NEVER A PATH.                       |*|
+|*| IT (LETTERS, DIGITS, "_", "-", "."), NEVER A PATH. A PROTECTED           |*|
+|*| PROJECT'S SESSION FILES ARE ENCRYPTED WITH THE PROJECT'S KEY.            |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -53,12 +54,18 @@
  */
 #include "PROJECT.H"
 /******* "^^^^^^^^^"
- * struct S_PROJECT	G_PROJECT;
+ * static int			LOCALFUNCTION__SESSION_DIR_OF(WCHAR *, size_t);
+ * static int			LOCALFUNCTION__SHARED_WRITE(
+ * 	const WCHAR *, const char *, const unsigned char *, unsigned long long
+ * );
+ * static unsigned char	*LOCALFUNCTION__SHARED_READ(
+ * 	const WCHAR *, const char *, unsigned long long, unsigned long long *
+ * );
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* ***************************** [v] STATE [v] ****************************** */
-#define SESSION_MAX_TEXT 0X100000 /* 1 MB: ONE FILE OF THE SESSION */
+#define SESSION_MAX_TEXT 0X2000000 /* 32 MB: ONE FILE OF THE SESSION */
 #define SESSION_MAX_NAME 64
 
 struct	S_SESSION
@@ -128,38 +135,6 @@ static int
 			return (0);
 	}
 
-	return (1);
-}
-
-/* THE SESSION FOLDER OF THE OPEN PROJECT: "<ITS FOLDER>\.<ITS NAME>.session" */
-static int
-	LOCALFUNCTION__SESSION_DIR_OF(WCHAR *OUT_DIR, size_t CAP)
-{
-	WCHAR	PATH[1024];
-	WCHAR	*SLASH;
-	int		OPEN;
-
-	EnterCriticalSection(&G_PROJECT.LOCK);
-	OPEN = G_PROJECT.OPEN;
-	lstrcpynW(PATH, G_PROJECT.PATH, 1024);
-	LeaveCriticalSection(&G_PROJECT.LOCK);
-
-	if (!OPEN || (PATH[0] == L'\0'))
-		return (0);
-
-	SLASH = wcsrchr(PATH, L'\\');
-
-	if (SLASH == NULL)
-		return (0);
-
-	*SLASH = L'\0';
-
-	if (
-		_snwprintf(OUT_DIR, CAP, L"%ls\\.%ls.session", PATH, SLASH + 1) < 0
-	)
-		return (0);
-
-	OUT_DIR[CAP - 1] = L'\0';
 	return (1);
 }
 
@@ -274,8 +249,11 @@ static void
 	if (STOP != NULL)
 		SetEvent(STOP);
 
-	/* A THREAD STILL STUCK AFTER 2 S KEEPS ITS HANDLES: NEVER CLOSED UNDER IT */
-	if ((THREAD != NULL) && (WaitForSingleObject(THREAD, 2000) != WAIT_OBJECT_0))
+	/* A THREAD STUCK AFTER 2 S KEEPS ITS HANDLES: NEVER CLOSED UNDER IT */
+	if (
+		(THREAD != NULL) &&
+		(WaitForSingleObject(THREAD, 2000) != WAIT_OBJECT_0)
+	)
 	{
 		CloseHandle(THREAD);
 		return ;
@@ -367,6 +345,26 @@ static char *
 	return (ANSWER_OK_RAW("{\"watch\":true}"));
 }
 
+/* SOMEONE LEAVING TOOK THE FOLDER ALONG AS WE CAME IN: IT IS MADE AGAIN */
+static int
+	LOCALFUNCTION__SESSION_DIR_BACK(void)
+{
+	WCHAR	DIR[1100];
+
+	if (GetLastError() != ERROR_PATH_NOT_FOUND)
+		return (0);
+
+	EnterCriticalSection(&G_SESSION.LOCK);
+	lstrcpynW(DIR, G_SESSION.DIR, 1100);
+	LeaveCriticalSection(&G_SESSION.LOCK);
+
+	if ((DIR[0] == L'\0') || !CreateDirectoryW(DIR, NULL))
+		return (0);
+
+	SetFileAttributesW(DIR, FILE_ATTRIBUTE_HIDDEN);
+	return (1);
+}
+
 /*
  * session.put {name, text}: ONE OF OUR FILES, WRITTEN WHOLE: A TEMPORARY ONE
  * FIRST, THEN RENAMED, SO NOBODY READS IT HALF WRITTEN.
@@ -377,11 +375,7 @@ static char *
 	const char	*NAME;
 	const char	*TEXT;
 	WCHAR		PATH[1200];
-	WCHAR		TEMP[1240];
-	HANDLE		FILE;
-	DWORD		DONE;
 	size_t		LENGTH;
-	BOOL		OK;
 
 	LOCALFUNCTION__SESSION_READY();
 	NAME = ARG_STRING(ARGS, "name");
@@ -394,30 +388,24 @@ static char *
 	if (!LOCALFUNCTION__SESSION_FILE(NAME, PATH, 1200))
 		return (ANSWER_FAIL("closed", "Not in a session"));
 
-	_snwprintf(TEMP, 1240, L"%ls.%lu.tmp", PATH, GetCurrentProcessId());
-	TEMP[1239] = L'\0';
-	FILE = CreateFileW(
-		TEMP,
-		GENERIC_WRITE,
-		0,
-		NULL,
-		CREATE_ALWAYS,
-		FILE_ATTRIBUTE_NORMAL,
-		NULL
-	);
-
-	if (FILE == INVALID_HANDLE_VALUE)
-		return (ANSWER_FAIL_WINDOWS("write", "Create", GetLastError()));
-
-	OK = WriteFile(FILE, TEXT, (DWORD)LENGTH, &DONE, NULL) &&
-		(DONE == (DWORD)LENGTH);
-	CloseHandle(FILE);
-
-	if (!OK || !MoveFileExW(TEMP, PATH, MOVEFILE_REPLACE_EXISTING))
-	{
-		DeleteFileW(TEMP);
-		return (ANSWER_FAIL("write", "The session file could not be written"));
-	}
+	if (
+		!LOCALFUNCTION__SHARED_WRITE(
+			PATH,
+			NAME,
+			(const unsigned char *)TEXT,
+			LENGTH
+		) &&
+		(
+			!LOCALFUNCTION__SESSION_DIR_BACK() ||
+			!LOCALFUNCTION__SHARED_WRITE(
+				PATH,
+				NAME,
+				(const unsigned char *)TEXT,
+				LENGTH
+			)
+		)
+	)
+		return (ANSWER_FAIL_WINDOWS("write", "Share", GetLastError()));
 
 	return (ANSWER_OK_RAW("true"));
 }
@@ -426,13 +414,11 @@ static char *
 static char *
 	SESSION_GET(wv_value *ARGS)
 {
-	const char	*NAME;
-	WCHAR		PATH[1200];
-	HANDLE		FILE;
-	DWORD		SIZE;
-	DWORD		DONE;
-	char		*TEXT;
-	S_JSON		JSON;
+	const char			*NAME;
+	WCHAR				PATH[1200];
+	unsigned long long	SIZE;
+	unsigned char		*TEXT;
+	S_JSON				JSON;
 
 	LOCALFUNCTION__SESSION_READY();
 	NAME = ARG_STRING(ARGS, "name");
@@ -443,40 +429,14 @@ static char *
 	if (!LOCALFUNCTION__SESSION_FILE(NAME, PATH, 1200))
 		return (ANSWER_FAIL("closed", "Not in a session"));
 
-	FILE = CreateFileW(
-		PATH,
-		GENERIC_READ,
-		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-		NULL,
-		OPEN_EXISTING,
-		FILE_ATTRIBUTE_NORMAL,
-		NULL
-	);
+	TEXT = LOCALFUNCTION__SHARED_READ(PATH, NAME, SESSION_MAX_TEXT, &SIZE);
 
-	if (FILE == INVALID_HANDLE_VALUE)
+	if (TEXT == NULL)
 		return (ANSWER_FAIL("gone", "No such session file"));
 
-	SIZE = GetFileSize(FILE, NULL);
-
-	if ((SIZE == INVALID_FILE_SIZE) || (SIZE > SESSION_MAX_TEXT))
-	{
-		CloseHandle(FILE);
-		return (ANSWER_FAIL("size", "The session file is too big"));
-	}
-
-	TEXT = (char *)malloc(SIZE + 1);
-
-	if ((TEXT == NULL) || !ReadFile(FILE, TEXT, SIZE, &DONE, NULL))
-	{
-		CloseHandle(FILE);
-		free(TEXT);
-		return (ANSWER_FAIL("read", "The session file could not be read"));
-	}
-
-	CloseHandle(FILE);
-	TEXT[DONE] = '\0';
 	JSON_INIT(&JSON);
-	JSON_STRING(&JSON, TEXT);
+	JSON_STRING(&JSON, (const char *)TEXT);
+	CRYPTO_WIPE(TEXT, (size_t)SIZE);
 	free(TEXT);
 	return (ANSWER_OK_JSON(&JSON));
 }
@@ -569,13 +529,25 @@ static char *
 	return (ANSWER_OK_RAW("true"));
 }
 
-/* session.leave: THE WATCH STOPS (THE PROJECT CLOSES) */
+/*
+ * session.leave: THE WATCH STOPS (THE PROJECT CLOSES). THE LAST ONE OUT TAKES
+ * THE FOLDER ALONG: WINDOWS REMOVES IT ONLY WHEN NOTHING IS IN IT.
+ */
 static char *
 	SESSION_LEAVE(wv_value *ARGS)
 {
+	WCHAR	DIR[1100];
+
 	(void)ARGS;
 	LOCALFUNCTION__SESSION_READY();
+	EnterCriticalSection(&G_SESSION.LOCK);
+	lstrcpynW(DIR, G_SESSION.DIR, 1100);
+	LeaveCriticalSection(&G_SESSION.LOCK);
 	LOCALFUNCTION__SESSION_STOP();
+
+	if (DIR[0] != L'\0')
+		RemoveDirectoryW(DIR);
+
 	return (ANSWER_OK_RAW("true"));
 }
 /* **************************** [^] COMMANDS [^] **************************** */

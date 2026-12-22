@@ -14,7 +14,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 * **Edits like Figma.** The wheel scrolls, `CTRL` + wheel zooms at the mouse, dragging snaps to the others with red guides, eight handles resize.
 * **The project file is a PNG.** `NAME.qplan.png` shows the project's own icon in Explorer; the project is inside it.
 * **Protected when you say so.** A password, your USB keys and a recovery code: **any one of them opens it**, and a USB key plugged in opens it without asking anything.
-* **One person edits, the others read.** A hidden `.lock` file next to it says who has it open; the next one opens it read-only, or takes it over. Keep it on the server's SMB share and everyone sees the same project.
+* **Everyone edits, one saves.** Keep it on the server's SMB share and work on it together, live ([how](#working-together)). A hidden `.lock` file next to it says who writes the file.
 * **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, printers) and saves each one as an object file to drop on Quantum Plan.
 * **Double click connects.** INWAY, Remote Desktop, the firewall's page or the shared folders, from the object itself.
 * **One exe.** The page and the types are compiled in. It updates itself from the GitHub releases when it starts.
@@ -190,11 +190,20 @@ Every object has **Photos**: pictures of the device itself. **A photo is made sm
 
 ## Working Together
 
-**Open the same project from a shared folder on more PCs at once, and you see each other.** Every one's **cursor** moves on the map with **its PC's name** beside it, in its own colour (the same cursor it shows: an arrow, a hand, a move ...), and what it has **selected** is outlined in that colour. The title bar says how many are here (their PC names on hover).
+**Open the same project from a shared folder on more PCs at once and work on it together.** The second one to open it joins the first, with nothing to ask or set up. There is no server: the PCs meet in a hidden folder next to the project, `.NAME.qplan.png.session`, so it works anywhere the share works, other subnets and a VPN too. The last one to leave takes that folder along.
 
-There is no server: the people meet in a hidden folder next to the project, `.NAME.qplan.png.session`, where each one keeps two small files (who it is, where its cursor is) and reads the others'. Windows says at once when one changes, so it works anywhere the share works, other subnets and a VPN too. Someone who closes the project leaves; one that goes quiet for 12 seconds is gone. When the shared folder can not be reached, **Connection lost** shows at the top and work goes on.
+* **Live cursors.** Every one's cursor moves on the map with **its PC's name** beside it, in its own colour, and what it has selected is outlined in that colour.
+* **Shared edits.** A change shows on every PC in about a second, a drag while it is still moving. Two people can edit the same device: each field is on its own, and when both change the same field the last one wins, the same way on every PC. `CTRL` + `Z` takes back only your own steps.
+* **See what they see.** Click a PC's name in the title bar and its whole window is in yours: the map where they are, their open panels, windows and menus, what they are typing and where their mouse is. `ESC` brings you back, at the place they were looking at. They are told when someone looks, and the one looking has an eye on its name. Passwords and the recovery code are never sent.
+* **One saves for all.** The one who opened it first has the lock and writes the file. `CTRL` + `S` works on every PC: it asks that one to save. When it leaves, it saves first and the next one takes over by itself.
+* **The connection is lost.** A bar says so and work goes on. When the share is back, both sides' changes are put together.
+* **Nothing is lost.** Changes nobody saved yet wait in the hidden folder, even after a crash, and come back when the project is opened again.
 
-> **Next:** editing together (every one's changes merged, the one with the lock saves, the lock passes on by itself), a direct fast connection between the PCs when the firewall lets it, and passwords that can only view.
+In a **protected** project everything in that folder is encrypted with the project's key. Its protection can only change while nobody else is in it.
+
+> **Everyone needs the same version of Quantum Plan.** Next to an older one, a project opens read-only as before.
+
+> **Next:** a direct fast connection between the PCs when the firewall lets it, and passwords that can only view.
 
 ## Objects In And Out
 

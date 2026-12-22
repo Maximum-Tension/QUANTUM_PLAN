@@ -28,6 +28,7 @@ const	app = {
 	doc: null,
 	path: null,
 	readonly: false,
+	guest: false, /* SOMEONE ELSE HAS THE LOCK: WE EDIT, THEY SAVE */
 	dirty: false,
 	map_id: null,
 	view: "map",
@@ -1687,7 +1688,7 @@ function
 function
 	history_keep()
 {
-	app.undo.push(JSON.stringify({doc: app.doc, map: app.map_id}));
+	app.undo.push(JSON.stringify({doc: app.doc, map: app.map_id, remote: SYNC.remote.length}));
 
 	if (app.undo.length > HISTORY_LIMIT)
 		app.undo.shift();
@@ -1716,6 +1717,7 @@ function
 	app.dirty = true;
 	app.doc.modified = now_text();
 	show_title();
+	sync_soon();
 }
 
 function
@@ -1724,9 +1726,12 @@ function
 	if (!from.length || app.readonly)
 		return ;
 
-	to.push(JSON.stringify({doc: app.doc, map: app.map_id}));
+	to.push(JSON.stringify({doc: app.doc, map: app.map_id, remote: SYNC.remote.length}));
 
 	const	state = JSON.parse(from.pop());
+
+	/* ONLY OUR OWN STEP GOES BACK: WHAT THE OTHERS DID SINCE IS PUT ON AGAIN */
+	SYNC.remote.slice(state.remote || 0).forEach(function(op) { sync_put(state.doc, op); });
 
 	app.doc = state.doc;
 	app.map_id = state.map;

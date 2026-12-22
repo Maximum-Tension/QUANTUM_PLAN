@@ -422,6 +422,22 @@ async function
 	if (answer.code === "locked")
 	{
 		const	holder = answer.holder || {};
+
+		/* THEY ARE WORKING ON IT NOW: WE JOIN THEM, NOTHING TO ASK */
+		const	guest = await call("project.open", {path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: "guest"});
+
+		if (guest.ok && await session_holder_here())
+		{
+			try
+			{
+				project_enter(path, doc_repair(JSON.parse(guest.data.doc)), guest.data.state);
+				return (true);
+			}
+			catch (problem) {}
+		}
+
+		await call("project.close", {});
+
 		const	choice = await ask(
 			t(721),
 			t(722, holder.user || "?", holder.host || "?", holder.time || "?"),
@@ -456,12 +472,14 @@ function
 	app.doc = doc;
 	app.path = path;
 	app.readonly = !!(state && state.readonly);
+	app.guest = !!(state && state.guest);
 	app.protected = !!(state && state.protected);
 	app.unlocked_by = (state && state.unlocked_by) || "plain";
 	app.dirty = false;
 	app.undo = [];
 	app.redo = [];
 	app.map_id = doc.maps[0].id;
+	sync_begin();
 	ed.cams = {};
 	ed.selection = [];
 	ed.link = null;
@@ -487,28 +505,42 @@ function
 
 /*
 ** PEOPLE WITH THE SAME PROJECT OPEN MEET IN ITS SESSION FOLDER ON THE SHARE
-** (SESSION.H). EACH ONE KEEPS TWO SMALL FILES THERE:
-**   <ID>.who   {id, host, user, color, map, readonly}   EVERY 3 SECONDS
-**   <ID>.cur   {map, x, y, kind, sel}                   AS ITS MOUSE MOVES
-** THE OTHERS READ THEM (THE FOLDER'S WATCH SAYS WHEN, ELSE EVERY SECOND)
-** AND DRAW THEIR CURSORS WITH THEIR PC'S NAME. ONE WHOSE .who STOPS
-** CHANGING FOR 12 SECONDS IS GONE. WRITES THAT FAIL: "CONNECTION LOST".
+** (SESSION.H). EACH ONE KEEPS ITS OWN SMALL FILES THERE:
+**   <ID>.who     WHO IT IS, IF IT SAVES, WHOM IT FOLLOWS   EVERY 3 SECONDS
+**   <ID>.cur     ITS CURSOR, ITS VIEW, WHAT IT SELECTED    AS ITS MOUSE MOVES
+**   <ID>.ops     WHAT IT CHANGED                           AFTER EACH CHANGE
+**   <ID>.m_...   ITS WINDOW, IN PARTS                      WHILE IT IS FOLLOWED
+** THE OTHERS READ THEM (THE FOLDER'S WATCH SAYS WHEN, ELSE EVERY SECOND).
+** ONE WHOSE .who STOPS CHANGING FOR 12 SECONDS IS GONE. WRITES THAT FAIL:
+** "CONNECTION LOST". ONE OF THEM HAS THE PROJECT'S LOCK AND SAVES FOR ALL.
 */
 const	SESSION = {
 	on: false,
 	me: null,
+	holder: false, /* WE HAVE THE LOCK: WE SAVE */
 	peers: {},
+	files: [],
 	seen: {},
+	queue: {},
+	wants: {},
 	heart: 0,
+	beats: 0,
 	poll: 0,
 	wait: 0,
+	reading: false,
+	again: false,
+	no_lock: 0,
+	locking: false,
+	thrown: false,
 	sent: "",
 	send_at: 0,
 	send_timer: 0,
 	failed: 0,
 	cursor: null,
+	pointer: null,
 	layer: null
 };
+const	SESSION_VERSION = 2;
 const	SESSION_COLORS = ["#F5B731", "#4AA3FF", "#FF7A6B", "#7ED957", "#B98CFF", "#3DD6C3", "#FF9F43", "#F368E0"];
 const	SESSION_GONE = 12000; /* MS WITHOUT A HEARTBEAT */
 
@@ -518,7 +550,7 @@ function
 {
 	const	host = String((app.state && app.state.computer) || "PC").replace(/[^A-Za-z0-9_-]+/g, "").slice(0, 30) || "PC";
 
-	return (host + "-" + Math.random().toString(36).slice(2, 6));
+	return (host + "-" + Math.random().toString(36).slice(2, 8));
 }
 
 /* A COLOUR OF ITS OWN FOR EACH ONE, FROM ITS NAME */
@@ -533,28 +565,125 @@ function
 	return (SESSION_COLORS[hash % SESSION_COLORS.length]);
 }
 
+/* THE NAME TO SHOW FOR SOMEONE: THEIR PC'S */
+function
+	session_host(id)
+{
+	return (((SESSION.peers[id] || {}).who || {}).host || id);
+}
+
+/* THE OTHER ONE WHO HAS THE LOCK, OR null */
+function
+	session_holder()
+{
+	return (Object.keys(SESSION.peers).find(function(id) { return ((SESSION.peers[id].who || {}).lock); }) || null);
+}
+
+/*
+** THE PROJECT'S LOCK IS SOMEONE ELSE'S: ARE THEY WORKING ON IT RIGHT NOW, WITH
+** A VERSION THAT CAN SHARE? THE FILES' TIMES ARE THE SHARE'S OWN CLOCK, SO A
+** FILE OF OURS SAYS WHAT TIME IT IS THERE. RESOLVES WITH THEIR PC'S NAME, OR null.
+*/
+async function
+	session_holder_here()
+{
+	const	probe = session_id() + ".probe";
+	var		host = null;
+
+	if (!(await call("session.join", {})).ok)
+		return (null);
+
+	await call("session.put", {name: probe, text: "{}"});
+
+	const	list = await call("session.list", {});
+	const	mine = list.ok && list.data.find(function(file) { return (file.name === probe); });
+
+	if (mine)
+	{
+		for (const file of list.data)
+		{
+			if (!/\.who$/.test(file.name) || mine.time - file.time > SESSION_GONE)
+				continue ;
+
+			const	got = await call("session.get", {name: file.name});
+
+			try
+			{
+				const	who = JSON.parse(got.data);
+
+				if (who.lock && who.v >= SESSION_VERSION)
+					host = who.host;
+			}
+			catch (error) {}
+		}
+	}
+
+	await call("session.drop", {name: probe});
+	await call("session.leave", {});
+	return (host);
+}
+
 async function
 	session_start()
 {
-	session_stop();
-
 	const	answer = await call("session.join", {});
 
 	if (!answer.ok || !app.doc)
+	{
+		SYNC.on = false;
 		return ;
+	}
 
 	SESSION.on = true;
-	SESSION.me = {id: session_id(), host: (app.state && app.state.computer) || "PC", user: (app.state && app.state.user) || "", readonly: !!app.readonly};
+	SESSION.holder = !app.readonly && !app.guest;
+	SESSION.me = {
+		id: session_id(),
+		v: SESSION_VERSION,
+		host: (app.state && app.state.computer) || "PC",
+		user: (app.state && app.state.user) || "",
+		readonly: !!app.readonly,
+		lock: SESSION.holder
+	};
 	SESSION.me.color = session_color(SESSION.me.id);
 	SESSION.peers = {};
+	SESSION.files = [];
 	SESSION.seen = {};
-	session_heartbeat();
+	SESSION.queue = {};
+	SESSION.wants = {};
+	SESSION.failed = 0;
+	SESSION.beats = 0;
+	SESSION.no_lock = 0;
+	SESSION.thrown = false;
+	SESSION.sent = "";
+	await session_heartbeat();
+	await session_read();
+
+	if (!SESSION.on)
+		return ;
+
+	/* TWO WITH THE SAME COLOUR: THE NEW ONE TAKES A FREE ONE */
+	const	taken = Object.keys(SESSION.peers).map(function(id) { return ((SESSION.peers[id].who || {}).color); });
+
+	if (taken.indexOf(SESSION.me.color) >= 0)
+		SESSION.me.color = SESSION_COLORS.find(function(color) { return (taken.indexOf(color) < 0); }) || SESSION.me.color;
+
 	SESSION.heart = setInterval(session_heartbeat, 3000);
 	SESSION.poll = setInterval(session_read, answer.data && answer.data.watch ? 2000 : 1000);
-	session_read();
+
+	if (SYNC.unsent)
+		sync_push();
+
+	if (app.guest && session_holder())
+		toast(t(1431, session_host(session_holder())), "good");
+	else if (app.dirty && !app.readonly && !Object.keys(SESSION.peers).length)
+		toast(t(1432));
 }
 
-/* LEAVING: OUR FILES GO, THE WATCH STOPS, THEIR CURSORS GO */
+/*
+** LEAVING: OUR FILES GO, THE WATCH STOPS, THEIR CURSORS GO. CHANGES OF OURS
+** THAT NOBODY SAVED YET STAY IN THE FOLDER (.ops) FOR THE ONE WHO SAVES NEXT,
+** UNLESS WE CHOSE TO THROW THEM AWAY.
+*/
 async function
 	session_stop()
 {
@@ -563,49 +692,226 @@ async function
 	clearInterval(SESSION.heart);
 	clearInterval(SESSION.poll);
 	clearTimeout(SESSION.send_timer);
+	clearTimeout(SESSION.wait);
+	follow_stop(false);
 
 	if (!SESSION.on)
+	{
+		SYNC.on = false;
 		return ;
+	}
 
+	if (!SESSION.thrown)
+		sync_flush();
+
+	const	alone = !Object.keys(SESSION.peers).length;
+	const	keep = !SESSION.thrown && SYNC.seq > SYNC.covered;
+
+	await Promise.all(Object.keys(SESSION.queue).map(function(name) { return (SESSION.queue[name].done); }));
 	SESSION.on = false;
 	SESSION.me = null;
+	SESSION.holder = false;
 	SESSION.peers = {};
+	SYNC.on = false;
 	session_draw();
 	session_lost(false);
 
-	if (me)
+	const	list = await call("session.list", {});
+	const	files = list.ok ? list.data : [];
+
+	/*
+	** A CHANGE NOBODY SAVED YET IS IN THE FOLDER: IT STAYS, AND THE FILES IT
+	** NEEDS. WHEN OTHERS ARE HERE OUR LOG STAYS ANYWAY: THEY MAY NOT HAVE READ
+	** ITS LAST LINE YET. THE ONE WHO SAVES TIDIES IT AWAY LATER.
+	*/
+	const	waits = function(file)
 	{
-		await call("session.drop", {name: me.id + ".who"});
-		await call("session.drop", {name: me.id + ".cur"});
+		const	id = file.name.slice(0, -4);
+
+		if (!/\.ops$/.test(file.name) || (SESSION.thrown && alone))
+			return (false);
+
+		return (id === me.id ? keep || (!alone && SYNC.seq > 0) : !(alone && (SYNC.seen[id] || 0) <= (SYNC.saved[id] || 0)));
+	};
+	const	waiting = files.some(waits);
+
+	for (const file of files)
+	{
+		const	own = file.name.slice(0, file.name.lastIndexOf(".")) === me.id;
+
+		if (waits(file) || (!own && !alone) || (waiting && /\.blob$/.test(file.name)))
+			continue ;
+
+		await call("session.drop", {name: file.name});
 	}
 
 	await call("session.leave", {});
 }
 
-/* WRITES ONE OF OUR FILES; TWO FAILING IN A ROW: THE SHARE CAN NOT BE REACHED */
-async function
+/*
+** WRITES ONE OF OUR FILES, ONE WRITE OF A FILE AT A TIME (THE NEWEST WAITING
+** ONE GOES NEXT). TWO FAILING IN A ROW: THE SHARE CAN NOT BE REACHED.
+*/
+function
 	session_put(name, data)
 {
-	const	answer = await call("session.put", {name: name, text: JSON.stringify(data)});
+	const	waiting = SESSION.queue[name];
 
-	SESSION.failed = answer.ok ? 0 : SESSION.failed + 1;
-	session_lost(SESSION.failed >= 2);
-	return (answer.ok);
+	if (waiting)
+	{
+		waiting.next = data;
+		return (waiting.done);
+	}
+
+	const	one = {next: data, done: null};
+
+	SESSION.queue[name] = one;
+	one.done = (async function()
+	{
+		var		good = false;
+
+		while (one.next !== null)
+		{
+			const	now = one.next;
+
+			one.next = null;
+			good = !!(await call("session.put", {name: name, text: JSON.stringify(now)})).ok;
+			SESSION.failed = good ? 0 : SESSION.failed + 1;
+		}
+
+		delete SESSION.queue[name];
+
+		if (SESSION.on)
+			session_lost(SESSION.failed >= 2);
+
+		return (good);
+	})();
+	return (one.done);
 }
 
 /* EVERY 3 SECONDS: WE ARE STILL HERE (AND ON WHICH MAP) */
-function
+async function
 	session_heartbeat()
 {
 	if (!SESSION.on || !app.doc)
 		return ;
 
+	SESSION.beats++;
 	SESSION.me.map = app.map_id;
 	SESSION.me.at = Date.now();
-	session_put(SESSION.me.id + ".who", SESSION.me);
+	SESSION.me.lock = SESSION.holder;
+	SESSION.me.follow = FOLLOW.id;
+	await session_put(SESSION.me.id + ".who", SESSION.me);
+
+	if (!SESSION.on)
+		return ;
+
+	/* THE SHARE WAS AWAY: WHAT WE CHANGED MEANWHILE GOES OUT NOW */
+	sync_flush();
+	sync_prune();
+
+	if (SYNC.unsent && !SESSION.failed)
+		sync_push();
+
+	/* IS THE LOCK STILL OURS? (WE WERE AWAY AND SOMEONE ELSE TOOK IT) */
+	if (SESSION.holder && SESSION.beats % 3 === 0 && !SESSION.failed)
+	{
+		const	lock = await call("project.lock", {mode: "check"});
+
+		if (SESSION.on && lock.ok && !lock.data.mine)
+			session_became(false);
+	}
+
+	if (SESSION.holder && SESSION.beats % 10 === 0)
+		session_tidy();
 }
 
-/* OUR CURSOR (MAP POINT AND ITS KIND) AND WHAT WE HAVE SELECTED, AT MOST 8 TIMES A SECOND */
+/* WE SAVE FOR EVERYONE FROM NOW ON, OR NOT ANY MORE */
+function
+	session_became(holder)
+{
+	SESSION.holder = holder;
+	app.guest = !holder;
+	SESSION.no_lock = 0;
+
+	if (SESSION.me)
+		SESSION.me.lock = holder;
+}
+
+/*
+** NOBODY HERE HAS THE LOCK (THE ONE WHO HAD IT LEFT, OR WAS LOST): THE FIRST
+** OF US BY NAME TAKES IT, THE NEXT ONE A LITTLE LATER IF THE FIRST DOES NOT.
+** A LOCK LEFT BEHIND BY SOMEONE WHO IS GONE IS TAKEN AFTER 15 SECONDS MORE.
+*/
+async function
+	session_take_over(now)
+{
+	if (!SESSION.on || SESSION.holder || app.readonly || SESSION.locking)
+		return (SESSION.holder);
+
+	if (session_holder())
+	{
+		SESSION.no_lock = 0;
+		return (false);
+	}
+
+	SESSION.no_lock = SESSION.no_lock || Date.now();
+
+	const	order = Object.keys(SESSION.peers).filter(function(id) { return (!(SESSION.peers[id].who || {}).readonly); }).concat(SESSION.me.id).sort();
+	const	waited = Date.now() - SESSION.no_lock - order.indexOf(SESSION.me.id) * 5000;
+
+	if (!now && waited < 500)
+		return (false);
+
+	SESSION.locking = true;
+
+	var		lock = await call("project.lock", {mode: waited > 15000 ? "force" : "take"});
+
+	/* TWO TOOK IT AT THE SAME MOMENT: THE LAST ONE HAS IT, SO LOOK AGAIN */
+	if (lock.ok && lock.data.mine)
+	{
+		await new Promise(function(resolve) { setTimeout(resolve, 400); });
+		lock = await call("project.lock", {mode: "check"});
+	}
+
+	SESSION.locking = false;
+
+	if (!SESSION.on || !lock.ok || !lock.data.mine)
+		return (false);
+
+	session_became(true);
+	session_heartbeat();
+
+	if (!now)
+		toast(t(1430));
+
+	return (true);
+}
+
+/* THE ONE WHO SAVES TIDIES THE FOLDER: FILES OF THOSE WHO ARE GONE, CHANGES THAT ARE SAVED */
+async function
+	session_tidy()
+{
+	const	mine = SESSION.files.find(function(file) { return (file.name === SESSION.me.id + ".who"); });
+
+	for (const file of SESSION.files.slice())
+	{
+		const	dot = file.name.lastIndexOf(".");
+		const	id = file.name.slice(0, dot);
+		const	kind = file.name.slice(dot + 1);
+
+		if (!SESSION.on || id === SESSION.me.id || SESSION.peers[id] || kind === "blob" || kind === "probe")
+			continue ;
+
+		/* A LOG GOES WHEN IT IS SAVED AND A MINUTE OLD: BY THEN EVERYONE HAS READ IT */
+		if (kind === "ops" && (!mine || mine.time - file.time < 60000 || SESSION.seen[file.name] !== file.time || (SYNC.seen[id] || 0) > (SYNC.saved[id] || 0)))
+			continue ;
+
+		await call("session.drop", {name: file.name});
+	}
+}
+
+/* OUR CURSOR (MAP POINT AND ITS KIND), OUR VIEW AND WHAT WE HAVE SELECTED, AT MOST 8 TIMES A SECOND */
 function
 	session_cursor_send()
 {
@@ -622,12 +928,16 @@ function
 		return ;
 	}
 
+	const	on_map = app.view === "map";
+	const	middle = to_world({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2});
 	const	data = {
-		map: app.view === "map" ? app.map_id : null,
+		map: on_map ? app.map_id : null,
 		x: SESSION.cursor ? Math.round(SESSION.cursor.x * 10) / 10 : null,
 		y: SESSION.cursor ? Math.round(SESSION.cursor.y * 10) / 10 : null,
 		kind: SESSION.cursor ? SESSION.cursor.kind : "default",
-		sel: app.view === "map" ? ed.selection.slice(0, 50) : []
+		sel: on_map ? ed.selection.slice(0, 50) : [],
+		cam: on_map ? {x: Math.round(middle.x), y: Math.round(middle.y), z: Math.round(ed.cam.z * 1000) / 1000} : null,
+		win: mirror_wanted() ? SESSION.pointer : null
 	};
 	const	text = JSON.stringify(data);
 
@@ -648,6 +958,10 @@ function
 
 	SESSION.cursor = event.type === "pointerleave" ? null : Object.assign(to_world(screen_point(event)), {kind: session_cursor_kind()});
 	session_cursor_send();
+
+	/* SOMETHING IS BEING DRAGGED: THE OTHERS SEE IT MOVE */
+	if (ed.gesture && ["move", "resize", "rotate", "radius", "vertex", "line_end", "pivot"].indexOf(ed.gesture.kind) >= 0)
+		sync_soon();
 }
 
 /*
@@ -686,38 +1000,88 @@ function
 	session_changed()
 {
 	clearTimeout(SESSION.wait);
-	SESSION.wait = setTimeout(session_read, 40);
+	SESSION.wait = setTimeout(session_read, 25);
 }
 
+/* ONE LOOK AT A TIME; ASKED FOR WHILE LOOKING: ONCE MORE AFTER IT */
 async function
 	session_read()
 {
 	if (!SESSION.on)
 		return ;
 
+	if (SESSION.reading)
+	{
+		SESSION.again = true;
+		return (SESSION.reading);
+	}
+
+	SESSION.reading = (async function()
+	{
+		do
+		{
+			SESSION.again = false;
+			await session_look();
+		}
+		while (SESSION.again && SESSION.on);
+	})();
+
+	try
+	{
+		await SESSION.reading;
+	}
+	finally
+	{
+		SESSION.reading = false;
+	}
+}
+
+async function
+	session_look()
+{
 	const	answer = await call("session.list", {});
 	const	now = Date.now();
+	const	logs = [];
 
-	if (!answer.ok || !SESSION.on)
+	if (!SESSION.on)
+		return ;
+
+	if (!answer.ok)
 	{
 		SESSION.failed++;
 		session_lost(SESSION.failed >= 2);
 		return ;
 	}
 
+	const	mine = answer.data.find(function(file) { return (file.name === SESSION.me.id + ".who"); });
+
+	SESSION.files = answer.data;
+
 	for (const file of answer.data)
 	{
 		const	dot = file.name.lastIndexOf(".");
 		const	id = file.name.slice(0, dot);
 		const	kind = file.name.slice(dot + 1);
+		const	part = kind.indexOf("m_") === 0;
 
-		if (id === SESSION.me.id || (kind !== "who" && kind !== "cur") || SESSION.seen[file.name] === file.time)
+		if (id === SESSION.me.id || SESSION.seen[file.name] === file.time)
+			continue ;
+
+		if (part ? FOLLOW.id !== id : ["who", "cur", "ops"].indexOf(kind) < 0)
+			continue ;
+
+		/* LEFT BEHIND BY ONE WHO WAS GONE BEFORE WE CAME */
+		if (kind === "who" && !SESSION.peers[id] && mine && mine.time - file.time > SESSION_GONE)
+			continue ;
+
+		if (kind === "cur" && !SESSION.peers[id])
 			continue ;
 
 		const	got = await call("session.get", {name: file.name});
 		var		data = null;
 
-		SESSION.seen[file.name] = file.time;
+		if (!SESSION.on)
+			return ;
 
 		try
 		{
@@ -725,14 +1089,33 @@ async function
 		}
 		catch (error) {}
 
-		if (!data || !SESSION.on)
+		if (!data)
 			continue ;
+
+		SESSION.seen[file.name] = file.time;
+
+		if (kind === "ops")
+		{
+			logs.push({id: id, data: data});
+			continue ;
+		}
+
+		if (part)
+		{
+			follow_part(kind.slice(2), data);
+			continue ;
+		}
+
+		const	is_new = !SESSION.peers[id];
 
 		SESSION.peers[id] = SESSION.peers[id] || {id: id, alive: now};
 		SESSION.peers[id][kind] = data;
 
 		if (kind === "who")
+		{
 			SESSION.peers[id].alive = now;
+			session_who(id, data, is_new);
+		}
 	}
 
 	/* GONE: NO HEARTBEAT FOR A WHILE, OR ITS FILE IS NOT THERE ANY MORE */
@@ -741,11 +1124,63 @@ async function
 		{
 			const	here = answer.data.some(function(file) { return (file.name === id + ".who"); });
 
-			if (!here || now - SESSION.peers[id].alive > SESSION_GONE)
-				delete SESSION.peers[id];
+			if (here && now - SESSION.peers[id].alive <= SESSION_GONE)
+				return ;
+
+			const	host = session_host(id);
+
+			delete SESSION.peers[id];
+			delete SESSION.seen[id + ".who"];
+			delete SESSION.seen[id + ".cur"];
+			toast(t(1426, host));
+
+			if (FOLLOW.id === id)
+				follow_stop(true);
 		}
 	);
+
+	if (logs.length || SYNC.pending.length)
+		await sync_receive(logs, false);
+
+	if (!SESSION.on)
+		return ;
+
+	if (SYNC.redraw)
+		sync_redraw();
+
 	session_draw();
+	mirror_check();
+	session_take_over(false);
+}
+
+/* SOMEONE'S .who IS NEW: DID THEY SAVE, OR DO THEY WANT US TO */
+function
+	session_who(id, who, is_new)
+{
+	if (who.saved && who.saved.at !== (SESSION.peers[id].saved_at || 0))
+	{
+		SESSION.peers[id].saved_at = who.saved.at;
+		sync_saved(who.saved.v);
+	}
+
+	if (is_new)
+		SESSION.wants[id] = who.want;
+	else if (who.want && who.want !== SESSION.wants[id])
+	{
+		SESSION.wants[id] = who.want;
+
+		if (SESSION.holder)
+			setTimeout(function() { project_save(); }, 0);
+	}
+
+	/* FOLLOWING STARTED: ITS WINDOW IS SENT (mirror_check) */
+	if (who.follow === SESSION.me.id && SESSION.peers[id].told !== true)
+	{
+		SESSION.peers[id].told = true;
+		toast(t(1427, who.host || id));
+	}
+	else if (who.follow !== SESSION.me.id)
+		SESSION.peers[id].told = false;
 }
 
 /* THE BAR AT THE TOP: THE SHARE CAN NOT BE REACHED (WORK GOES ON HERE) */
@@ -811,19 +1246,7 @@ function
 					layer.appendChild(node);
 				}
 
-				if (node.dataset.kind !== cur.kind)
-				{
-					const	art = session_cursor_art(cur.kind);
-
-					node.dataset.kind = cur.kind;
-					node.firstChild.innerHTML = art.svg;
-					node.firstChild.style.left = -art.x + "px";
-					node.firstChild.style.top = -art.y + "px";
-
-					/* A LITTLE BIGGER THAN OUR OWN, AROUND ITS TIP */
-					node.firstChild.style.transformOrigin = art.x + "px " + art.y + "px";
-				}
-
+				peer_art_set(node, cur.kind);
 				node.lastChild.textContent = who.host || id;
 				node.style.setProperty("--peer", color);
 				node.style.transform = "translate(" + Math.round(at.x) + "px, " + Math.round(at.y) + "px)";
@@ -864,6 +1287,27 @@ function
 	layer.querySelectorAll("[data-peer]").forEach(function(node) { if (!keep["c:" + node.dataset.peer]) node.remove(); });
 	layer.querySelectorAll("[data-peer-sel]").forEach(function(node) { if (!keep["s:" + node.dataset.peerSel]) node.remove(); });
 	session_count_draw();
+
+	if (FOLLOW.id)
+		follow_cursor();
+}
+
+/* A CURSOR TAKES THE ART OF ITS KIND, ITS TIP ON THE SPOT */
+function
+	peer_art_set(node, kind)
+{
+	if (node.dataset.kind === kind)
+		return ;
+
+	const	art = session_cursor_art(kind);
+
+	node.dataset.kind = kind;
+	node.firstChild.innerHTML = art.svg;
+	node.firstChild.style.left = -art.x + "px";
+	node.firstChild.style.top = -art.y + "px";
+
+	/* A LITTLE BIGGER THAN OUR OWN, AROUND ITS TIP */
+	node.firstChild.style.transformOrigin = art.x + "px " + art.y + "px";
 }
 
 /* THE LAYER OVER THE MAP THAT HOLDS THEIR CURSORS (MADE ONCE) */
@@ -907,40 +1351,1310 @@ function
 	return ({svg: "<svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\"><path d=\"M3 2l14 8-6 1.5L8 18z\" fill=\"var(--peer)\" stroke=\"#1B1B1F\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/></svg>", x: 3, y: 2, w: 22, h: 22});
 }
 
-/* IN THE TITLE BAR: HOW MANY ARE HERE, THEIR PC NAMES ON HOVER */
+/*
+** IN THE TITLE BAR: EVERYONE ELSE WHO IS HERE, BY THEIR PC'S NAME IN THEIR
+** COLOUR. A CLICK SHOWS WHAT THEY SEE; ONE WHO SEES OURS HAS AN EYE.
+*/
 function
 	session_count_draw()
 {
-	const	ids = Object.keys(SESSION.peers);
-	var		chip = DOM.GET.ID("session_count");
+	const	ids = Object.keys(SESSION.peers).sort();
+	const	text = JSON.stringify(ids.map(function(id) { const who = SESSION.peers[id].who || {}; return ([id, who.host, who.color, who.follow === (SESSION.me || {}).id, FOLLOW.id === id, who.v]); })) + app.lang;
+	var		box = DOM.GET.ID("session_count");
 
 	if (!ids.length || !SESSION.on)
 	{
-		if (chip)
-			chip.remove();
+		if (box)
+			box.remove();
 
 		return ;
 	}
 
-	if (!chip)
+	if (!box)
 	{
-		chip = el("span", "session_count");
-		chip.id = "session_count";
-		DOM.GET.ID("project_name").insertAdjacentElement("afterend", chip);
+		box = el("div", "session_people");
+		box.id = "session_count";
+		DOM.GET.ID("project_readonly").insertAdjacentElement("afterend", box);
 	}
 
-	chip.innerHTML = "";
+	if (box.dataset.shown === text)
+		return ;
+
+	box.dataset.shown = text;
+	box.innerHTML = "";
 	ids.forEach(
 		function(id)
 		{
-			const	dot = el("i");
+			const	who = SESSION.peers[id].who || {};
+			const	chip = button("session_person", who.follow === SESSION.me.id ? "eye" : null, session_host(id), function() { if (FOLLOW.id === id) follow_stop(true); else follow_start(id); });
 
-			dot.style.background = (SESSION.peers[id].who || {}).color || session_color(id);
-			chip.appendChild(dot);
+			chip.style.setProperty("--peer", who.color || session_color(id));
+			chip.title = t(1423, session_host(id));
+			chip.disabled = !(who.v >= SESSION_VERSION);
+			chip.classList.toggle("on", FOLLOW.id === id);
+			box.appendChild(chip);
 		}
 	);
-	chip.appendChild(el("span", null, t(1422, ids.length + 1)));
-	chip.title = ids.map(function(id) { return ((SESSION.peers[id].who || {}).host || id); }).join("\n");
+}
+
+/* **************************** SHARED EDITS **************************** */
+
+/*
+** EVERYONE WORKS ON THEIR OWN COPY OF THE PROJECT. AFTER A CHANGE THE COPY IS
+** COMPARED WITH HOW IT WAS (SYNC.base), AND EACH VALUE THAT DIFFERS IS ONE
+** SMALL OPERATION IN OUR LOG (.ops):
+**   {p: ["objects", ID, "fields", "ip"], v: "10.0.0.5", t: TIME, n: NUMBER}
+** d: 1 IS DELETED, a: [..] IS ADDED AT THE END OF A HISTORY. IN A LIST OF
+** THINGS WITH AN ID A STEP IS "#ID", AND "@order" IS THE LIST'S ORDER.
+**
+** THE OTHERS TAKE THE ONES THEY HAVE NOT SEEN. TWO CHANGED THE SAME VALUE: THE
+** NEWEST WINS, ON EVERY PC THE SAME WAY, BECAUSE EACH VALUE REMEMBERS WHEN AND
+** BY WHOM IT WAS SET (SYNC.stamps). THE TIME NEVER GOES BACK: IT IS ALWAYS
+** AFTER THE LAST ONE SEEN, SO A PC WITH A WRONG CLOCK CAN NOT LOSE.
+**
+** THE FILE KEEPS WHICH OPERATIONS IT ALREADY HOLDS (doc.sync), SO ONE WHO OPENS
+** IT TAKES ONLY THE NEWER ONES: CHANGES NOBODY SAVED ARE NOT LOST, EVEN WHEN
+** THE ONE WHO MADE THEM CRASHED.
+*/
+const	SYNC = {
+	on: false,
+	base: null,
+	stamps: {},
+	time: 0,
+	seq: 0, /* OUR LAST OPERATION'S NUMBER */
+	covered: 0, /* THE LAST ONE OF OURS THAT IS SAVED IN THE FILE */
+	floor: 0, /* THE LAST ONE OF OURS THAT IS NOT IN OUR LOG ANY MORE */
+	log: [],
+	seen: {}, /* EACH ONE'S LAST OPERATION WE HAVE */
+	saved: {}, /* EACH ONE'S LAST OPERATION THAT IS SAVED IN THE FILE */
+	remote: [], /* ALL OF THE OTHERS' WE TOOK: UNDO PUTS THEM BACK ON */
+	pending: [],
+	unsent: false,
+	redraw: false,
+	timer: 0
+};
+const	SYNC_STEP = "\u0001";
+const	SYNC_KEEP = 7 * 24 * 3600 * 1000; /* MS A VALUE'S TIME IS REMEMBERED IN THE FILE */
+
+function
+	sync_clone(value)
+{
+	return (typeof(value) === "undefined" ? value : JSON.parse(JSON.stringify(value)));
+}
+
+/* A NEW PROJECT IS OPEN: FROM NOW ON EVERY CHANGE IS NOTICED */
+function
+	sync_begin()
+{
+	const	kept = app.doc.sync || {};
+
+	delete app.doc.sync;
+	clearTimeout(SYNC.timer);
+	Object.assign(SYNC, {
+		on: true,
+		base: sync_clone(app.doc),
+		stamps: kept.s || {},
+		time: 0,
+		seq: 0,
+		covered: 0,
+		floor: 0,
+		log: [],
+		seen: Object.assign({}, kept.v),
+		saved: Object.assign({}, kept.v),
+		remote: [],
+		pending: [],
+		unsent: false,
+		redraw: false,
+		timer: 0
+	});
+	Object.keys(SYNC.stamps).forEach(function(key) { SYNC.time = Math.max(SYNC.time, SYNC.stamps[key][0]); });
+}
+
+function
+	sync_plain(value)
+{
+	return (value !== null && typeof(value) === "object" && !Array.isArray(value));
+}
+
+/* A LIST OF THINGS THAT EACH HAVE THEIR OWN ID (ITEMS, CABLES, MAPS ...) */
+function
+	sync_keyed(list)
+{
+	const	ids = {};
+
+	return (
+		Array.isArray(list) &&
+		list.every(
+			function(one)
+			{
+				if (!sync_plain(one) || typeof(one.id) !== "string" || ids["#" + one.id])
+					return (false);
+
+				ids["#" + one.id] = true;
+				return (true);
+			}
+		)
+	);
+}
+
+/* WHAT MAKES before INTO after, AS OPERATIONS */
+function
+	sync_diff(before, after, path, out)
+{
+	if (before === after)
+		return ;
+
+	if (sync_plain(before) && sync_plain(after))
+	{
+		Object.keys(before).forEach(function(key) { if (typeof(after[key]) === "undefined" && typeof(before[key]) !== "undefined") out.push({p: path.concat(key), d: 1}); });
+		Object.keys(after).forEach(
+			function(key)
+			{
+				if (!path.length && (key === "modified" || key === "sync"))
+					return ;
+
+				if (typeof(after[key]) === "undefined")
+					return ;
+
+				if (typeof(before[key]) === "undefined")
+					out.push({p: path.concat(key), v: sync_clone(after[key])});
+				else
+					sync_diff(before[key], after[key], path.concat(key), out);
+			}
+		);
+		return ;
+	}
+
+	if (Array.isArray(before) && Array.isArray(after))
+	{
+		if (!before.length && !after.length)
+			return ;
+
+		if (sync_keyed(before) && sync_keyed(after))
+		{
+			const	old = {};
+			const	now = {};
+			const	order = [];
+
+			before.forEach(function(one) { old["#" + one.id] = one; });
+			after.forEach(function(one) { now["#" + one.id] = one; });
+			before.forEach(
+				function(one)
+				{
+					if (!now["#" + one.id])
+						out.push({p: path.concat("#" + one.id), d: 1});
+					else
+						order.push(one.id);
+				}
+			);
+			after.forEach(
+				function(one)
+				{
+					if (old["#" + one.id])
+						sync_diff(old["#" + one.id], one, path.concat("#" + one.id), out);
+					else
+					{
+						out.push({p: path.concat("#" + one.id), v: sync_clone(one)});
+						order.push(one.id);
+					}
+				}
+			);
+
+			if (after.some(function(one, at) { return (one.id !== order[at]); }))
+				out.push({p: path.concat("@order"), v: after.map(function(one) { return (one.id); })});
+
+			return ;
+		}
+
+		/* A HISTORY ONLY GROWS: BOTH SIDES' NEW LINES ARE KEPT */
+		if (
+			path[path.length - 1] === "history" &&
+			after.length > before.length &&
+			JSON.stringify(after.slice(0, before.length)) === JSON.stringify(before)
+		)
+		{
+			out.push({p: path, a: sync_clone(after.slice(before.length))});
+			return ;
+		}
+	}
+
+	if (JSON.stringify(before) !== JSON.stringify(after))
+		out.push({p: path, v: sync_clone(after)});
+}
+
+/* PUTS ONE OPERATION INTO A DOC. false: WHAT IT IS ABOUT IS NOT THERE */
+function
+	sync_put(doc, op)
+{
+	const	last = op.p[op.p.length - 1];
+	var		node = doc;
+
+	for (let at = 0; at < op.p.length; at++)
+	{
+		const	step = op.p[at];
+
+		if (step === "__proto__" || step === "constructor" || step === "prototype")
+			return (true);
+
+		if (at === op.p.length - 1)
+			break ;
+
+		if (Array.isArray(node))
+			node = node.find(function(one) { return (one && "#" + one.id === step); });
+		else
+			node = Object.prototype.hasOwnProperty.call(node, step) ? node[step] : null;
+
+		if (!node || typeof(node) !== "object")
+			return (false);
+	}
+
+	if (Array.isArray(node))
+	{
+		if (last === "@order")
+		{
+			node.sort(
+				function(a, b)
+				{
+					const	x = op.v.indexOf(a.id);
+					const	y = op.v.indexOf(b.id);
+
+					return ((x < 0 ? Infinity : x) === (y < 0 ? Infinity : y) ? 0 : (x < 0 ? Infinity : x) - (y < 0 ? Infinity : y));
+				}
+			);
+			return (true);
+		}
+
+		const	index = node.findIndex(function(one) { return (one && "#" + one.id === last); });
+
+		if (op.d)
+		{
+			if (index >= 0)
+				node.splice(index, 1);
+		}
+		else if (index >= 0)
+			node[index] = sync_clone(op.v);
+		else
+			node.push(sync_clone(op.v));
+
+		return (true);
+	}
+
+	if (op.d)
+		delete node[last];
+	else if (op.a)
+		node[last] = (Array.isArray(node[last]) ? node[last] : []).concat(sync_clone(op.a)).sort(function(a, b) { return (a.at < b.at ? -1 : a.at > b.at ? 1 : 0); });
+	else
+		node[last] = sync_clone(op.v);
+
+	return (true);
+}
+
+/* 1 = a IS NEWER THAN b ([TIME, WHO]) */
+function
+	sync_newer(a, b)
+{
+	return (a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1]);
+}
+
+/* A VALUE WAS SET: WHEN AND BY WHOM. WHAT WAS INSIDE IT FORGETS ITS OWN, IF OLDER */
+function
+	sync_stamp(op, by)
+{
+	const	key = op.p.join(SYNC_STEP);
+	const	stamp = [op.t, by];
+
+	if (op.a)
+		return ;
+
+	if (op.p[op.p.length - 1] === "@order")
+		stamp.push(op.v);
+	else if (op.d || (op.v !== null && typeof(op.v) === "object"))
+		Object.keys(SYNC.stamps).forEach(function(one) { if (one.indexOf(key + SYNC_STEP) === 0 && !sync_newer(SYNC.stamps[one], stamp)) delete SYNC.stamps[one]; });
+
+	SYNC.stamps[key] = stamp;
+}
+
+/* THE DOC MAY HAVE CHANGED: LOOK SOON (AT MOST 6 TIMES A SECOND) */
+function
+	sync_soon()
+{
+	if (SYNC.on && !SYNC.timer)
+		SYNC.timer = setTimeout(sync_flush, 160);
+}
+
+/* OUR CHANGES SINCE THE LAST TIME GO INTO OUR LOG, AND OUT */
+function
+	sync_flush()
+{
+	const	ops = [];
+
+	clearTimeout(SYNC.timer);
+	SYNC.timer = 0;
+
+	if (!SYNC.on || !app.doc || app.readonly)
+		return ;
+
+	sync_diff(SYNC.base, app.doc, [], ops);
+
+	if (!ops.length)
+		return ;
+
+	ops.forEach(
+		function(op)
+		{
+			const	key = op.p.join(SYNC_STEP);
+
+			SYNC.time = Math.max(SYNC.time + 1, Date.now());
+			op.t = SYNC.time;
+			op.n = ++SYNC.seq;
+
+			/* THE LOG KEEPS ONLY THE LAST ONE OF A VALUE */
+			if (!op.a)
+				SYNC.log = SYNC.log.filter(
+					function(old)
+					{
+						const	one = old.p.join(SYNC_STEP);
+
+						return (one !== key && one.indexOf(key + SYNC_STEP) !== 0);
+					}
+				);
+
+			SYNC.log.push(op);
+			sync_stamp(op, SESSION.me ? SESSION.me.id : "~");
+			sync_put(SYNC.base, op);
+		}
+	);
+	sync_push();
+}
+
+/* OUR LOG, WRITTEN TO THE SHARE. RESOLVES WITH true WHEN EVERYTHING IS OUT */
+async function
+	sync_push()
+{
+	const	seq = SYNC.seq;
+
+	SYNC.unsent = true;
+
+	if (!SESSION.on)
+		return (false);
+
+	const	good = await session_put(SESSION.me.id + ".ops", {from: SYNC.floor, n: seq, ops: SYNC.log});
+
+	if (good && SYNC.seq === seq)
+		SYNC.unsent = false;
+
+	return (good);
+}
+
+/* WHAT IS SAVED IN THE FILE LEAVES OUR LOG A MINUTE LATER (BY THEN EVERYONE HAS IT) */
+function
+	sync_prune()
+{
+	const	kept = SYNC.log.filter(function(op) { return (op.n > SYNC.covered || Date.now() - op.t < 60000); });
+
+	if (kept.length === SYNC.log.length)
+		return ;
+
+	SYNC.floor = Math.max.apply(null, SYNC.log.filter(function(op) { return (kept.indexOf(op) < 0); }).map(function(op) { return (op.n); }).concat(SYNC.floor));
+	SYNC.log = kept;
+	SYNC.unsent = true;
+}
+
+/*
+** ONE OPERATION OF SOMEONE ELSE. true: DONE (OR A NEWER ONE IS ALREADY HERE),
+** false: WHAT IT IS ABOUT IS NOT HERE YET.
+*/
+function
+	sync_take(op, by, touched)
+{
+	const	stamp = [op.t, by];
+	const	key = op.p.join(SYNC_STEP);
+	const	back = [];
+
+	SYNC.time = Math.max(SYNC.time, op.t);
+
+	/* THIS VALUE, OR ONE IT IS INSIDE OF, WAS SET LATER */
+	for (let at = 1; at <= op.p.length; at++)
+	{
+		const	known = SYNC.stamps[op.p.slice(0, at).join(SYNC_STEP)];
+
+		if (known && sync_newer(known, stamp))
+			return (true);
+	}
+
+	/* PARTS OF IT THAT WERE SET LATER ARE PUT BACK AFTER IT */
+	if (!op.d && !op.a && op.v !== null && typeof(op.v) === "object")
+		Object.keys(SYNC.stamps).forEach(
+			function(one)
+			{
+				if (one.indexOf(key + SYNC_STEP) !== 0 || !sync_newer(SYNC.stamps[one], stamp))
+					return ;
+
+				const	path = one.split(SYNC_STEP);
+				const	value = sync_value(app.doc, path);
+
+				back.push(typeof(value) === "undefined" ? {p: path, d: 1} : {p: path, v: SYNC.stamps[one][2] || value});
+			}
+		);
+
+	if (!sync_put(app.doc, op))
+		return (false);
+
+	sync_put(SYNC.base, op);
+	SYNC.remote.push(op);
+	sync_stamp(op, by);
+	back.sort(function(a, b) { return (a.p.length - b.p.length); }).forEach(
+		function(one)
+		{
+			sync_put(app.doc, one);
+			sync_put(SYNC.base, one);
+			SYNC.remote.push(one);
+		}
+	);
+	touched.roots[op.p[0]] = true;
+
+	/* A LIST GOT ONE MORE, OR A NEW ORDER: THE SAME ORDER ON EVERY PC */
+	if (/^[#@]/.test(op.p[op.p.length - 1]))
+		touched.lists[op.p.slice(0, -1).join(SYNC_STEP)] = true;
+
+	return (true);
+}
+
+/* THE VALUE AT A PATH, OR undefined */
+function
+	sync_value(doc, path)
+{
+	var		node = doc;
+
+	for (let at = 0; at < path.length; at++)
+	{
+		if (node === null || typeof(node) !== "object")
+			return (undefined);
+
+		if (Array.isArray(node))
+			node = path[at] === "@order" ? node.map(function(one) { return (one.id); }) : node.find(function(one) { return (one && "#" + one.id === path[at]); });
+		else
+			node = node[path[at]];
+	}
+
+	return (node);
+}
+
+/*
+** A LIST'S ORDER, THE SAME ON EVERY PC: AS THE LAST "@order" SAYS, THEN WHAT
+** WAS THERE BEFORE, THEN WHAT WAS ADDED SINCE, BY THE TIME IT WAS ADDED.
+*/
+function
+	sync_order(doc, path)
+{
+	const	list = sync_value(doc, path);
+	const	key = path.join(SYNC_STEP) + SYNC_STEP;
+	const	order = (SYNC.stamps[key + "@order"] || [])[2] || [];
+	const	places = {};
+
+	if (!sync_keyed(list))
+		return ;
+
+	list.forEach(
+		function(one, index)
+		{
+			const	stamp = SYNC.stamps[key + "#" + one.id];
+			const	at = order.indexOf(one.id);
+
+			places["#" + one.id] = at >= 0 ? [0, at, ""] : stamp ? [2, stamp[0], stamp[1]] : [1, index, ""];
+		}
+	);
+	list.sort(
+		function(a, b)
+		{
+			const	x = places["#" + a.id];
+			const	y = places["#" + b.id];
+
+			return (x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0));
+		}
+	);
+}
+
+/* THE LISTS THAT GOT SOMETHING, IN OUR DOC AND IN WHAT IT IS COMPARED WITH */
+function
+	sync_orders(touched)
+{
+	Object.keys(touched.lists).forEach(
+		function(key)
+		{
+			sync_order(app.doc, key.split(SYNC_STEP));
+			sync_order(SYNC.base, key.split(SYNC_STEP));
+		}
+	);
+}
+
+/*
+** THE OTHERS' LOGS: WHAT WE HAVE NOT SEEN IS TAKEN, OLDEST FIRST. A LOG WHOSE
+** BEGINNING IS GONE BEFORE WE SAW IT (WE WERE AWAY) IS IN THE FILE BY NOW: IT
+** IS READ AGAIN (sync_again).
+*/
+async function
+	sync_receive(logs, was_again)
+{
+	const	batch = SYNC.pending;
+	const	touched = {roots: {}, lists: {}};
+	var		taken = 0;
+
+	if (!SYNC.on)
+		return ;
+
+	if (!was_again && logs.some(function(log) { return ((log.data.from || 0) > (SYNC.seen[log.id] || 0)); }))
+	{
+		if (await sync_again())
+			return ;
+	}
+
+	/* OURS FIRST, SO NOTHING OF OURS IS TAKEN FOR THEIRS */
+	sync_flush();
+	SYNC.pending = [];
+	logs.forEach(
+		function(log)
+		{
+			const	had = Math.max(SYNC.seen[log.id] || 0, log.data.from || 0);
+
+			(log.data.ops || []).forEach(function(op) { if (op.n > had && Array.isArray(op.p) && op.p.length) batch.push({op: op, by: log.id, since: Date.now()}); });
+			SYNC.seen[log.id] = Math.max(had, log.data.n || 0);
+		}
+	);
+	batch.sort(function(a, b) { return (a.op.t - b.op.t || (a.by < b.by ? -1 : 1)); });
+	batch.forEach(
+		function(one)
+		{
+			if (sync_take(one.op, one.by, touched))
+				taken++;
+			else if (Date.now() - one.since < 20000)
+				SYNC.pending.push(one);
+		}
+	);
+
+	if (!taken)
+		return ;
+
+	sync_orders(touched);
+
+	if (!Object.keys(touched.roots).length)
+		return ;
+
+	if (!Array.isArray(app.doc.maps) || !app.doc.maps.length)
+		doc_repair(app.doc);
+
+	if (touched.roots.types)
+		types_load();
+	else if (touched.roots.connectors)
+		connectors_load();
+
+	if (!app.readonly)
+		app.dirty = true;
+
+	sync_redraw();
+}
+
+/* THE FILE IS READ AGAIN, THEN OUR OWN CHANGES THAT ARE NOT IN IT, THEN THE OTHERS' */
+async function
+	sync_again()
+{
+	sync_flush();
+
+	const	answer = await call("project.reload", {});
+	const	log = SYNC.log;
+	const	mine = {seq: SYNC.seq, floor: SYNC.floor, unsent: SYNC.unsent, covered: SYNC.covered, time: SYNC.time};
+	var		doc = null;
+
+	if (!answer.ok || !SESSION.on)
+		return (false);
+
+	try
+	{
+		doc = doc_repair(JSON.parse(answer.data.doc));
+	}
+	catch (error)
+	{
+		return (false);
+	}
+
+	app.doc = doc;
+	sync_begin();
+	Object.assign(SYNC, mine, {log: log, time: Math.max(mine.time, SYNC.time)});
+
+	const	have = SYNC.seen[SESSION.me.id] || 0;
+	const	touched = {roots: {}, lists: {}};
+
+	log.forEach(function(op) { if (op.n > have) sync_take(op, SESSION.me.id, touched); });
+	sync_orders(touched);
+	SYNC.remote = [];
+	app.undo = [];
+	app.redo = [];
+
+	/* EVERY LOG IS LOOKED AT AGAIN */
+	const	logs = [];
+
+	for (const file of SESSION.files)
+	{
+		if (!/\.ops$/.test(file.name) || file.name === SESSION.me.id + ".ops")
+			continue ;
+
+		const	got = await call("session.get", {name: file.name});
+
+		try
+		{
+			logs.push({id: file.name.slice(0, -4), data: JSON.parse(got.data)});
+		}
+		catch (error) {}
+	}
+
+	await sync_receive(logs, true);
+	types_load();
+	sync_redraw();
+	return (true);
+}
+
+/*
+** THE PAGE SHOWS WHAT CAME. SOMEONE TYPING OR DRAGGING HERE IS NOT INTERRUPTED:
+** ONLY THE MAP IS DRAWN, THE PANELS FOLLOW WHEN THEY ARE DONE.
+*/
+function
+	sync_redraw()
+{
+	const	active = document.activeElement;
+	const	busy = !!active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && (frame.contains(active) || modal_layer.contains(active)) && !active.closest(".title_search");
+
+	show_title();
+
+	if (!busy && !ed.gesture)
+	{
+		SYNC.redraw = false;
+		render_all();
+		return ;
+	}
+
+	SYNC.redraw = true;
+
+	if (app.view === "map" && !viewport.contains(active))
+	{
+		map_draw();
+		overlay_draw();
+	}
+}
+
+/* THE FILE'S OWN TEXT: THE DOC, AND WHICH OPERATIONS IT HOLDS */
+function
+	doc_text()
+{
+	const	since = Date.now() - SYNC_KEEP;
+	const	stamps = {};
+
+	if (!SYNC.on || !SESSION.on)
+		return (JSON.stringify(app.doc));
+
+	Object.keys(SYNC.stamps)
+		.filter(function(key) { return (SYNC.stamps[key][0] > since); })
+		.sort(function(a, b) { return (SYNC.stamps[b][0] - SYNC.stamps[a][0]); })
+		.slice(0, 5000)
+		.forEach(function(key) { stamps[key] = SYNC.stamps[key]; });
+	return (JSON.stringify(Object.assign({}, app.doc, {sync: {v: sync_vector(), s: stamps}})));
+}
+
+/* {WHO: THE LAST OPERATION OF THEIRS WE HAVE}, OURS TOO */
+function
+	sync_vector()
+{
+	const	vector = {};
+
+	Object.keys(SYNC.seen).forEach(function(id) { if (SESSION.peers[id] || SESSION.files.some(function(file) { return (file.name === id + ".ops"); })) vector[id] = SYNC.seen[id]; });
+
+	/* ONE STILL WAITING FOR ITS PLACE IS NOT IN IT */
+	SYNC.pending.forEach(function(one) { vector[one.by] = Math.min(vector[one.by] || 0, one.op.n - 1); });
+
+	if (SESSION.me)
+		vector[SESSION.me.id] = SYNC.seq;
+
+	return (vector);
+}
+
+/* THE FILE WAS SAVED (BY US OR SOMEONE ELSE) WITH THESE OPERATIONS IN IT */
+function
+	sync_saved(vector)
+{
+	SYNC.covered = Math.max(SYNC.covered, vector[SESSION.me.id] || 0);
+	Object.keys(vector).forEach(function(id) { SYNC.saved[id] = Math.max(SYNC.saved[id] || 0, vector[id]); });
+	sync_flush();
+
+	if (SYNC.seq > SYNC.covered || Object.keys(SYNC.seen).some(function(id) { return (SESSION.peers[id] && SYNC.seen[id] > (vector[id] || 0)); }))
+		return ;
+
+	app.dirty = false;
+	show_title();
+
+	if (SESSION.me.want)
+	{
+		clearTimeout(SESSION.want_timer);
+		SESSION.me.want = 0;
+		toast(t(727), "good");
+	}
+}
+
+/* CTRL + S OF ONE WHO DOES NOT HAVE THE LOCK: THE ONE WHO HAS IT SAVES */
+async function
+	session_ask_save()
+{
+	const	holder = session_holder();
+
+	sync_flush();
+
+	const	out = SYNC.unsent ? await sync_push() : true;
+
+	if (!out || !holder)
+	{
+		toast(t(1429, holder ? session_host(holder) : "?"), "error");
+		return (false);
+	}
+
+	SESSION.me.want = Date.now();
+	session_heartbeat();
+	clearTimeout(SESSION.want_timer);
+	SESSION.want_timer = setTimeout(function() { if (SESSION.on && SESSION.me.want) { SESSION.me.want = 0; toast(t(1429, session_host(holder)), "error"); } }, 10000);
+	return (true);
+}
+
+/* THE PROJECT'S PROTECTION CHANGES ONLY WHEN NOBODY ELSE IS IN IT. true: NOT NOW */
+function
+	session_in_use()
+{
+	if (!SESSION.on || (!app.guest && !Object.keys(SESSION.peers).length))
+		return (false);
+
+	toast(t(1434), "error");
+	return (true);
+}
+
+/* PROTECTED ANOTHER WAY: WHAT IS IN THE FOLDER WAS WRITTEN THE OLD WAY AND IS SAVED BY NOW */
+async function
+	session_rekeyed()
+{
+	if (!SESSION.on)
+		return ;
+
+	SYNC.covered = SYNC.seq;
+	SYNC.floor = SYNC.seq;
+	SYNC.log = [];
+	SYNC.unsent = false;
+
+	for (const file of SESSION.files)
+		if (!/\.blob$/.test(file.name))
+			await call("session.drop", {name: file.name});
+
+	SESSION.sent = "";
+	session_heartbeat();
+}
+
+/* ************************ SEEING WHAT THEY SEE ************************ */
+
+/*
+** WHILE SOMEONE FOLLOWS US OUR WINDOW GOES INTO THE SESSION FOLDER, AS THE PAGE
+** ITSELF (NOT A PICTURE): THE OTHER SIDE DRAWS IT WITH THE SAME STYLE, SHARP AT
+** ANY SIZE, WITH EVERY PANEL, MENU, WINDOW AND WHAT IS BEING TYPED. IT IS CUT IN
+** PARTS AND ONLY THE PARTS THAT CHANGED ARE WRITTEN AGAIN. PASSWORDS AND THE
+** RECOVERY CODE NEVER GO OUT.
+*/
+const	MIRROR = {
+	observer: null,
+	timer: 0,
+	dirty: {},
+	sent: {},
+	scrolled: new Set()
+};
+const	MIRROR_PARTS = ["map_list", "layer_list", "library_list", "inspector", "object_table", "drawer_list", "type_grid", "modal_layer", "search_drop", "menu"];
+const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, #start, #toasts";
+
+/* DOES ANYONE FOLLOW US */
+function
+	mirror_wanted()
+{
+	return (SESSION.on && Object.keys(SESSION.peers).some(function(id) { return ((SESSION.peers[id].who || {}).follow === SESSION.me.id); }));
+}
+
+/* {NAME: ITS NODE}: THE LAYERS OF THE MAP AND THE PANELS */
+function
+	mirror_parts()
+{
+	const	parts = {};
+
+	Array.from(camera_g.children).forEach(function(node, index) { parts["map" + index] = node; });
+	MIRROR_PARTS.forEach(function(id) { if (DOM.GET.ID(id)) parts[id] = DOM.GET.ID(id); });
+	return (parts);
+}
+
+/* SOMEONE STARTED OR STOPPED FOLLOWING US */
+function
+	mirror_check()
+{
+	const	wanted = mirror_wanted();
+
+	if (wanted === !!MIRROR.observer)
+		return ;
+
+	if (!wanted)
+	{
+		MIRROR.observer.disconnect();
+		MIRROR.observer = null;
+		clearTimeout(MIRROR.timer);
+		MIRROR.timer = 0;
+		document.removeEventListener("input", mirror_touch, true);
+		document.removeEventListener("change", mirror_touch, true);
+		document.removeEventListener("scroll", mirror_touch, true);
+		document.removeEventListener("pointermove", mirror_pointer, true);
+		window.removeEventListener("resize", mirror_touch);
+
+		if (SESSION.on)
+			Object.keys(MIRROR.sent).forEach(function(name) { call("session.drop", {name: SESSION.me.id + ".m_" + name}); });
+
+		MIRROR.sent = {};
+		return ;
+	}
+
+	MIRROR.sent = {};
+	MIRROR.dirty = {all: true};
+	MIRROR.observer = new MutationObserver(function(list) { list.forEach(function(one) { mirror_touch({target: one.target}); }); });
+	MIRROR.observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true});
+	document.addEventListener("input", mirror_touch, true);
+	document.addEventListener("change", mirror_touch, true);
+	document.addEventListener("scroll", mirror_touch, true);
+	document.addEventListener("pointermove", mirror_pointer, true);
+	window.addEventListener("resize", mirror_touch);
+	mirror_send();
+}
+
+/* SOMETHING IN THE PAGE CHANGED: WHICH PART IT IS IN GOES OUT SOON */
+function
+	mirror_touch(event)
+{
+	const	target = event.target && event.target.nodeType === 3 ? event.target.parentNode : event.target;
+	const	node = target && target.nodeType === 1 ? target : null;
+
+	if (node && node.closest(MIRROR_SKIP))
+		return ;
+
+	if (event.type === "scroll" && node)
+		MIRROR.scrolled.add(node);
+
+	const	parts = mirror_parts();
+	const	name = Object.keys(parts).find(function(one) { return (node && parts[one].contains(node)); });
+
+	/* A PART'S OWN FRAME (ITS SCROLL, ITS hidden) IS IN THE SHELL */
+	if (name)
+		MIRROR.dirty[name] = true;
+
+	if (!name || parts[name] === node)
+		MIRROR.dirty.shell = true;
+
+	if (!MIRROR.timer)
+		MIRROR.timer = setTimeout(mirror_send, 130);
+}
+
+/* WHERE OUR MOUSE IS IN THE WINDOW, AND ITS CURSOR */
+function
+	mirror_pointer(event)
+{
+	const	node = event.target;
+	var		kind = "default";
+
+	if (node.closest && node.closest("#viewport"))
+		kind = session_cursor_kind();
+	else if (node.closest && node.closest("input:not([type=checkbox]):not([type=color]), textarea"))
+		kind = "text";
+	else if (node.closest && node.closest("button, a, label, select, summary, .layer, .tile, [role=button]"))
+		kind = "pointer";
+
+	SESSION.pointer = [Math.round(event.clientX), Math.round(event.clientY), kind];
+	session_cursor_send();
+}
+
+/* A COPY OF A NODE AS IT LOOKS NOW: WHAT IS TYPED, TICKED AND SCROLLED IS WRITTEN INTO IT */
+function
+	mirror_copy(node, parts)
+{
+	if (node.nodeType === 3)
+		return (node.cloneNode(false));
+
+	if (node.nodeType !== 1 || node.matches(MIRROR_SKIP))
+		return (null);
+
+	if (node.tagName === "CANVAS")
+	{
+		const	picture = document.createElement("img");
+
+		picture.className = node.className;
+		picture.setAttribute("style", (node.getAttribute("style") || "") + "; width: " + node.clientWidth + "px; height: " + node.clientHeight + "px");
+
+		try
+		{
+			picture.setAttribute("src", node.toDataURL("image/webp", 0.8));
+		}
+		catch (error) {}
+
+		return (picture);
+	}
+
+	const	copy = node.cloneNode(false);
+	const	part = parts && Object.keys(parts).find(function(name) { return (parts[name] === node); });
+
+	if (MIRROR.scrolled.has(node) && (node.scrollTop || node.scrollLeft))
+		copy.setAttribute("data-scroll", node.scrollLeft + "," + node.scrollTop);
+
+	if (part)
+	{
+		copy.setAttribute("data-part", part);
+		return (copy);
+	}
+
+	if (node.hasAttribute("data-private"))
+	{
+		copy.textContent = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+		return (copy);
+	}
+
+	if (node.tagName === "INPUT")
+	{
+		if (node.type === "checkbox" || node.type === "radio")
+			copy.toggleAttribute("checked", node.checked);
+		else if (node.type === "password")
+			copy.setAttribute("value", node.value ? "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" : "");
+		else if (node.type !== "file")
+			copy.setAttribute("value", node.value);
+
+		return (copy);
+	}
+
+	if (node.tagName === "TEXTAREA")
+	{
+		copy.textContent = node.value;
+		return (copy);
+	}
+
+	/* A PHOTO IS IN THE PROJECT: ITS ID IS ENOUGH */
+	if (node.tagName === "IMG" && String(node.src).length > 2000)
+	{
+		const	photo = Object.keys(photo_cache).find(function(id) { return (photo_cache[id] === node.src); });
+
+		if (photo)
+		{
+			copy.removeAttribute("src");
+			copy.setAttribute("data-photo-id", photo);
+		}
+	}
+
+	for (let child = node.firstChild; child; child = child.nextSibling)
+	{
+		const	one = mirror_copy(child, parts);
+
+		if (one)
+			copy.appendChild(one);
+	}
+
+	if (node.tagName === "SELECT")
+		Array.from(copy.options).forEach(function(option, index) { option.toggleAttribute("selected", index === node.selectedIndex); });
+
+	return (copy);
+}
+
+/* THE PARTS THAT CHANGED ARE WRITTEN */
+async function
+	mirror_send()
+{
+	const	dirty = MIRROR.dirty;
+	const	parts = mirror_parts();
+	const	puts = [];
+
+	/* THE TIMER STAYS SET WHILE THIS RUNS: ONE AT A TIME */
+	MIRROR.timer = MIRROR.timer || -1;
+	MIRROR.dirty = {};
+
+	if (!SESSION.on || !MIRROR.observer)
+		return ;
+
+	Object.keys(parts).forEach(
+		function(name)
+		{
+			if (!dirty.all && !dirty[name])
+				return ;
+
+			const	hidden = parts[name].closest("[hidden]");
+			const	copy = hidden ? null : mirror_copy(parts[name], null);
+			const	text = copy ? copy.innerHTML : "";
+
+			if (MIRROR.sent[name] === text)
+				return ;
+
+			MIRROR.sent[name] = text;
+			puts.push(session_put(SESSION.me.id + ".m_" + name, {html: text}));
+		}
+	);
+
+	/* A VIEW THAT WAS HIDDEN IS SHOWN: ITS PARTS WERE NOT SENT */
+	if (dirty.all || dirty.shell)
+	{
+		const	root = {};
+		const	body = mirror_copy(document.body, parts);
+
+		Array.from(document.documentElement.attributes).forEach(function(one) { root[one.name] = one.value; });
+		Object.keys(parts).forEach(function(name) { if (!dirty.all && !MIRROR.sent[name] && !parts[name].closest("[hidden]") && parts[name].childNodes.length) MIRROR.dirty[name] = true; });
+
+		const	text = JSON.stringify([window.innerWidth, window.innerHeight, root, body.innerHTML]);
+
+		if (MIRROR.sent.shell !== text)
+		{
+			MIRROR.sent.shell = text;
+			puts.push(session_put(SESSION.me.id + ".m_shell", {w: window.innerWidth, h: window.innerHeight, root: root, html: body.innerHTML}));
+		}
+	}
+
+	await Promise.all(puts);
+	MIRROR.timer = 0;
+
+	if (MIRROR.observer && Object.keys(MIRROR.dirty).length)
+		MIRROR.timer = setTimeout(mirror_send, 60);
+}
+
+/* THE ONE WE FOLLOW: ITS WINDOW IS DRAWN OVER OUR MAP */
+const	FOLLOW = {
+	id: null,
+	view: null,
+	page: null, /* THE <iframe>: ITS SCRIPTS CAN NOT RUN */
+	parts: {},
+	shell: null,
+	size: null
+};
+
+function
+	follow_start(id)
+{
+	const	who = (SESSION.peers[id] || {}).who || {};
+
+	follow_stop(false);
+
+	/* OUR OWN MENUS AND SELECTION STEP ASIDE */
+	menu_close();
+	FOLLOW.id = id;
+	FOLLOW.parts = {};
+	FOLLOW.shell = null;
+	FOLLOW.size = null;
+	Object.keys(SESSION.seen).forEach(function(name) { if (name.indexOf(id + ".m_") === 0) delete SESSION.seen[name]; });
+
+	const	view = el("section", "follow_view");
+	const	bar = el("div", "follow_bar");
+	const	stage = el("div", "follow_stage");
+	const	page = document.createElement("iframe");
+	const	cursor = el("div", "peer_cursor follow_cursor");
+
+	view.style.setProperty("--peer", who.color || session_color(id));
+	bar.innerHTML = icon("eye");
+	bar.appendChild(el("span", null, t(1424, session_host(id))));
+	bar.appendChild(button("follow_stop", "close", t(1425), function() { follow_stop(true); }));
+	stage.appendChild(el("div", "follow_wait", t(1435, session_host(id))));
+
+	/* NO "allow-scripts": WHAT COMES FROM THE SHARE IS ONLY LOOKED AT, NEVER RUN */
+	page.setAttribute("sandbox", "allow-same-origin");
+	page.setAttribute("tabindex", "-1");
+	page.className = "follow_page";
+	page.srcdoc = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"/><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'\"/></head><body></body></html>";
+	page.addEventListener("load", function() { if (FOLLOW.page !== page) return ; page.dataset.ready = "1"; follow_dress(); follow_shell(); });
+	cursor.appendChild(el("div", "peer_art"));
+	cursor.appendChild(el("span", "peer_name", session_host(id)));
+	cursor.hidden = true;
+	stage.appendChild(page);
+	stage.appendChild(cursor);
+	view.appendChild(bar);
+	view.appendChild(stage);
+	frame.appendChild(view);
+	FOLLOW.view = view;
+	FOLLOW.page = page;
+	window.addEventListener("resize", follow_fit);
+	session_heartbeat();
+	session_count_draw();
+	session_read();
+}
+
+/* BACK TO OUR OWN WINDOW, AT THE PLACE THEY WERE LOOKING AT */
+function
+	follow_stop(stay)
+{
+	const	id = FOLLOW.id;
+	const	cur = id && (SESSION.peers[id] || {}).cur;
+
+	if (!id)
+		return ;
+
+	FOLLOW.id = null;
+	FOLLOW.view.remove();
+	FOLLOW.view = null;
+	FOLLOW.page = null;
+	FOLLOW.parts = {};
+	FOLLOW.shell = null;
+	window.removeEventListener("resize", follow_fit);
+
+	if (!stay || !app.doc)
+		return ;
+
+	if (cur && cur.map && cur.cam && app.doc.maps.some(function(map) { return (map.id === cur.map); }))
+	{
+		app.map_id = cur.map;
+
+		if (app.view !== "map")
+			view_show("map");
+
+		ed.cam.z = cur.cam.z;
+		ed.cam.x = viewport.clientWidth / 2 - cur.cam.x * cur.cam.z;
+		ed.cam.y = viewport.clientHeight / 2 - cur.cam.y * cur.cam.z;
+		camera_apply();
+		render_all();
+	}
+
+	session_heartbeat();
+	session_draw();
+}
+
+/* THE SAME STYLE AS OURS IN THEIR PAGE; NOTHING IN IT MOVES BY ITSELF */
+function
+	follow_dress()
+{
+	const	doc = FOLLOW.page.contentDocument;
+	const	style = doc.createElement("style");
+
+	style.textContent = Array.from(document.querySelectorAll("head style")).map(function(one) { return (one.textContent); }).join("\n") +
+		"\n*, *::before, *::after { transition: none !important; animation-duration: 1ms !important; animation-delay: 0s !important; cursor: default !important; }\nhtml, body { overflow: hidden !important; }";
+	doc.head.appendChild(style);
+}
+
+/* ONE PART OF THEIR WINDOW CAME */
+function
+	follow_part(name, data)
+{
+	if (!FOLLOW.id)
+		return ;
+
+	if (name === "shell")
+	{
+		FOLLOW.shell = data;
+		follow_shell();
+		return ;
+	}
+
+	FOLLOW.parts[name] = data.html;
+
+	if (FOLLOW.page.dataset.ready && FOLLOW.size)
+		follow_fill(name);
+}
+
+function
+	follow_fill(name)
+{
+	const	node = FOLLOW.page.contentDocument.querySelector("[data-part=\"" + name + "\"]");
+
+	if (!node || typeof(FOLLOW.parts[name]) !== "string")
+		return ;
+
+	const	scroll = [node.scrollLeft, node.scrollTop];
+
+	node.innerHTML = FOLLOW.parts[name];
+	node.scrollLeft = scroll[0];
+	node.scrollTop = scroll[1];
+	follow_finish(node);
+}
+
+/* THEIR SCROLL PLACES, AND THE PHOTOS FROM OUR OWN COPY OF THE PROJECT */
+function
+	follow_finish(root)
+{
+	root.querySelectorAll("[data-scroll]").forEach(
+		function(node)
+		{
+			const	at = node.getAttribute("data-scroll").split(",");
+
+			node.scrollLeft = Number(at[0]);
+			node.scrollTop = Number(at[1]);
+		}
+	);
+	root.querySelectorAll("[data-photo-id]").forEach(
+		function(node)
+		{
+			photo_url(node.getAttribute("data-photo-id")).then(function(url) { if (url) node.src = url; });
+		}
+	);
+}
+
+/* THE WINDOW AROUND THE PARTS: IT IS SET AGAIN, THE PARTS ALREADY DRAWN MOVE INTO IT */
+function
+	follow_shell()
+{
+	const	data = FOLLOW.shell;
+
+	if (!data || !FOLLOW.page || !FOLLOW.page.dataset.ready)
+		return ;
+
+	const	doc = FOLLOW.page.contentDocument;
+	const	root = doc.documentElement;
+	const	old = {};
+	const	fresh = doc.createElement("body");
+
+	doc.querySelectorAll("[data-part]").forEach(function(node) { old[node.getAttribute("data-part")] = node; });
+	fresh.innerHTML = data.html;
+	fresh.appendChild(doc.importNode(document.querySelector(".sprite"), true));
+	Object.keys(data.root || {}).forEach(function(name) { if (/^(data-[a-z_-]+|style|lang|class)$/.test(name)) root.setAttribute(name, data.root[name]); });
+
+	/* THEIR DESKTOP IS NOT HERE: NO GLASS TO LOOK THROUGH */
+	root.dataset.glass = "0";
+	root.dataset.alpha = "0";
+	fresh.querySelectorAll("[data-part]").forEach(function(node) { if (old[node.getAttribute("data-part")]) node.replaceChildren.apply(node, Array.from(old[node.getAttribute("data-part")].childNodes)); });
+	doc.body.replaceWith(fresh);
+	Object.keys(FOLLOW.parts).forEach(function(name) { if (!old[name]) follow_fill(name); });
+	FOLLOW.size = [data.w, data.h];
+	follow_finish(fresh);
+	FOLLOW.view.classList.add("ready");
+	follow_fit();
+}
+
+/* THEIR WINDOW, AS BIG AS IT FITS */
+function
+	follow_fit()
+{
+	if (!FOLLOW.page || !FOLLOW.size)
+		return ;
+
+	const	stage = FOLLOW.page.parentNode;
+	const	scale = Math.min(stage.clientWidth / FOLLOW.size[0], stage.clientHeight / FOLLOW.size[1]);
+
+	FOLLOW.scale = scale;
+	FOLLOW.left = Math.round((stage.clientWidth - FOLLOW.size[0] * scale) / 2);
+	FOLLOW.top = Math.round((stage.clientHeight - FOLLOW.size[1] * scale) / 2);
+	FOLLOW.page.style.width = FOLLOW.size[0] + "px";
+	FOLLOW.page.style.height = FOLLOW.size[1] + "px";
+	FOLLOW.page.style.transform = "translate(" + FOLLOW.left + "px, " + FOLLOW.top + "px) scale(" + scale + ")";
+	follow_cursor();
+}
+
+/* THEIR MOUSE, ANYWHERE IN THEIR WINDOW */
+function
+	follow_cursor()
+{
+	const	peer = SESSION.peers[FOLLOW.id];
+	const	at = peer && peer.cur && peer.cur.win;
+	const	node = FOLLOW.view && FOLLOW.view.querySelector(".follow_cursor");
+
+	if (!node)
+		return ;
+
+	node.hidden = !at || !FOLLOW.size;
+
+	if (node.hidden)
+		return ;
+
+	peer_art_set(node, at[2]);
+	node.style.transform = "translate(" + Math.round(FOLLOW.left + at[0] * FOLLOW.scale) + "px, " + Math.round(FOLLOW.top + at[1] * FOLLOW.scale) + "px)";
 }
 
 /* ******************************* SAVING ******************************* */
@@ -1001,14 +2715,35 @@ async function
 	if (!app.doc || app.readonly)
 		return (false);
 
-	const	answer = await call(
-		"project.save",
-		{
-			doc: JSON.stringify(app.doc),
-			files: doc_file_ids(),
-			preview: await map_picture()
-		}
-	);
+	/* SOMEONE ELSE HAS THE LOCK: THEY SAVE. NOBODY HAS IT ANY MORE: WE TAKE IT */
+	if (app.guest && !(await session_take_over(true)))
+		return (await session_ask_save());
+
+	const	preview = await map_picture();
+
+	/* THE OTHERS' LAST CHANGES, AND THE FILES THEY PUT IN */
+	if (SESSION.on)
+	{
+		await session_read();
+
+		const	taken = await call("file.take_in", {files: doc_file_ids()});
+
+		if (!taken.ok)
+			toast_answer(taken);
+	}
+
+	sync_flush();
+
+	const	vector = sync_vector();
+	const	answer = await call("project.save", {doc: doc_text(), files: doc_file_ids(), preview: preview});
+
+	if ((answer.code === "lock_lost" || answer.code === "readonly") && SESSION.on)
+	{
+		session_became(false);
+		await session_heartbeat();
+		await session_read();
+		return (await session_ask_save());
+	}
 
 	if (!answer.ok)
 	{
@@ -1017,6 +2752,17 @@ async function
 	}
 
 	app.dirty = false;
+
+	/* CHANGED AGAIN WHILE IT WAS BEING WRITTEN: STILL NOT SAVED */
+	if (SESSION.on)
+	{
+		app.dirty = true;
+		SESSION.me.saved = {at: Date.now(), v: vector};
+		sync_saved(vector);
+		session_heartbeat();
+		session_tidy();
+	}
+
 	show_title();
 	toast(t(727), "good");
 	return (true);
@@ -1026,8 +2772,30 @@ async function
 async function
 	project_close_asked()
 {
-	if (!app.doc || !app.dirty || app.readonly)
+	if (!app.doc || app.readonly)
 		return (true);
+
+	sync_flush();
+
+	/* OTHERS ARE HERE: THEY HAVE OUR CHANGES. THE ONE WHO SAVES SAVES BEFORE IT GOES */
+	if (SESSION.on && Object.keys(SESSION.peers).length && !SESSION.failed)
+	{
+		if (SYNC.unsent)
+			await sync_push();
+
+		if (!SYNC.unsent && (!SESSION.holder || !app.dirty || await project_save()))
+			return (true);
+	}
+
+	if (!app.dirty)
+		return (true);
+
+	/* THE SHARE IS AWAY AND THE OTHERS DO NOT HAVE OUR LAST CHANGES */
+	if (app.guest && SESSION.failed)
+	{
+		SESSION.thrown = await ask(t(728), t(1433), [{text: t(901), value: false}, {text: t(730), value: true, kind: "danger"}]) === true;
+		return (SESSION.thrown);
+	}
 
 	const	choice = await ask(
 		t(728),
@@ -1042,7 +2810,8 @@ async function
 	if (choice === "save")
 		return (await project_save());
 
-	return (choice === "drop");
+	SESSION.thrown = choice === "drop";
+	return (SESSION.thrown);
 }
 
 async function
@@ -1097,7 +2866,10 @@ async function
 		return ;
 
 	if (app.doc)
+	{
+		await session_stop();
 		await call("project.close", {});
+	}
 
 	send("win:close");
 }
@@ -1217,10 +2989,11 @@ async function
 	save_args(extra)
 {
 	icons_prune();
+	sync_flush();
 
 	return (Object.assign(
 		{
-			doc: JSON.stringify(app.doc),
+			doc: doc_text(),
 			files: doc_file_ids(),
 			preview: await map_picture()
 		},
@@ -1336,7 +3109,7 @@ function
 			const	body = el("div", "stack");
 
 			body.appendChild(el("p", "muted", t(1023)));
-			body.appendChild(el("div", "recovery_code", code));
+			body.appendChild(el("div", "recovery_code", code)).setAttribute("data-private", "");
 			modal_open({
 				title: t(1022),
 				body: body,
@@ -1353,6 +3126,9 @@ function
 async function
 	protect_on()
 {
+	if (session_in_use())
+		return ;
+
 	const	password = await ask_new_password(t(1019, app.doc.name), t(1020));
 
 	if (!password)
@@ -1369,6 +3145,7 @@ async function
 	protect_state(answer.data.state);
 	app.dirty = false;
 	show_title();
+	await session_rekeyed();
 	await recovery_show(answer.data.recovery);
 	toast(t(1048, app.doc.name), "good");
 	settings_draw();
@@ -1377,6 +3154,9 @@ async function
 async function
 	protect_off()
 {
+	if (session_in_use())
+		return ;
+
 	const	go = await ask(t(1011), t(1031), [{text: t(901), value: false}, {text: t(1032), value: true, kind: "danger"}]);
 
 	if (!go)
@@ -1393,6 +3173,7 @@ async function
 	protect_state(answer.data.state);
 	app.dirty = false;
 	show_title();
+	await session_rekeyed();
 	toast(t(1033), "good");
 	settings_draw();
 }
@@ -1400,6 +3181,9 @@ async function
 async function
 	password_change()
 {
+	if (session_in_use())
+		return ;
+
 	const	password = await ask_new_password(t(1009), null);
 
 	if (!password)
@@ -1416,6 +3200,9 @@ async function
 async function
 	recovery_new()
 {
+	if (session_in_use())
+		return ;
+
 	const	answer = await auth_call("project.recovery", {});
 
 	if (!answer.ok)
@@ -1431,6 +3218,9 @@ async function
 async function
 	key_add(key)
 {
+	if (session_in_use())
+		return ;
+
 	const	answer = await auth_call("project.key_add", {id: key.id});
 
 	if (!answer.ok)
@@ -1446,6 +3236,9 @@ async function
 async function
 	key_remove(slot)
 {
+	if (session_in_use())
+		return ;
+
 	const	go = await ask(t(1014), t(1036, slot.label), [{text: t(901), value: false}, {text: t(1014), value: true, kind: "danger"}]);
 
 	if (!go)

@@ -204,6 +204,9 @@ function
 	listen("close_request", window_close);
 	listen("dropped", files_dropped);
 	listen("session", session_changed);
+
+	/* SOMETHING CAME FROM THE OTHERS WHILE WE WERE TYPING: THE PANELS SHOW IT NOW */
+	document.addEventListener("focusout", function() { if (SYNC.redraw) setTimeout(function() { if (SYNC.redraw && app.doc) sync_redraw(); }, 60); });
 }
 
 /* ***************************** KEYBOARD ******************************* */
@@ -221,6 +224,20 @@ function
 {
 	const	ctrl = event.ctrlKey || event.metaKey;
 	const	key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+	/* LOOKING AT SOMEONE ELSE'S WINDOW: ESC GOES BACK, OUR MAP'S KEYS WAIT */
+	if (FOLLOW.id && !modal_is_open())
+	{
+		if (key === "Escape")
+			follow_stop(true);
+		else if (ctrl && key === "s")
+			project_save();
+		else if (!ctrl)
+			return ;
+
+		event.preventDefault();
+		return ;
+	}
 
 	/* THE PHOTO EDITOR HAS ITS OWN KEYS (A DIALOG OVER IT TAKES THEM FIRST) */
 	if (app.pe && !modal_is_open())

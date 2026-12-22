@@ -164,6 +164,7 @@ function
 
 	/* THE OTHERS' CURSORS STAY ON THEIR SPOT OF THE MAP */
 	session_draw();
+	session_cursor_send();
 }
 
 /* ZOOMS BY FACTOR, KEEPING THE SCREEN POINT WHERE IT IS */

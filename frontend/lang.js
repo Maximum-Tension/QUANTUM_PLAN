@@ -596,7 +596,18 @@ const	lang_table = {
 		1419: "Cursor swing",
 		1420: "The cursor swings a little as it moves, like hanging from its tip.",
 		1421: "Connection lost: the shared folder can not be reached. You can go on working here.",
-		1422: "{0} here"
+		1423: "See what {0} sees",
+		1424: "What {0} sees",
+		1425: "Stop (Esc)",
+		1426: "{0} left",
+		1427: "{0} is looking at your window",
+		1429: "Not saved yet: {0} did not answer. Your changes are kept, try again in a moment.",
+		1430: "This PC saves the project from now on.",
+		1431: "{0} is working on this too. You see each other's changes as they happen.",
+		1432: "Changes that nobody saved last time are back. Save to keep them.",
+		1433: "The shared folder can not be reached, so nobody has your last changes. Closing now loses them.",
+		1434: "Someone else is in this project. Its protection can change when you are the only one in it.",
+		1435: "Waiting for {0}..."
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1172,6 +1183,17 @@ const	lang_table = {
 		1419: "İmleç sallanması",
 		1420: "İmleç hareket ederken ucundan asılı gibi hafifçe sallanır.",
 		1421: "Bağlantı koptu: paylaşılan klasöre ulaşılamıyor. Burada çalışmaya devam edebilirsiniz.",
-		1422: "{0} kişi burada"
+		1423: "{0} ne görüyor, bak",
+		1424: "{0} bunu görüyor",
+		1425: "Bırak (Esc)",
+		1426: "{0} ayrıldı",
+		1427: "{0} pencerenize bakıyor",
+		1429: "Henüz kaydedilmedi: {0} yanıt vermedi. Değişiklikleriniz duruyor, biraz sonra yeniden deneyin.",
+		1430: "Projeyi artık bu bilgisayar kaydediyor.",
+		1431: "{0} da bu projede çalışıyor. Değişiklikleri anında karşılıklı görürsünüz.",
+		1432: "Geçen sefer kaydedilmeyen değişiklikler geri geldi. Kalmaları için kaydedin.",
+		1433: "Paylaşılan klasöre ulaşılamıyor, son değişiklikleriniz kimsede yok. Şimdi kapatırsanız kaybolurlar.",
+		1434: "Projede başka biri var. Koruma ayarları yalnızca tek başınıza olduğunuzda değişir.",
+		1435: "{0} bekleniyor..."
 	} /* tr */
 };
