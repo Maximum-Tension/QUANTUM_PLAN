@@ -429,6 +429,10 @@ function
 				{disk: 2, name: "Kingston DataTraveler 3.0", size: 15502147584, letters: "E:", system: false, key: false}
 			]));
 		},
+		"usb.keys": function()
+		{
+			return (ok({keys: plugged().map(function(key) { return (key.label); }), strange: 0}));
+		},
 		"usb.prepare": function(args)
 		{
 			const	keys = plugged();

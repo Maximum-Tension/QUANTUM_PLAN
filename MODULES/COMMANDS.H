@@ -147,6 +147,7 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{ "object.import", &PROJECT_OBJECT_IMPORT },
 	{ "disk.read_picture", &PROJECT_PICTURE_READ },
 	{ "usb.list", &USBKEY_LIST },
+	{ "usb.keys", &USBKEY_KEYS },
 	{ "usb.prepare", &USBKEY_PREPARE },
 	{ "file.add", &PROJECT_FILE_ADD },
 	{ "file.add_data", &PROJECT_FILE_ADD_DATA },

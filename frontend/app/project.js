@@ -278,8 +278,22 @@ function
 	async function
 		go(secrets)
 	{
+		const	typed_one = !!(secrets.password || secrets.recovery);
+
 		error.textContent = t(718);
-		await project_open_with(path, secrets, "normal", error);
+
+		if (await project_open_with(path, secrets, "normal", error) !== "protected" || typed_one)
+			return ;
+
+		/* THE USB KEY DID NOT OPEN IT: SAY WHY */
+		const	sticks = await call("usb.keys", {});
+
+		if (sticks.ok && sticks.data.keys.length)
+			error.textContent = t(1442, sticks.data.keys.join(", "));
+		else if (sticks.ok && sticks.data.strange)
+			error.textContent = t(1443);
+		else
+			error.textContent = t(1444);
 	}
 
 	function
@@ -2858,6 +2872,24 @@ async function
 	start_show();
 }
 
+/*
+** THE "LOG OUT" BUTTON: THE PROJECT CLOSES (CHANGES ARE ASKED ABOUT) AND THE
+** START COMES BACK. UNLIKE A LOCK, A USB KEY STILL PLUGGED IN DOES NOT OPEN IT.
+*/
+async function
+	project_logout()
+{
+	if (!app.doc || !(await project_close_asked()))
+		return ;
+
+	if (modal_is_open())
+		modal_close();
+
+	await project_close();
+	app.locked_path = null;
+	start_show();
+}
+
 /* THE WINDOW'S CLOSE BUTTON, ALT+F4 OR THE TASKBAR */
 async function
 	window_close()
@@ -3225,7 +3257,13 @@ async function
 
 	if (!answer.ok)
 	{
-		toast_answer(answer);
+		/* THE KEY IS MADE BUT THE PROOF WAS NOT GIVEN: "ADD THIS KEY" WAITS IN THE LIST */
+		if (answer.code === "cancel" || answer.code === "auth")
+			toast(t(1446, key.label), "error");
+		else
+			toast_answer(answer);
+
+		settings_draw();
 		return ;
 	}
 
@@ -3386,9 +3424,26 @@ async function
 						return ;
 					}
 
+					/* ALREADY A KEY: THIS PROJECT ONLY HAS TO KNOW IT */
 					if (!erase && picked.key)
 					{
-						error.textContent = t(1441);
+						if (!app.protected || app.guest || app.readonly)
+						{
+							error.textContent = t(1441);
+							return ;
+						}
+
+						const	now = await call("project.keys", {});
+						const	new_one = now.ok && now.data.plugged.find(function(key) { return (!key.known); });
+
+						if (!new_one)
+						{
+							error.textContent = t(1445);
+							return ;
+						}
+
+						modal_close();
+						await key_add(new_one);
 						return ;
 					}
 
@@ -3406,6 +3461,14 @@ async function
 					}
 
 					modal_close();
+
+					/* MADE IN A PROTECTED PROJECT: IT OPENS THIS ONE AT ONCE (THE PROOF IS ASKED) */
+					if (app.doc && app.protected && !app.guest && !app.readonly)
+					{
+						await key_add(made.data);
+						return ;
+					}
+
 					toast(t(1047), "good");
 					settings_draw();
 				}

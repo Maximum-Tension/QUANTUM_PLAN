@@ -667,7 +667,7 @@ async function
 	DOM.GET.ID("project_settings").addEventListener("click", function() { settings_open("project"); });
 	DOM.GET.ID("app_settings").addEventListener("click", function() { settings_open("app"); });
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
-	DOM.GET.ID("lock_button").addEventListener("click", project_lock);
+	DOM.GET.ID("lock_button").addEventListener("click", project_logout);
 	search_start();
 	rails_start();
 

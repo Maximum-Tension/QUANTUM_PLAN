@@ -235,7 +235,9 @@ Reports, manuals and notes, each one linked to the objects it is about. A file d
 
 The `.lock` file is hidden, so Explorer does not show it. It stays next to the project (not in `%TEMP%`) because the other PCs must see it.
 
-The lock button, and **`WIN` + `L`**, save what can be saved, close the project and forget its key. Opening it again tries the USB keys plugged in first; only when none opens it does it ask for the password (or the recovery code). Closing the window with changes not saved asks first.
+**Log out**, at the top right, closes the project (it asks about changes not saved), forgets its key and goes back to the start: a USB key still plugged in does not open it again by itself.
+
+**`WIN` + `L`** saves what can be saved, closes the project and forgets its key. Opening it again tries the USB keys plugged in first; only when none opens it does it ask for the password (or the recovery code). Closing the window with changes not saved asks first.
 
 ## Protection
 
@@ -251,7 +253,7 @@ Changing the password, a new recovery code, adding or removing a USB key: each o
 
 ### Making A USB Key
 
-**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on) and asks whose key it is. **One stick can open every project** you add it to, and reading it needs no administrator. There are two ways:
+**Project settings > Protection > Make a USB key** lists the USB sticks (never a disk Windows is on) and asks whose key it is. **One stick can open every project** you add it to, and reading it needs no administrator. Made in a protected project, it is added to that project at once. In any other project press **Add this key** once, in the same place. If a stick does not open a project, the unlock screen says why. There are two ways:
 
 * **Keep what is on it.** Nothing is erased and Windows asks nothing: one small hidden file, `QPKEY.BIN`, is added. Its secret only works together with **that stick's own serial numbers**, so the file copied to another stick or a disk opens nothing. Formatting the stick, or deleting the file, ends the key.
 * **Erase and split.** The stick is erased (`ERASE` has to be typed, and Windows asks for permission) and DiskPart gives it one big normal exFAT partition again and a small `QPKEY` partition at the end, with no drive letter, so Explorer does not show it. Formatting the normal partition does not end the key.

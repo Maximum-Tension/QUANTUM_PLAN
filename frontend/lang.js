@@ -30,7 +30,7 @@ const	lang_table = {
 		 13: "Read-only",
 		 14: "Search everything",
 		 15: "Save (Ctrl+S)",
-		 16: "Lock the project",
+		 16: "Log out (close the project)",
 		 20: "Map",
 		 21: "Objects",
 		 22: "Drawer",
@@ -613,7 +613,12 @@ const	lang_table = {
 		1438: "Adds one small hidden file. It only works on this stick: a copy of it opens nothing. Formatting the stick ends the key.",
 		1439: "Erase and split",
 		1440: "Everything on it is lost. The key gets its own hidden partition, so formatting the normal one does not end it. Windows asks for permission.",
-		1441: "This stick is already a key. Just add it to the project."
+		1441: "This stick is already a key. Just add it to the project.",
+		1442: "The key of {0} is plugged in, but it was not added to this project yet. Open it with the password once, then add the key in Project settings > Protection.",
+		1443: "There is a key file on the stick, but it was made for another stick, or the stick was formatted since. Make the key again.",
+		1444: "No USB key found. Is the stick plugged in?",
+		1445: "This stick already opens this project.",
+		1446: "The key of {0} is ready, but it does not open this project yet: press \"Add this key\"."
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -623,7 +628,7 @@ const	lang_table = {
 		 13: "Salt okunur",
 		 14: "Her şeyde ara",
 		 15: "Kaydet (Ctrl+S)",
-		 16: "Projeyi kilitle",
+		 16: "Çıkış yap (projeyi kapat)",
 		 20: "Harita",
 		 21: "Nesneler",
 		 22: "Çekmece",
@@ -1206,6 +1211,11 @@ const	lang_table = {
 		1438: "Küçük bir gizli dosya ekler. Yalnızca bu bellekte çalışır: kopyası hiçbir şey açmaz. Bellek biçimlendirilirse anahtar biter.",
 		1439: "Sil ve böl",
 		1440: "Üzerindeki her şey gider. Anahtar kendi gizli bölümünü alır, normal bölümü biçimlendirmek onu bitirmez. Windows izin ister.",
-		1441: "Bu bellek zaten anahtar. Projeye eklemeniz yeterli."
+		1441: "Bu bellek zaten anahtar. Projeye eklemeniz yeterli.",
+		1442: "{0} anahtarı takılı, ama bu projeye henüz eklenmemiş. Bir kez şifreyle açın, sonra Proje ayarları > Koruma'dan ekleyin.",
+		1443: "Bellekte bir anahtar dosyası var, ama başka bir bellek için yapılmış ya da bellek sonradan biçimlendirilmiş. Anahtarı yeniden yapın.",
+		1444: "USB anahtarı bulunamadı. Bellek takılı mı?",
+		1445: "Bu bellek bu projeyi zaten açıyor.",
+		1446: "{0} anahtarı hazır, ama bu projeyi henüz açmıyor: \"Bu anahtarı ekle\"ye basın."
 	} /* tr */
 };
