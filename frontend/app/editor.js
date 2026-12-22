@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -638,6 +638,8 @@ function
 	const	points = (link.points || []).map(function(one) { return ({x: one[0], y: one[1]}); });
 	var		all = points.slice();
 
+	BENDS_MOVED.delete(link);
+
 	if (a && b && !points.length && link.style === "elbow")
 	{
 		const	old = link_path(link, a, b);
@@ -645,25 +647,246 @@ function
 		return ({d: old.d, a: old.a, b: old.b, all: [old.a, old.b]});
 	}
 
-	/* AN END ON AN OBJECT LEAVES IT TOWARD THE NEAREST POINT; A LOOSE END IS A POINT */
+	/*
+	** AN END ON AN OBJECT LEAVES IT TOWARD THE NEAREST POINT; A LOOSE END IS
+	** A POINT. MORE CABLES ON ONE SIDE OF IT: SIDE BY SIDE (end_slot).
+	*/
 	if (a)
 	{
-		const	toward = points.length ? points[0] : (b ? {x: b.x + b.w / 2, y: b.y + b.h / 2} : {x: a.x, y: a.y});
+		const	slot = end_slot(link, "from", a);
 
-		all.unshift(edge_point(a, toward.x, toward.y));
+		if (slot && slot.shift)
+		{
+			all[0] = slot.shift;
+			bends_moved(link)[0] = slot.shift;
+		}
+
+		if (slot)
+			all = slot.points.concat(all);
+		else
+			all.unshift(edge_point(a, end_toward(link, "from").x, end_toward(link, "from").y));
 	}
 
 	if (b)
 	{
-		const	toward = points.length ? points[points.length - 1] : (a ? {x: a.x + a.w / 2, y: a.y + a.h / 2} : {x: b.x, y: b.y});
+		const	slot = end_slot(link, "to", b);
 
-		all.push(edge_point(b, toward.x, toward.y));
+		if (slot && slot.shift)
+		{
+			all[all.length - 1] = slot.shift;
+			bends_moved(link)[points.length - 1] = slot.shift;
+		}
+
+		if (slot)
+			all = all.concat(slot.points.reverse());
+		else
+			all.push(edge_point(b, end_toward(link, "to").x, end_toward(link, "to").y));
 	}
 
 	if (all.length < 2)
 		return (null);
 
 	return ({d: "M" + all.map(function(one) { return (one.x + " " + one.y); }).join("L"), a: all[0], b: all[all.length - 1], all: all});
+}
+
+/*
+** BENDS DRAWN SOMEWHERE ELSE THAN THEY ARE KEPT (end_slot MOVED THEM OVER):
+** {INDEX: {x, y}} FOR EACH CABLE, SO THE MOUSE FINDS THEM WHERE THEY ARE SEEN.
+*/
+const	BENDS_MOVED = new WeakMap();
+
+function
+	bends_moved(link)
+{
+	if (!BENDS_MOVED.has(link))
+		BENDS_MOVED.set(link, {});
+
+	return (BENDS_MOVED.get(link));
+}
+
+/* WHERE A CABLE END GOES FROM ITS OBJECT: ITS NEAREST BEND POINT, OR THE OTHER OBJECT */
+function
+	end_toward(link, end)
+{
+	const	points = link.points || [];
+	const	near = end === "from" ? points[0] : points[points.length - 1];
+	const	other = link[end === "from" ? "to" : "from"] ? item_of(link[end === "from" ? "to" : "from"]) : null;
+	const	self = item_of(link[end]);
+
+	if (near)
+		return ({x: near[0], y: near[1]});
+
+	if (other)
+		return ({x: other.x + other.w / 2, y: other.y + other.h / 2});
+
+	return ({x: self.x + self.w / 2, y: self.y + self.h / 2});
+}
+
+/* THE SIDE OF ITEM A CABLE END COMES INTO: "top", "bottom", "left" OR "right" */
+function
+	end_side(item, point)
+{
+	const	p = edge_point(item, point.x, point.y);
+
+	if (Math.abs(p.y - (item.y - 6)) < 0.5)
+		return ("top");
+
+	if (Math.abs(p.x - (item.x - 6)) < 0.5)
+		return ("left");
+
+	if (Math.abs(p.x - (item.x + item.w + 6)) < 0.5)
+		return ("right");
+
+	return ("bottom");
+}
+
+/*
+** MORE CABLES COMING INTO ONE SIDE OF AN OBJECT DO NOT MEET IN ONE POINT:
+** THEIR ENDS STAND SIDE BY SIDE ALONG IT (IN THE ORDER THEY COME FROM, SO
+** THEY DO NOT CROSS), EACH WITH A SHORT STRAIGHT PIECE OUT OF IT, SO THEIR
+** PLUGS ARE ALL SEEN. {points: [EDGE, OUT, CORNER?] FROM THE OBJECT OUTWARD,
+** shift: ITS LAST BEND MOVED}, OR null FOR A CABLE ALONE ON ITS SIDE (IT GOES
+** AS BEFORE). A CABLE WHOSE LAST PIECE RUNS ALONG THE SIDE ("shift") HAS ITS
+** LAST BEND MOVED ON THAT PIECE, SO IT COMES STRAIGHT IN, WITHOUT A STEP.
+*/
+const	SLOT_GAP = 20; /* BETWEEN TWO ENDS ON ONE SIDE */
+const	SLOT_OUT = 16; /* THE STRAIGHT PIECE OUT OF THE SIDE, THE NEAREST ONE */
+const	SLOT_STEP = 8; /* ONE TURNING PAST ANOTHER GOES OUT THIS MUCH FURTHER */
+
+function
+	end_slot(link, end, item)
+{
+	const	map = current_map();
+	const	toward = end_toward(link, end);
+	const	side = end_side(item, toward);
+	const	along = side === "top" || side === "bottom" ? "x" : "y";
+	const	ends = [];
+
+	if (!map || item.kind !== "object")
+		return (null);
+
+	map.links.forEach(
+		function(one)
+		{
+			["from", "to"].forEach(
+				function(which)
+				{
+					if (one[which] !== item.id || one.from === one.to)
+						return ;
+
+					if (one.style === "elbow" && !(one.points || []).length)
+						return ;
+
+					const	point = end_toward(one, which);
+					const	before = end_before(one, which);
+
+					if (end_side(item, point) === side)
+						ends.push({link: one, end: which, at: point[along], far: before ? before[along] : point[along]});
+				}
+			);
+		}
+	);
+
+	if (ends.length < 2)
+		return (null);
+
+	/* BY WHERE THEY COME IN, THEN BY WHERE THEY COME FROM (TWO ALONG ONE LINE) */
+	ends.sort(function(p, q) { return (p.at - q.at || p.far - q.far || (p.link.id < q.link.id ? -1 : 1) || (p.end < q.end ? -1 : 1)); });
+
+	const	index = ends.findIndex(function(one) { return (one.link === link && one.end === end); });
+	const	start = along === "x" ? item.x : item.y;
+	const	span = along === "x" ? item.w : item.h;
+	const	gap = Math.min(SLOT_GAP, (span - 8) / (ends.length - 1));
+	const	places = ends.map(function(one, n) { return (start + span / 2 + (n - (ends.length - 1) / 2) * gap); });
+	const	turns = ends.map(function(one, n) { return (Math.abs(one.at - places[n]) < 0.5 ? 0 : (one.at < places[n] ? -1 : 1)); });
+	const	at = places[index];
+	const	object = object_of(item.object);
+	const	bottom = item.y + item.h + 6 + (object ? (object_sub(object) ? LABEL_ROOM + 12 : LABEL_ROOM) : 0);
+	var		rank = 0;
+
+	/*
+	** ONE THAT TURNS TOWARD THE START OF THE SIDE GOES OUT FURTHER THAN EACH
+	** BEFORE IT THAT TURNS THE SAME WAY (AND THE SAME TOWARD THE END), SO NO
+	** TURN CROSSES ANOTHER ONE'S STRAIGHT PIECE.
+	*/
+	turns.forEach(
+		function(turn, n)
+		{
+			if (turns[index] < 0 && turn < 0 && n < index)
+				rank++;
+
+			if (turns[index] > 0 && turn > 0 && n > index)
+				rank++;
+		}
+	);
+
+	const	out = SLOT_OUT + rank * SLOT_STEP;
+	var		edge;
+	var		leg;
+
+	if (side === "top")
+	{
+		edge = {x: at, y: item.y - 6};
+		leg = {x: at, y: item.y - 6 - out};
+	}
+	else if (side === "bottom")
+	{
+		edge = {x: at, y: bottom};
+		leg = {x: at, y: bottom + out};
+	}
+	else if (side === "left")
+	{
+		edge = {x: item.x - 6, y: at};
+		leg = {x: item.x - 6 - out, y: at};
+	}
+	else
+	{
+		edge = {x: item.x + item.w + 6, y: at};
+		leg = {x: item.x + item.w + 6 + out, y: at};
+	}
+
+	/* ITS LAST PIECE RUNS ALONG THE SIDE, FURTHER OUT: ITS BEND MOVES OVER, IT COMES STRAIGHT IN */
+	const	before = end_before(link, end);
+	const	across = along === "x" ? "y" : "x";
+	const	further = (side === "top" || side === "left") ? toward[across] < leg[across] : toward[across] > leg[across];
+
+	if (before && further && Math.abs(before[across] - toward[across]) < 0.5)
+	{
+		const	moved = {x: toward.x, y: toward.y};
+
+		moved[along] = at;
+		return ({points: [edge], shift: moved});
+	}
+
+	/* A RIGHT ANGLE ON TO WHERE IT GOES, WHEN THAT IS FURTHER OUT THAN THE PIECE */
+	const	beyond = (
+		(side === "top" && toward.y < leg.y) ||
+		(side === "bottom" && toward.y > leg.y) ||
+		(side === "left" && toward.x < leg.x) ||
+		(side === "right" && toward.x > leg.x)
+	);
+
+	/* A CABLE WITHOUT BENDS GOING OFF SIDEWAYS STAYS A STRAIGHT LINE FROM ITS PIECE */
+	const	upright = (link.points || []).length > 0 || Math.abs(toward[along] - at) < Math.abs(toward[across] - leg[across]) * 0.25;
+
+	if (beyond && upright && Math.abs(toward[along] - at) > 0.5)
+		return ({points: [edge, leg, along === "x" ? {x: toward.x, y: leg.y} : {x: leg.x, y: toward.y}]});
+
+	return ({points: [edge, leg]});
+}
+
+/* THE BEND BEFORE A CABLE END'S LAST ONE (ITS LAST PIECE IS FROM IT), OR null */
+function
+	end_before(link, end)
+{
+	const	points = link.points || [];
+
+	if (points.length < 2)
+		return (null);
+
+	const	one = end === "from" ? points[1] : points[points.length - 2];
+
+	return ({x: one[0], y: one[1]});
 }
 
 /* THE MIDDLE OF A CABLE'S LONGEST PIECE: WHERE ITS NAME STANDS */
@@ -2723,10 +2946,13 @@ function
 	map.links.forEach(
 		function(link)
 		{
+			const	moved = BENDS_MOVED.get(link) || {};
+
 			(link.points || []).forEach(
 				function(one, index)
 				{
-					const	at = to_screen({x: one[0], y: one[1]});
+					const	seen = moved[index] || {x: one[0], y: one[1]};
+					const	at = to_screen(seen);
 					const	distance = Math.hypot(at.x - point.x, at.y - point.y);
 
 					if (distance <= 8 && (!best || distance < best.distance))
@@ -2735,8 +2961,10 @@ function
 							link: link,
 							index: index,
 							tip: (index === link.points.length - 1 && !link.to) || (index === 0 && !link.from),
-							x: one[0],
-							y: one[1]
+							x: seen.x,
+							y: seen.y,
+							kept_x: one[0],
+							kept_y: one[1]
 						};
 				}
 			);
@@ -3062,7 +3290,7 @@ function
 				(link.points || []).forEach(
 					function(one, index)
 					{
-						if (one[0] === hit.x && one[1] === hit.y)
+						if (one[0] === hit.kept_x && one[1] === hit.kept_y)
 							together.push({link: link, index: index});
 					}
 				);
@@ -4044,6 +4272,16 @@ function
 
 			action_menu_items(object).forEach(function(entry) { items.push(entry); });
 			items.push({label: t(800), icon: "open", keys: "Enter", run: function() { object_window(object.id); }});
+
+			/* ITS BRAND AND MODEL AS A VARIANT: THE SAME ONES LINK TO IT */
+			if (!app.readonly && variant_can(object))
+			{
+				if (variant_linked(object))
+					items.push({label: t(1348), icon: "unlock", run: function() { change(function() { variant_unlink(object); }); }});
+				else
+					items.push({label: t(1345), icon: "library", run: function() { variant_add(object); }});
+			}
+
 			items.push("-");
 		}
 

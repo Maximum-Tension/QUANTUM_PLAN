@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1450,6 +1450,43 @@ svg.plug
 	 width: 16px;
 	 color: var(--muted);
 	height: 16px;
+}
+
+/* A DEVICE LINKED TO ITS VARIANT (OR ONE CLICK FROM IT) */
+.variant_row
+{
+	          gap: 10px;
+	        color: var(--text_soft);
+	       border: 1px solid var(--line);
+	      display: flex;
+	      padding: 8px 8px 8px 12px;
+	    font-size: 13px;
+	   background: rgba(var(--ink), 0.04);
+	   margin-top: 14px;
+	  align-items: center;
+	border-radius: 12px;
+}
+
+.variant_row > .icon
+{
+	  flex: none;
+	 width: 16px;
+	 color: var(--accent);
+	height: 16px;
+}
+
+.variant_row > span
+{
+	         flex: 1;
+	     overflow: hidden;
+	    min-width: 0;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.variant_row .button
+{
+	flex: none;
 }
 
 .object_actions
@@ -3029,6 +3066,25 @@ html[data-icon="1"] .app_logo
 	     width: 100%;
 	    height: 100%;
 	object-fit: cover;
+}
+
+.photo_thumb
+{
+	position: relative;
+}
+
+/* A PHOTO EVERY ONE OF THIS MODEL SHARES: A SMALL LINK CORNER */
+.photo_thumb.shared::after
+{
+	          top: 6px;
+	        right: 6px;
+	        width: 8px;
+	       height: 8px;
+	      content: "";
+	     position: absolute;
+	   background: var(--accent);
+	   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
+	border-radius: 50%;
 }
 
 .photo_thumb.add

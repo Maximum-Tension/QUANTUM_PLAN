@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -828,16 +828,17 @@ async function
 	const	objects = tree.map(
 		function(one)
 		{
-			const	copy = JSON.parse(JSON.stringify(one));
+			const	copy = variant_flat(one);
 
 			if (one === object)
 				copy.parent = null;
 
 			delete copy.group_at;
-			(one.files || []).concat(one.photos || []).forEach(function(id) { if (app.doc.files[id]) files[id] = app.doc.files[id]; });
+			delete copy.variant_off;
+			(copy.files || []).concat(copy.photos || []).forEach(function(id) { if (app.doc.files[id]) files[id] = app.doc.files[id]; });
 
-			if (app.doc.types[one.type])
-				types[one.type] = app.doc.types[one.type];
+			if (app.doc.types[copy.type])
+				types[copy.type] = app.doc.types[copy.type];
 
 			return (copy);
 		}
@@ -1332,7 +1333,7 @@ function
 				row.appendChild(button("icon_button", "down", null, function() { type_export(type); })).title = t(513);
 
 				if (!type.builtin && !app.readonly)
-					row.appendChild(button("icon_button", "trash", null, function() { change(function() { delete app.doc.types[type.meta.id]; types_load(); }); }));
+					row.appendChild(button("icon_button", "trash", null, function() { change(function() { variant_objects(type.meta.id).forEach(function(one) { variant_unlink(one); }); delete app.doc.types[type.meta.id]; types_load(); }); }));
 
 				node.appendChild(row);
 				type_grid.appendChild(node);
@@ -2235,15 +2236,17 @@ const	TE_TOOLS = [
 
 /*
 ** OPENS THE EDITOR. base: A TYPE TO CHANGE (OR null FOR A NEW ONE);
-** as_variant: A NEW TYPE MADE FROM base, AS ITS VARIANT.
+** as_variant: A NEW TYPE MADE FROM base, AS ITS VARIANT. from: AN OBJECT IT
+** IS MADE FROM ("ADD AS VARIANT"): ITS BRAND, MODEL, PHOTOS, FILES AND PORTS
+** ARE FILLED IN, AND IT IS LINKED TO THE NEW VARIANT WHEN IT IS CREATED.
 */
 function
-	type_editor_open(base, as_variant)
+	type_editor_open(base, as_variant, from)
 {
 	var		meta;
 	var		picture;
 
-	if (base && base.meta.variant_of && as_variant && app.types[base.meta.variant_of])
+	if (base && base.meta.variant_of && as_variant && app.types[base.meta.variant_of] && !from)
 		base = app.types[base.meta.variant_of];
 
 	if (base)
@@ -2279,6 +2282,9 @@ function
 		meta.id = "";
 	}
 
+	if (as_variant && from)
+		variant_meta_from(meta, base, from);
+
 	meta.ports = Array.isArray(meta.ports) ? meta.ports : [];
 	app.te = {
 		meta: meta,
@@ -2290,9 +2296,63 @@ function
 		drag: null,
 		pen: null,
 		undo: [],
-		redo: []
+		redo: [],
+		from: from ? from.id : null
 	};
 	te_build(picture);
+}
+
+/*
+** A NEW VARIANT'S META FROM AN OBJECT: ITS NAME IS THE BRAND AND MODEL, ITS
+** PORTS ARE THE OBJECT'S (WHAT WAS TAKEN AWAY ON IT LEFT OUT), ITS PHOTOS
+** AND FILES ARE THE OBJECT'S.
+*/
+function
+	variant_meta_from(meta, base, from)
+{
+	const	brand = String(from.fields.brand || "").trim();
+	const	model = String(from.fields.model || "").trim();
+	const	name = (brand + " " + model).trim() || object_label(from);
+	const	ports = [];
+
+	meta.variant_of = type_root(base.meta.id);
+	meta.from_type = base.meta.id;
+	meta.name = {en: name, tr: name};
+	meta.model = {brand: brand, model: model};
+	meta.photos = (from.photos || []).slice();
+	meta.files = (from.files || []).slice();
+	meta.placeable = true;
+	delete meta.ports_off;
+
+	/* ONE PORT ROW FOR EACH KIND IT HAS, COUNTED AGAIN: "USB-A x 3" */
+	ports_of(from).forEach(
+		function(port)
+		{
+			const	last = ports[ports.length - 1];
+
+			if (last && last.id === port.def.id)
+			{
+				last.count++;
+				return ;
+			}
+
+			const	def = JSON.parse(JSON.stringify(port.def));
+
+			def.count = 1;
+			ports.push(def);
+		}
+	);
+	meta.ports = ports;
+}
+
+/* "ADD AS VARIANT" ON AN OBJECT ON THE MAP */
+function
+	variant_add(object)
+{
+	if (!object || !variant_can(object) || variant_linked(object))
+		return ;
+
+	type_editor_open(type_of(object.type), true, object);
 }
 
 /* THE EDITOR'S WINDOW: TOOLS ON THE LEFT, THE BOARD, THE TYPE ON THE RIGHT */
@@ -3290,6 +3350,10 @@ function
 		te.side.appendChild(te_shape_card(te.sel));
 
 	te.side.appendChild(te_type_card());
+
+	if (te.meta.model)
+		te.side.appendChild(te_model_card());
+
 	te.side.appendChild(te_fields_card());
 	te.side.appendChild(te_ports_card());
 }
@@ -3438,6 +3502,30 @@ function
 	if (te.was_builtin)
 		box.appendChild(el("p", "muted small", t(1268)));
 
+	return (box);
+}
+
+/* A DEVICE'S VARIANT: THE BRAND AND MODEL THAT LINK OBJECTS TO IT, WHAT THEY SHARE */
+function
+	te_model_card()
+{
+	const	meta = app.te.meta;
+	const	box = card(t(1341));
+	const	grid = el("div", "fields");
+
+	["brand", "model"].forEach(
+		function(key, index)
+		{
+			const	input = el("input", "input");
+
+			input.value = meta.model[key] || "";
+			input.addEventListener("change", function() { te_keep(); meta.model[key] = input.value.trim(); });
+			grid.appendChild(el("label", null, t(1342 + index)));
+			grid.appendChild(input);
+		}
+	);
+	box.appendChild(grid);
+	box.appendChild(el("p", "muted small", t(1344, (meta.photos || []).length, (meta.files || []).length)));
 	return (box);
 }
 
@@ -3630,6 +3718,16 @@ function
 	if (!meta.variant_of)
 		delete meta.variant_of;
 
+	/* A DEVICE'S VARIANT: ITS BRAND AND MODEL ARE WHAT A NEW ONE FROM THE LIBRARY HAS */
+	if (meta.model)
+		meta.fields.forEach(
+			function(field)
+			{
+				if (field.key === "brand" || field.key === "model")
+					field.default = meta.model[field.key] || undefined;
+			}
+		);
+
 	te.meta.id = meta.id;
 	return (type_text(meta, {view: te.view, inner: te.content.innerHTML}));
 }
@@ -3651,17 +3749,66 @@ function
 		return ;
 	}
 
+	const	from = app.te.from ? object_of(app.te.from) : null;
+	var		linked = 0;
+
 	change(
 		function()
 		{
 			app.doc.types[type.meta.id] = text;
 			types_load();
+
+			if (from && !variant_linked(from))
+			{
+				variant_link_new(from, app.types[type.meta.id]);
+				linked = variant_auto();
+			}
 		}
 	);
 	te_close();
 	library_draw();
 	types_draw();
-	toast(t(515, local(type.meta.name)), "good");
+	toast(t(515, local(type.meta.name)) + (linked ? " " + t(1346, linked) : ""), "good");
+}
+
+/*
+** THE OBJECT A VARIANT WAS MADE FROM, LINKED TO IT. ITS PORTS WERE COUNTED
+** AGAIN (variant_meta_from), SO ITS CABLES MOVE TO THE SAME PORT UNDER ITS
+** NEW NUMBER ("usb_a:4" WAS THE THIRD ONE IT HAD: NOW "usb_a:3").
+*/
+function
+	variant_link_new(object, variant)
+{
+	const	moved = {};
+	const	seen = {};
+
+	ports_of(object).forEach(
+		function(port)
+		{
+			seen[port.def.id] = (seen[port.def.id] || 0) + 1;
+			moved[port.key] = port.def.id + ":" + seen[port.def.id];
+		}
+	);
+	app.doc.maps.forEach(
+		function(map)
+		{
+			const	mine = map.items.filter(function(item) { return (item.object === object.id); }).map(function(item) { return (item.id); });
+
+			map.links.forEach(
+				function(link)
+				{
+					["from", "to"].forEach(
+						function(end)
+						{
+							if (mine.indexOf(link[end]) >= 0 && link[end + "_port"] && moved[link[end + "_port"]])
+								link[end + "_port"] = moved[link[end + "_port"]];
+						}
+					);
+				}
+			);
+		}
+	);
+	variant_link(object, variant);
 }
 
 /* AS A .svg FILE (FOR THE TYPES FOLDER, OR TO SHARE) */

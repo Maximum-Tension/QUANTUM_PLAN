@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -512,6 +512,7 @@ function
 
 	const	own = Array.isArray(object.ports) ? object.ports : [];
 	const	type_ports = Array.isArray(type_of(object.type).meta.ports) ? type_of(object.type).meta.ports : [];
+	const	type_off = type_of(object.type).meta.ports_off;
 
 	type_ports.concat(own).forEach(
 		function(def)
@@ -525,6 +526,9 @@ function
 			{
 				/* A PORT THIS ONE DOES NOT HAVE (A MONITOR WITH ONLY VGA): TAKEN AWAY ON IT, NOT ON ITS TYPE */
 				if (Array.isArray(object.ports_off) && object.ports_off.indexOf(def.id + ":" + n) >= 0)
+					continue ;
+
+				if (Array.isArray(type_off) && type_off.indexOf(def.id + ":" + n) >= 0)
 					continue ;
 
 				out.push({key: def.id + ":" + n, def: def, n: n, count: count, connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
@@ -541,7 +545,27 @@ function
 function
 	port_remove(object, port)
 {
+	const	variant = variant_linked(object);
 	const	user = port_user(object.id, port.key, null);
+
+	if (variant)
+	{
+		const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+		variant_objects(variant.meta.id).forEach(
+			function(one)
+			{
+				const	used = port_user(one.id, port.key, null);
+
+				if (used)
+					used.link[used.end + "_port"] = null;
+			}
+		);
+		meta.ports_off = Array.isArray(meta.ports_off) ? meta.ports_off : [];
+		meta.ports_off.push(port.key);
+		variant_meta_save(variant, meta);
+		return ;
+	}
 
 	if (user)
 		user.link[user.end + "_port"] = null;
@@ -657,6 +681,308 @@ function
 				link[end + "_port"] = port.key;
 		}
 	);
+}
+
+/* *********************** ONE MODEL: A VARIANT ************************ */
+
+/*
+** A DEVICE MADE AS A VARIANT ("ADD AS VARIANT" ON IT): A PROJECT TYPE WITH
+** meta.model = {brand, model}, ITS OWN PHOTOS AND FILES (meta.photos,
+** meta.files) AND PORTS. AN OBJECT OF THAT TYPE IS LINKED TO IT: IT SHOWS
+** THE VARIANT'S PHOTOS, FILES AND PORTS, AND WHAT IS ADDED OR TAKEN AWAY
+** ON IT IS DONE ON THE VARIANT (SO ON ALL OF THEM). ANOTHER OBJECT OF THE
+** SAME KIND WITH THE SAME BRAND AND MODEL LINKS ITSELF (variant_auto).
+** UNLINKING GIVES IT A COPY OF ALL THAT AND IT IS ON ITS OWN AGAIN
+** (object.variant_off: NOT LINKED TO THAT ONE BY ITSELF AGAIN).
+** COMPUTERS ARE NEVER LINKED: TWO OF ONE MODEL ARE STILL NOT THE SAME.
+*/
+const	VARIANT_SKIP = ["computers", "servers", "people"];
+
+/* "dell|p2419h": WHAT TWO OF ONE MODEL HAVE THE SAME. "" = NO MODEL */
+function
+	model_key(brand, model)
+{
+	if (!String(model || "").trim())
+		return ("");
+
+	return ([brand, model].map(function(part) { return (String(part || "").toLowerCase().replace(/\s+/g, " ").trim()); }).join("|"));
+}
+
+/* THE TYPE A VARIANT IS OF (OR THE TYPE ITSELF) */
+function
+	type_root(id)
+{
+	const	type = type_of(id);
+
+	if (type.meta.variant_of && app.types[type.meta.variant_of])
+		return (type.meta.variant_of);
+
+	return (id);
+}
+
+/* THE VARIANT AN OBJECT IS LINKED TO, OR null */
+function
+	variant_linked(object)
+{
+	const	type = object ? type_of(object.type) : null;
+
+	if (type && type.meta.model)
+		return (type);
+
+	return (null);
+}
+
+/* MAY IT BE MADE A VARIANT OR LINKED (NOT A COMPUTER, A PERSON OR A GROUP) */
+function
+	variant_can(object)
+{
+	const	type = object ? type_of(object.type) : null;
+
+	return (!!type && !type.meta.group && VARIANT_SKIP.indexOf(type.meta.category) < 0);
+}
+
+/* THE OBJECTS LINKED TO A VARIANT */
+function
+	variant_objects(id)
+{
+	return (
+		Object.keys(app.doc.objects)
+			.map(function(key) { return (app.doc.objects[key]); })
+			.filter(function(object) { return (object.type === id); })
+	);
+}
+
+/* THE VARIANT AN UNLINKED OBJECT BELONGS TO BY ITS BRAND AND MODEL, OR null */
+function
+	variant_match(object)
+{
+	if (!variant_can(object) || variant_linked(object))
+		return (null);
+
+	const	key = model_key(object.fields.brand, object.fields.model);
+	const	root = type_root(object.type);
+
+	if (!key)
+		return (null);
+
+	return (
+		app.type_list.find(
+			function(type)
+			{
+				return (
+					!!type.meta.model &&
+					type.meta.variant_of === root &&
+					model_key(type.meta.model.brand, type.meta.model.model) === key
+				);
+			}
+		) || null
+	);
+}
+
+/* A VARIANT'S CHANGED META INTO THE PROJECT (types_load AFTERWARDS) */
+function
+	variant_meta_save(type, meta)
+{
+	app.doc.types[meta.id] = type_text(meta, {view: type.view, inner: type.inner});
+	types_load();
+}
+
+/* CABLE ENDS IN PORTS THE OBJECT DOES NOT HAVE NOW: PLUGGED INTO FREE ONES THAT FIT */
+function
+	variant_ports_fix(object)
+{
+	const	keys = ports_of(object).map(function(port) { return (port.key); });
+
+	app.doc.maps.forEach(
+		function(map)
+		{
+			const	mine = map.items.filter(function(item) { return (item.object === object.id); }).map(function(item) { return (item.id); });
+
+			map.links.forEach(
+				function(link)
+				{
+					var		loose = false;
+
+					["from", "to"].forEach(
+						function(end)
+						{
+							if (mine.indexOf(link[end]) >= 0 && link[end + "_port"] && keys.indexOf(link[end + "_port"]) < 0)
+							{
+								link[end + "_port"] = null;
+								loose = true;
+							}
+						}
+					);
+
+					if (loose)
+						link_ports_auto(link);
+				}
+			);
+		}
+	);
+}
+
+/* LINKS AN OBJECT TO A VARIANT: ITS OWN PORTS GO, ITS OWN COPIES OF THE VARIANT'S FILES TOO */
+function
+	variant_link(object, variant)
+{
+	const	shared = (variant.meta.photos || []).concat(variant.meta.files || []);
+
+	object.type = variant.meta.id;
+	object.photos = (object.photos || []).filter(function(id) { return (shared.indexOf(id) < 0); });
+	object.files = (object.files || []).filter(function(id) { return (shared.indexOf(id) < 0); });
+	delete object.ports;
+	delete object.ports_off;
+	delete object.variant_off;
+	variant_ports_fix(object);
+	object_note_history(object, "variant:" + local(variant.meta.name));
+}
+
+/*
+** UNLINKS AN OBJECT: BACK TO THE TYPE IT WAS MADE FROM, WITH ITS OWN COPY OF
+** THE VARIANT'S PHOTOS, FILES AND PORTS (THE SAME PORT KEYS, SO ITS CABLES
+** STAY WHERE THEY ARE). copy: A COPY FOR EXPORTING, NOTHING ELSE CHANGES.
+*/
+function
+	variant_unlink(object, copy)
+{
+	const	variant = variant_linked(object);
+
+	if (!variant)
+		return ;
+
+	const	from = variant.meta.from_type && app.types[variant.meta.from_type] ? variant.meta.from_type : type_root(object.type);
+	const	base = Array.isArray(type_of(from).meta.ports) ? type_of(from).meta.ports : [];
+	const	mine = Array.isArray(variant.meta.ports) ? variant.meta.ports : [];
+	const	own = [];
+	const	off = (variant.meta.ports_off || []).slice();
+
+	mine.forEach(
+		function(def)
+		{
+			if (!base.some(function(one) { return (one.id === def.id); }))
+				own.push(JSON.parse(JSON.stringify(def)));
+		}
+	);
+	base.forEach(
+		function(def)
+		{
+			const	same = mine.find(function(one) { return (one.id === def.id); });
+			const	have = same ? Math.max(1, Number(same.count) || 1) : 0;
+
+			for (var n = have + 1; n <= Math.max(1, Number(def.count) || 1); n++)
+				off.push(def.id + ":" + n);
+		}
+	);
+	object.type = from;
+	object.photos = unique_list((variant.meta.photos || []).concat(object.photos || []));
+	object.files = unique_list((variant.meta.files || []).concat(object.files || []));
+	object.ports = own;
+	object.ports_off = off;
+
+	if (!own.length)
+		delete object.ports;
+
+	if (!off.length)
+		delete object.ports_off;
+
+	if (copy)
+		return ;
+
+	object.variant_off = variant.meta.id;
+	variant_ports_fix(object);
+	object_note_history(object, "unlinked:" + local(variant.meta.name));
+}
+
+function
+	unique_list(list)
+{
+	return (list.filter(function(one, index) { return (list.indexOf(one) === index); }));
+}
+
+/* LINKS EVERY OBJECT THAT HAS A VARIANT BY ITS BRAND AND MODEL. HOW MANY */
+function
+	variant_auto()
+{
+	var		count = 0;
+
+	if (!app.doc || !app.type_list.some(function(type) { return (!!type.meta.model); }))
+		return (0);
+
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			const	object = app.doc.objects[id];
+			const	variant = variant_match(object);
+
+			if (!variant || object.variant_off === variant.meta.id)
+				return ;
+
+			variant_link(object, variant);
+			count++;
+		}
+	);
+	return (count);
+}
+
+/* AN OBJECT'S PHOTOS OR FILES (key): THE VARIANT'S FIRST, THEN ITS OWN */
+function
+	variant_list(object, key)
+{
+	const	variant = variant_linked(object);
+
+	return (unique_list((variant ? variant.meta[key] || [] : []).concat(object[key] || [])));
+}
+
+/* ADDS A PHOTO OR FILE: TO THE VARIANT WHEN IT IS LINKED (SO TO ALL OF THEM) */
+function
+	variant_list_add(object, key, file_id)
+{
+	const	variant = variant_linked(object);
+
+	if (!variant)
+	{
+		object[key] = (object[key] || []).concat([file_id]);
+		return ;
+	}
+
+	const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+	meta[key] = (meta[key] || []).concat([file_id]);
+	variant_meta_save(variant, meta);
+}
+
+/* TAKES A PHOTO OR FILE AWAY, FROM THE OBJECT AND FROM ITS VARIANT */
+function
+	variant_list_remove(object, key, file_id)
+{
+	const	variant = variant_linked(object);
+
+	object[key] = (object[key] || []).filter(function(id) { return (id !== file_id); });
+
+	if (variant && (variant.meta[key] || []).indexOf(file_id) >= 0)
+	{
+		const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+		meta[key] = meta[key].filter(function(id) { return (id !== file_id); });
+		variant_meta_save(variant, meta);
+	}
+}
+
+/*
+** A LINKED OBJECT AS IF IT WERE ON ITS OWN (A COPY, FOR EXPORTING): THE
+** PROJECT IT GOES TO LINKS IT AGAIN WHEN IT HAS THE SAME MODEL.
+*/
+function
+	variant_flat(object)
+{
+	const	copy = JSON.parse(JSON.stringify(object));
+
+	if (!variant_linked(object))
+		return (copy);
+
+	variant_unlink(copy, true);
+	return (copy);
 }
 
 /* THE BUILT-IN TYPES, THEN THE PROJECT'S OWN (WHICH MAY REPLACE ONE) */
@@ -1111,6 +1437,7 @@ function
 		history_keep();
 
 	work();
+	variant_auto();
 	mark_dirty();
 	render_all();
 }
@@ -1171,6 +1498,18 @@ function
 		{
 			if (entry.file)
 				used[entry.file] = true;
+		}
+	);
+	Object.keys(app.doc.types).forEach(
+		function(id)
+		{
+			const	type = app.types[id];
+
+			if (!type)
+				return ;
+
+			(type.meta.files || []).forEach(function(file) { used[file] = true; });
+			(type.meta.photos || []).forEach(function(file) { used[file] = true; });
 		}
 	);
 	return (Object.keys(used));

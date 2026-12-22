@@ -40,6 +40,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 - [The Project File](#the-project-file)
 - [Types](#types)
   - [Variants](#variants)
+    - [A Variant From a Device](#a-variant-from-a-device)
   - [The Type Editor](#the-type-editor)
   - [Actions](#actions)
 - [SCOPE](#scope)
@@ -139,7 +140,7 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 **Several object files dropped at once** stand side by side where they were dropped, in rows of up to six with room for their names, and stay selected.
 
-**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **The cable tool stays on** for the next cable (`ESC` or `V` stops it), and the panel shows the last cable to open it. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable.
+**Pick the cable before you draw it**: while the cable tool (`C`) is on, the right panel shows every plug, and new cables get the one picked there. **You draw it yourself, click by click**: click an object, click the map for every bend (the wire keeps following the mouse), click the other object to finish. **The cable tool stays on** for the next cable (`ESC` or `V` stops it), and the panel shows the last cable to open it. **Right click stops it where it is**: the cable stays with a loose end; click that end later to go on. When an object moves, only the piece up to its nearest bend follows. Hover a cable and it lights up from end to end. There are no dots on the bends: hover one and it shows. Drag it to move it (every cable meeting there moves with it), click it with the cable tool to start another cable from it, double click a cable to add a bend, right click a bend to remove it. **Give it a name** (right click > **Name the cable**, or double click its name) and the name stands on the cable. **Cables on one side of an object stand side by side**: each comes in straight at its own place, with its plug seen, instead of all meeting in one point. A last piece that runs along that side slides over to its place (only on the map; the bend you drew stays where it is).
 
 **Maps** on the left: one for the network, one per floor, one for the factories. A map's objects are the same objects everywhere: rename a PC on one map and it is renamed on all.
 
@@ -285,6 +286,19 @@ The built-in ones are in `TYPES\`. **Types** in the dock lists them; **Export** 
 ## Variants
 
 **Right click a type in Library** to see its variants: Printer has **HP printer**, **Brother printer** and **Label printer**. Drag one onto the map or double click it, the same as any type. A small number on a tile says how many variants it has, and a search finds them too.
+
+### A Variant From a Device
+
+I have twenty monitors of the same model. I don't want to put the same photos and manuals on each of them, so one of them becomes a variant and the others follow it.
+
+**Right click a device on the map > Add as variant.** The type editor opens with everything from it already filled in: its brand and model as the name, its picture, its fields, its ports (the ones you took away on it stay away), its photos and its files. Change what you want and press **Save to project**.
+
+* **It links by itself.** That device, and every other one of the same kind with **the same brand and model** (any case, any spaces), is linked to the variant. One scanned in later with SCOPE, imported, or typed in by hand links too. A new one from Library already has the brand and model in it.
+* **Linked ones share.** Their photos (with a small amber dot), files and ports come from the variant. A photo or file added on any of them goes to all of them, and a port taken away or added is taken away or added on all of them. Its own fields (serial number, IP, notes) stay its own.
+* **One click to unlink.** The device's head says **Linked**, with how many more there are, and has **Unlink** (or right click > **Unlink**). It keeps its own copy of the photos, files and ports, its cables stay plugged in, and it does not link itself to that variant again. **Link** brings it back.
+* **Not computers.** PCs, laptops and servers are never linked: two of one model still have different parts. People and groups neither.
+
+Exporting a linked device writes it on its own, with the photos, files and ports in it, so another project links it to its own variant of that model. Deleting the variant in **Types** unlinks its devices first.
 
 ## The Type Editor
 

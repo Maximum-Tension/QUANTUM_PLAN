@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -515,7 +515,23 @@ const	lang_table = {
 		1332: "Built with webview-c and the Microsoft Edge WebView2 loader. Cursors from Visual Universe.",
 		1333: "Source code on GitHub",
 		1334: "Help:",
-		1340: "Remove from the list (the file stays)"
+		1340: "Remove from the list (the file stays)",
+		1341: "Same model",
+		1342: "Brand",
+		1343: "Model",
+		1344: "Every object of this kind with this brand and model links to it and shares its photos ({0}), files ({1}) and ports.",
+		1345: "Add as variant",
+		1346: "{0} more with the same model linked.",
+		1347: "Linked to {0}",
+		1348: "Unlink",
+		1349: "{0} more",
+		1350: "It gets its own copy of the photos, files and ports",
+		1351: "Same model as {0}",
+		1352: "Link",
+		1353: "Shared by every {0}",
+		1354: "Linked to {0}",
+		1355: "Unlinked from {0}",
+		1356: "Linked"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1010,6 +1026,22 @@ const	lang_table = {
 		1332: "webview-c ve Microsoft Edge WebView2 yükleyicisi ile yapıldı. İmleçler Visual Universe'ten.",
 		1333: "GitHub'da kaynak kodu",
 		1334: "Yardım:",
-		1340: "Listeden kaldır (dosya kalır)"
+		1340: "Listeden kaldır (dosya kalır)",
+		1341: "Aynı model",
+		1342: "Marka",
+		1343: "Model",
+		1344: "Bu türden, bu marka ve modeldeki her nesne buna bağlanır; fotoğraflarını ({0}), dosyalarını ({1}) ve portlarını paylaşır.",
+		1345: "Varyant olarak ekle",
+		1346: "Aynı modelden {0} tane daha bağlandı.",
+		1347: "{0} ile bağlı",
+		1348: "Bağı kopar",
+		1349: "{0} tane daha",
+		1350: "Fotoğrafların, dosyaların ve portların kendi kopyası onda kalır",
+		1351: "{0} ile aynı model",
+		1352: "Bağla",
+		1353: "Her {0} ile paylaşılıyor",
+		1354: "{0} ile bağlandı",
+		1355: "{0} ile bağı koparıldı",
+		1356: "Bağlı"
 	} /* tr */
 };

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -512,6 +512,12 @@ function
 		head.appendChild(el("span", "pill", t(824)));
 
 	box.appendChild(head);
+
+	const	linking = variant_row(object);
+
+	if (linking)
+		box.appendChild(linking);
+
 	[
 		["web", object.fields.ip],
 		["inway", object.fields.hostname],
@@ -576,6 +582,55 @@ function
 		return ("mstsc /v:" + (action.target || "{ip|hostname}"));
 
 	return (action.run);
+}
+
+/* PORTS TAKEN AWAY COME BACK: ON THE OBJECT, AND ON ITS VARIANT */
+function
+	ports_back(object)
+{
+	const	variant = variant_linked(object);
+
+	delete object.ports_off;
+
+	if (variant && variant.meta.ports_off)
+	{
+		const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+		delete meta.ports_off;
+		variant_meta_save(variant, meta);
+	}
+}
+
+/*
+** THE LINK OF A DEVICE TO ITS VARIANT, UNDER ITS HEAD: LINKED (AND HOW MANY
+** MORE ARE), OR ONE CLICK TO LINK IT AGAIN.
+*/
+function
+	variant_row(object)
+{
+	const	variant = variant_linked(object);
+	const	match = variant ? null : variant_match(object);
+	const	row = el("div", "variant_row");
+
+	if (app.readonly || (!variant && !match))
+		return (null);
+
+	row.innerHTML = icon("link");
+
+	if (variant)
+	{
+		const	others = variant_objects(variant.meta.id).length - 1;
+		const	unlink = button("button small", "unlock", t(1348), function() { change(function() { variant_unlink(object); }); });
+
+		row.appendChild(el("span", null, t(1356) + (others > 0 ? " · " + t(1349, others) : ""))).title = t(1347, local(variant.meta.name));
+		unlink.title = t(1350);
+		row.appendChild(unlink);
+		return (row);
+	}
+
+	row.appendChild(el("span", null, t(1351, local(match.meta.name)))).title = t(1351, local(match.meta.name));
+	row.appendChild(button("button small", "link", t(1352), function() { change(function() { variant_link(object, match); }); }));
+	return (row);
 }
 
 /*
@@ -937,8 +992,11 @@ function
 		const	row = box.appendChild(el("div", "row end"));
 
 		/* PORTS TAKEN AWAY: THEY CAN COME BACK */
-		if (Array.isArray(object.ports_off) && object.ports_off.length)
-			row.appendChild(button("button", "undo", t(1321, object.ports_off.length), function() { change(function() { delete object.ports_off; }); }));
+		const	variant = variant_linked(object);
+		const	gone = (object.ports_off || []).length + (variant ? (variant.meta.ports_off || []).length : 0);
+
+		if (gone)
+			row.appendChild(button("button", "undo", t(1321, gone), function() { change(function() { ports_back(object); }); }));
 
 		row.appendChild(button("button", "plus", t(1213), function() { port_add_ask(object); }));
 	}
@@ -998,6 +1056,17 @@ function
 					change(
 						function()
 						{
+							const	variant = variant_linked(object);
+
+							if (variant)
+							{
+								const	meta = JSON.parse(JSON.stringify(variant.meta));
+
+								meta.ports = (Array.isArray(meta.ports) ? meta.ports : []).concat([def]);
+								variant_meta_save(variant, meta);
+								return ;
+							}
+
 							object.ports = Array.isArray(object.ports) ? object.ports : [];
 							object.ports.push(def);
 						}
@@ -1226,7 +1295,7 @@ async function
 		function()
 		{
 			app.doc.files[answer.data.id] = {id: answer.data.id, name: name, size: answer.data.size, added: now_text()};
-			object.photos = (object.photos || []).concat([answer.data.id]);
+			variant_list_add(object, "photos", answer.data.id);
 			object_note_history(object, "photo:" + name);
 		}
 	);
@@ -1278,7 +1347,7 @@ async function
 			run: function()
 			{
 				modal_close();
-				change(function() { object.photos = (object.photos || []).filter(function(id) { return (id !== file_id); }); });
+				change(function() { variant_list_remove(object, "photos", file_id); });
 			}
 		}])
 	});
@@ -1290,8 +1359,9 @@ function
 {
 	const	box = card(t(1160));
 	const	grid = el("div", "photo_grid");
+	const	variant = variant_linked(object);
 
-	(object.photos || []).forEach(
+	variant_list(object, "photos").forEach(
 		function(file_id)
 		{
 			const	thumb = el("button", "photo_thumb");
@@ -1302,6 +1372,14 @@ function
 			thumb.appendChild(picture);
 			photo_url(file_id).then(function(url) { if (url) picture.src = url; });
 			thumb.addEventListener("click", function() { photo_show(object, file_id); });
+
+			/* SHARED BY EVERY ONE OF THIS MODEL */
+			if (variant && (variant.meta.photos || []).indexOf(file_id) >= 0)
+			{
+				thumb.classList.add("shared");
+				thumb.title = t(1353, local(variant.meta.name));
+			}
+
 			grid.appendChild(thumb);
 		}
 	);
@@ -1325,22 +1403,23 @@ function
 	const	box = card(t(833));
 	const	list = el("div", "stack");
 
-	(object.files || []).forEach(
+	variant_list(object, "files").forEach(
 		function(file_id)
 		{
 			const	file = app.doc.files[file_id];
 			const	row = el("div", "file_row");
+			const	variant = variant_linked(object);
 
 			if (!file)
 				return ;
 
-			row.innerHTML = icon("file");
+			row.innerHTML = icon(variant && (variant.meta.files || []).indexOf(file_id) >= 0 ? "link" : "file");
 			row.appendChild(el("span", null, file.name));
 			row.appendChild(el("small", null, size_text(file.size)));
 			row.appendChild(button("icon_button small", "down", null, function() { file_save_out(file_id); }));
 
 			if (!app.readonly)
-				row.appendChild(button("icon_button small", "trash", null, function() { change(function() { object.files = object.files.filter(function(id) { return (id !== file_id); }); }); }));
+				row.appendChild(button("icon_button small", "trash", null, function() { change(function() { variant_list_remove(object, "files", file_id); }); }));
 
 			list.appendChild(row);
 		}
@@ -1376,6 +1455,10 @@ function
 				text = t(837, local(type_of(text.slice(6)).meta.name));
 			else if (text.indexOf("file:") === 0)
 				text = t(838, text.slice(5));
+			else if (text.indexOf("variant:") === 0)
+				text = t(1354, text.slice(8));
+			else if (text.indexOf("unlinked:") === 0)
+				text = t(1355, text.slice(9));
 
 			row.appendChild(el("b", null, text));
 			row.appendChild(el("small", null, date_text(entry.at) + " " + new Date(entry.at).toLocaleTimeString(app.lang === "tr" ? "tr-TR" : "en-GB", {hour: "2-digit", minute: "2-digit"})));
@@ -2046,8 +2129,7 @@ async function
 
 			if (object)
 			{
-				object.files = object.files || [];
-				object.files.push(answer.data.id);
+				variant_list_add(object, "files", answer.data.id);
 				object_note_history(object, "file:" + answer.data.name);
 			}
 		}
