@@ -3735,6 +3735,21 @@ function
 	return (box);
 }
 
+/* A FILE KEPT IN THE PROJECT ({id, name, size}) AS ONE OF THE MODEL'S PHOTOS OR FILES (key) */
+function
+	te_model_add(file, key)
+{
+	const	te = app.te;
+
+	if (!te || !te.meta.model)
+		return ;
+
+	te_keep();
+	te.added[file.id] = file;
+	te.meta[key] = (te.meta[key] || []).concat([file.id]);
+	te_model_refresh();
+}
+
 /* THE MODEL'S PHOTOS AND FILES (DRIVERS, MANUALS): EVERY LINKED DEVICE SHOWS THEM */
 function
 	te_model_files(meta)
@@ -3751,6 +3766,9 @@ function
 
 	meta.photos = Array.isArray(meta.photos) ? meta.photos : [];
 	meta.files = Array.isArray(meta.files) ? meta.files : [];
+
+	/* PICTURES AND FILES DROPPED FROM EXPLORER, OR A PICTURE PASTED, COME HERE (files_dropped, photo_paste) */
+	part.dataset.drop = "te_model";
 	part.appendChild(el("b", "small", t(1160)));
 	part.appendChild(
 		photo_strip(

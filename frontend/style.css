@@ -1091,6 +1091,28 @@ select.input option
 	stroke-dasharray: 8 5;
 }
 
+/* THE CABLES OF WHAT IS SELECTED: THICKER, GLOWING IN THEIR OWN COLOUR; THE OTHERS STEP BACK */
+.link
+{
+	transition: opacity 0.18s;
+}
+
+.link.linked path.link_line
+{
+	      filter: drop-shadow(0 0 2.5px var(--cable, #7C8190));
+	stroke-width: calc(var(--cable_w, 1.4) + 1.1);
+}
+
+.link.linked .plug_end
+{
+	filter: drop-shadow(0 0 2px var(--cable, #7C8190));
+}
+
+.focus .link:not(.linked):not(.selected)
+{
+	opacity: 0.25;
+}
+
 .link.selected path.link_line
 {
 	      stroke: var(--blue);
@@ -1580,6 +1602,14 @@ svg.plug
 	       display: flex;
 	    margin-top: 16px;
 	flex-direction: column;
+}
+
+.te_model_files.drop_here
+{
+	       outline: 2px dashed var(--accent);
+	    background: var(--accent_dim);
+	 border-radius: 12px;
+	outline-offset: 4px;
 }
 
 .te_model_files > b:not(:first-child)

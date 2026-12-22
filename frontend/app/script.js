@@ -569,11 +569,30 @@ async function
 	drop_start();
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
+	/* CTRL + C ON THE MAP: THE MARK OF WHAT WAS COPIED GOES ON WINDOWS' CLIPBOARD (copy_selection) */
+	document.addEventListener(
+		"copy",
+		function(event)
+		{
+			if (typing(event) || !app.copy_pending || !event.clipboardData)
+				return ;
+
+			event.clipboardData.setData("text/plain", app.copy_pending);
+			event.preventDefault();
+			app.copy_pending = null;
+		}
+	);
 	document.addEventListener(
 		"paste",
 		function(event)
 		{
+			const	text = event.clipboardData ? event.clipboardData.getData("text/plain") : "";
+
 			if (typing(event) || !app.doc)
+				return ;
+
+			/* WHAT WAS COPIED ON THE MAP: IT IS PASTED (THE KEY ALREADY ASKED FOR THAT) */
+			if (text.indexOf(CLIP_MARK) === 0)
 				return ;
 
 			if (photo_paste(event))

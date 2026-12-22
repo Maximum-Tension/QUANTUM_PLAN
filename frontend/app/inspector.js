@@ -1183,11 +1183,18 @@ async function
 	picture_store_pick()
 {
 	const	path = await window.qp.browse("open", t(1161));
-	const	types = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp"};
 
 	if (!path)
 		return (null);
 
+	return (await picture_store_path(path));
+}
+
+/* THE SAME FROM A PATH (A PICTURE DROPPED FROM EXPLORER) */
+async function
+	picture_store_path(path)
+{
+	const	types = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp"};
 	const	read = await call("disk.read_picture", {path: path});
 
 	if (!read.ok)
@@ -1196,7 +1203,14 @@ async function
 		return (null);
 	}
 
-	const	small = await photo_shrink(read.data, types[path.split(".").pop().toLowerCase()] || "image/jpeg");
+	return (await picture_store_data(read.data, types[path.split(".").pop().toLowerCase()] || "image/jpeg", path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "")));
+}
+
+/* THE SAME FROM A PICTURE ITSELF (BASE64, PASTED) */
+async function
+	picture_store_data(data, mime, base)
+{
+	const	small = await photo_shrink(data, mime);
 
 	if (!small)
 	{
@@ -1204,7 +1218,7 @@ async function
 		return (null);
 	}
 
-	const	name = path.split(/[\\/]/).pop().replace(/\.[^.]+$/, "") + ".jpg";
+	const	name = base + ".jpg";
 	const	answer = await call("file.add_data", {name: name, data: small});
 
 	if (!answer.ok)
@@ -1769,21 +1783,35 @@ function
 function
 	photo_paste(event)
 {
-	const	object = photo_target();
+	const	editor = app.te && app.te.meta.model ? app.te : null;
+	const	object = editor ? null : photo_target();
 	const	items = event.clipboardData ? Array.prototype.slice.call(event.clipboardData.items || []) : [];
 	const	item = items.find(function(one) { return (one.kind === "file" && /^image\//.test(one.type)); });
 
-	if (!object || !item || app.readonly)
+	if ((!object && !editor) || !item || app.readonly)
 		return (false);
 
 	const	blob = item.getAsFile();
 	const	reader = new FileReader();
+	const	base = t(1357) + " " + date_text(now_text()).replace(/[^0-9A-Za-z]+/g, "-");
 
-	reader.onload = function()
+	reader.onload = async function()
 	{
 		const	text = String(reader.result);
+		const	data = text.slice(text.indexOf(",") + 1);
 
-		photo_add_data(object, text.slice(text.indexOf(",") + 1), item.type, t(1357) + " " + date_text(now_text()).replace(/[^0-9A-Za-z]+/g, "-"));
+		/* THE VARIANT EDITOR IS OPEN: A PHOTO OF THE MODEL */
+		if (editor)
+		{
+			const	file = await picture_store_data(data, item.type, base);
+
+			if (file && app.te === editor)
+				te_model_add(file, "photos");
+
+			return ;
+		}
+
+		photo_add_data(object, data, item.type, base);
 	};
 	reader.readAsDataURL(blob);
 	return (true);

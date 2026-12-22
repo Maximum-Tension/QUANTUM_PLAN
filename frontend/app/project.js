@@ -639,6 +639,21 @@ async function
 	send("win:close");
 }
 
+/* A FILE KEPT IN THE PROJECT FROM A PATH, AS IT IS: {id, name, size} OR null */
+async function
+	te_file_store_path(path)
+{
+	const	answer = await call("file.add", {path: path});
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return (null);
+	}
+
+	return ({id: answer.data.id, name: answer.data.name, size: answer.data.size, added: now_text()});
+}
+
 /* FILES DROPPED FROM EXPLORER: A PROJECT TO OPEN, A TYPE, OR FILES TO ADD */
 async function
 	files_dropped(paths)
@@ -654,6 +669,30 @@ async function
 
 	if (app.readonly)
 		return ;
+
+	/*
+	** THE VARIANT EDITOR IS OPEN: PICTURES ARE THE MODEL'S PHOTOS, ANY OTHER
+	** FILE ONE OF ITS FILES (A TYPE WITHOUT A MODEL TAKES NONE).
+	*/
+	if (app.te)
+	{
+		const	editor = app.te;
+
+		app.drop_card = null;
+
+		if (!editor.meta.model)
+			return ;
+
+		for (const path of paths)
+		{
+			const	file = /\.(jpe?g|png|webp|bmp|gif)$/i.test(path) ? await picture_store_path(path) : await te_file_store_path(path);
+
+			if (file && app.te === editor)
+				te_model_add(file, /\.(jpe?g|png|webp|bmp|gif)$/i.test(path) ? "photos" : "files");
+		}
+
+		return ;
+	}
 
 	/* DROPPED ON AN OBJECT'S PHOTOS OR FILES CARD: THEY ARE ITS (A PICTURE ON PHOTOS IS A PHOTO) */
 	const	card = app.drop_card && Date.now() - app.drop_card.time < 3000 ? app.drop_card : null;

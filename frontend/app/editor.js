@@ -380,12 +380,14 @@ function
 		icon_node.dataset.type = art.key;
 	}
 
+	const	name = object_map_name(object);
+
 	label.setAttribute("x", item.w / 2);
 	label.setAttribute("y", item.h + 16);
 	label.setAttribute("font-size", 12);
-	label.textContent = object_label(object);
+	label.textContent = name;
 	sub.setAttribute("x", item.w / 2);
-	sub.setAttribute("y", item.h + 30);
+	sub.setAttribute("y", item.h + (name ? 30 : 16));
 	sub.setAttribute("font-size", 10.5);
 	sub.textContent = object ? object_sub(object) : "";
 }
@@ -558,6 +560,29 @@ function
 */
 const	LABEL_ROOM = 24; /* HOW FAR AN OBJECT'S NAME REACHES UNDER IT (ITS IP LINE: 12 MORE) */
 
+/*
+** THE NAME UNDER AN OBJECT ON THE MAP: THE ONE IT WAS GIVEN, ELSE ITS
+** HOSTNAME. NONE: NOTHING STANDS UNDER IT (NOT ITS TYPE'S NAME).
+*/
+function
+	object_map_name(object)
+{
+	if (!object)
+		return ("");
+
+	return (object.name || (object.fields && object.fields.hostname) || "");
+}
+
+/* HOW FAR ITS NAME AND IP LINE REACH UNDER AN OBJECT: NOTHING WITHOUT THEM */
+function
+	label_room(item)
+{
+	const	object = item.kind === "object" ? object_of(item.object) : null;
+	const	lines = object ? (object_map_name(object) ? 1 : 0) + (object_sub(object) ? 1 : 0) : 0;
+
+	return (lines ? LABEL_ROOM + (lines - 1) * 12 : 0);
+}
+
 function
 	edge_point(item, tx, ty)
 {
@@ -568,8 +593,7 @@ function
 	const	left = item.x - 6;
 	const	right = item.x + item.w + 6;
 	const	top = item.y - 6;
-	const	object = item.kind === "object" ? object_of(item.object) : null;
-	const	bottom = item.y + item.h + 6 + (object ? (object_sub(object) ? LABEL_ROOM + 12 : LABEL_ROOM) : 0);
+	const	bottom = item.y + item.h + 6 + label_room(item);
 
 	if (dx === 0 && dy === 0)
 		return ({x: cx, y: cy});
@@ -800,8 +824,7 @@ function
 	const	places = ends.map(function(one, n) { return (start + span / 2 + (n - (ends.length - 1) / 2) * gap); });
 	const	turns = ends.map(function(one, n) { return (Math.abs(one.at - places[n]) < 0.5 ? 0 : (one.at < places[n] ? -1 : 1)); });
 	const	at = places[index];
-	const	object = object_of(item.object);
-	const	bottom = item.y + item.h + 6 + (object ? (object_sub(object) ? LABEL_ROOM + 12 : LABEL_ROOM) : 0);
+	const	bottom = item.y + item.h + 6 + label_room(item);
 	var		rank = 0;
 
 	/*
@@ -922,7 +945,7 @@ function
 	const	label = group.children[4];
 
 	group.style.display = "";
-	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (connector_of(link.kind).line ? " line_" + connector_of(link.kind).line : "") + (ed.link === link.id ? " selected" : ""));
+	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (connector_of(link.kind).line ? " line_" + connector_of(link.kind).line : "") + (ed.link === link.id ? " selected" : "") + (link_touches_selection(link) ? " linked" : ""));
 
 	/* A CABLE OF A KIND MADE IN THE PROJECT: ITS OWN COLOUR */
 	if (connector_of(link.kind).custom)
@@ -960,6 +983,13 @@ function
 	}
 	else
 		label.style.display = "none";
+}
+
+/* DOES A CABLE END ON SOMETHING SELECTED (ITS CABLES LIGHT UP, THE OTHERS FADE) */
+function
+	link_touches_selection(link)
+{
+	return (ed.selection.length > 0 && (ed.selection.indexOf(link.from) >= 0 || ed.selection.indexOf(link.to) >= 0));
 }
 
 /*
@@ -1091,6 +1121,9 @@ function
 			seen_links[link.id] = true;
 		}
 	);
+
+	/* SOMETHING SELECTED WITH CABLES: THE OTHER CABLES STEP BACK */
+	layer_links.classList.toggle("focus", map.links.some(link_touches_selection));
 	Object.keys(ed.link_nodes).forEach(
 		function(id)
 		{
@@ -2335,7 +2368,22 @@ function
 		links: JSON.parse(JSON.stringify(map.links.filter(function(link) { return (ids.indexOf(link.from) >= 0 && ids.indexOf(link.to) >= 0); }))),
 		objects: items.filter(function(item) { return (item.kind === "object"); }).map(function(item) { return (JSON.parse(JSON.stringify(object_of(item.object)))); })
 	};
+
+	/*
+	** WINDOWS' CLIPBOARD GETS A MARK TOO: A PICTURE COPIED EARLIER IS NOT
+	** ON IT ANY MORE, SO CTRL + V PASTES THESE, NOT THAT PICTURE AS A PHOTO.
+	*/
+	ed.clipboard.mark = CLIP_MARK + uid();
+	app.copy_pending = ed.clipboard.mark;
+
+	try
+	{
+		navigator.clipboard.writeText(ed.clipboard.mark).catch(function() {});
+	}
+	catch (error) {}
 }
+
+const	CLIP_MARK = "quantum-plan:items:";
 
 /* PASTES WHAT WAS COPIED, AT THE MOUSE (OR NEXT TO WHERE IT WAS) */
 function
