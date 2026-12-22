@@ -173,7 +173,58 @@ function
 		return ({ok: false, code: code, error: text});
 	}
 
+	/*
+	** THE SESSION FOLDER, PRETENDED: ITS FILES IN localStorage, SO TWO TABS OF
+	** THE PREVIEW ARE TWO PCS ON ONE SHARE. A CHANGE IN ONE TAB IS A
+	** "session" EVENT IN THE OTHER (THE STORAGE EVENT).
+	*/
+	const	session_key = "qp_session_";
+	const	session_names = function()
+	{
+		return (Object.keys(localStorage).filter(function(key) { return (key.indexOf(session_key) === 0); }).map(function(key) { return (key.slice(session_key.length)); }));
+	};
+
+	window.addEventListener(
+		"storage",
+		function(event)
+		{
+			if (event.key && event.key.indexOf(session_key) === 0 && bridge.listeners.session)
+				bridge.listeners.session(null);
+		}
+	);
+
 	const	commands = {
+		"session.join": function()
+		{
+			return (ok({watch: true}));
+		},
+		"session.put": function(args)
+		{
+			localStorage.setItem(session_key + args.name, JSON.stringify({text: args.text, time: Date.now()}));
+			return (ok(true));
+		},
+		"session.get": function(args)
+		{
+			const	one = localStorage.getItem(session_key + args.name);
+
+			if (!one)
+				return (fail("gone", "No such session file"));
+
+			return (ok(JSON.parse(one).text));
+		},
+		"session.list": function()
+		{
+			return (ok(session_names().map(function(name) { return ({name: name, time: JSON.parse(localStorage.getItem(session_key + name)).time}); })));
+		},
+		"session.drop": function(args)
+		{
+			localStorage.removeItem(session_key + args.name);
+			return (ok(true));
+		},
+		"session.leave": function()
+		{
+			return (ok(true));
+		},
 		"project.create": function(args)
 		{
 			const	files = read("files", {});

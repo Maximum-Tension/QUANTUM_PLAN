@@ -594,7 +594,9 @@ const	lang_table = {
 		1417: "Drawn cursor",
 		1418: "The app's own cursor, which turns with what it points at. Off: Windows' cursors.",
 		1419: "Cursor swing",
-		1420: "The cursor swings a little as it moves, like hanging from its tip."
+		1420: "The cursor swings a little as it moves, like hanging from its tip.",
+		1421: "Connection lost: the shared folder can not be reached. You can go on working here.",
+		1422: "{0} here"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1168,6 +1170,8 @@ const	lang_table = {
 		1417: "Çizilen imleç",
 		1418: "Uygulamanın kendi imleci, işaret ettiği şeyle döner. Kapalı: Windows'un imleçleri.",
 		1419: "İmleç sallanması",
-		1420: "İmleç hareket ederken ucundan asılı gibi hafifçe sallanır."
+		1420: "İmleç hareket ederken ucundan asılı gibi hafifçe sallanır.",
+		1421: "Bağlantı koptu: paylaşılan klasöre ulaşılamıyor. Burada çalışmaya devam edebilirsiniz.",
+		1422: "{0} kişi burada"
 	} /* tr */
 };

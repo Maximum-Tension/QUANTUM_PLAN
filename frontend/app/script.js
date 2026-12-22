@@ -203,6 +203,7 @@ function
 	listen("session_lock", project_lock);
 	listen("close_request", window_close);
 	listen("dropped", files_dropped);
+	listen("session", session_changed);
 }
 
 /* ***************************** KEYBOARD ******************************* */

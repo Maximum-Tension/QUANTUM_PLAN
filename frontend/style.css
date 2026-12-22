@@ -1091,6 +1091,95 @@ select.input option
 	stroke-dasharray: 8 5;
 }
 
+/* WORKING TOGETHER: THE OTHERS' CURSORS WITH THEIR PC'S NAME, AND WHAT THEY PICKED */
+.peer_layer
+{
+	         inset: 0;
+	       z-index: 6;
+	      overflow: hidden;
+	      position: absolute;
+	pointer-events: none;
+}
+
+.peer_cursor
+{
+	        top: 0;
+	       left: 0;
+	   position: absolute;
+	 transition: transform 0.13s linear;
+	will-change: transform;
+}
+
+.peer_art
+{
+	   position: absolute;
+	  transform: scale(1.4);
+	line-height: 0;
+}
+
+.peer_name
+{
+	          top: 20px;
+	         left: 18px;
+	        color: #16161A;
+	      padding: 2px 7px;
+	     position: absolute;
+	    font-size: 11.5px;
+	   background: var(--peer);
+	   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+	  font-weight: 700;
+	  white-space: nowrap;
+	border-radius: 6px;
+}
+
+.peer_sel
+{
+	       border: 1.5px solid var(--peer);
+	     position: absolute;
+	   box-shadow: 0 0 0 3px color-mix(in srgb, var(--peer) 22%, transparent);
+	border-radius: 7px;
+}
+
+/* THE SHARE CAN NOT BE REACHED: A BAR AT THE TOP */
+.session_lost
+{
+	          top: 14px;
+	         left: 50%;
+	        color: #16161A;
+	      z-index: 3000;
+	      padding: 8px 16px;
+	     position: fixed;
+	    font-size: 13px;
+	    transform: translateX(-50%);
+	   background: #FF9F43;
+	   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+	  font-weight: 600;
+	border-radius: 999px;
+}
+
+/* IN THE TITLE BAR: WHO ELSE IS HERE */
+.session_count
+{
+	        gap: 3px;
+	      color: var(--muted);
+	    display: inline-flex;
+	  font-size: 12px;
+	margin-left: 10px;
+	align-items: center;
+}
+
+.session_count i
+{
+	        width: 8px;
+	       height: 8px;
+	border-radius: 50%;
+}
+
+.session_count span
+{
+	margin-left: 4px;
+}
+
 /* THE CABLES OF WHAT IS SELECTED: THICKER, GLOWING IN THEIR OWN COLOUR; THE OTHERS STEP BACK */
 .link
 {

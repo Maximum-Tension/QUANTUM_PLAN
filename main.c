@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -251,6 +251,21 @@ struct S_WV2_MESSAGE_ARGS_2
 {
 	const S_WV2_MESSAGE_ARGS_2_VTBL	*lpVtbl;
 };
+
+/* THE SESSION FOLDER CHANGED: THE PAGE LOOKS (ON THE UI THREAD) */
+static void
+	LOCALFUNCTION__EMIT_SESSION(struct webview *WINDOW, void *ARGUMENT)
+{
+	(void)ARGUMENT;
+	webview_emit(WINDOW, "session", "null");
+}
+
+/* CALLED ON THE SESSION WATCH'S THREAD (SESSION.H) */
+static void
+	LOCALFUNCTION__SESSION_CHANGED(void)
+{
+	webview_dispatch(&G_WINDOW, &LOCALFUNCTION__EMIT_SESSION, NULL);
+}
 
 /* RUNS ON THE UI THREAD AFTER THE EVENT HANDLER HAS RETURNED */
 static void
@@ -1294,6 +1309,7 @@ int
 
 	webview_set_glass_dark(1);
 	webview_prefer_transparent(1);
+	G_SESSION_CHANGED = &LOCALFUNCTION__SESSION_CHANGED;
 	STATUS = webview_init(&G_WINDOW);
 
 	if (STATUS != 0)

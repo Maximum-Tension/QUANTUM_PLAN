@@ -161,6 +161,9 @@ function
 	zoom_value.textContent = Math.round(z * 100) + "%";
 	ed.cams[app.map_id] = {x: ed.cam.x, y: ed.cam.y, z: z};
 	overlay_draw();
+
+	/* THE OTHERS' CURSORS STAY ON THEIR SPOT OF THE MAP */
+	session_draw();
 }
 
 /* ZOOMS BY FACTOR, KEEPING THE SCREEN POINT WHERE IT IS */
@@ -1995,6 +1998,9 @@ function
 	map_draw();
 	layers_draw();
 	inspector_draw();
+
+	/* THE OTHERS SEE WHAT WE PICKED */
+	session_cursor_send();
 }
 
 /* AFTER UNDO, A MAP CHANGE OR A DELETE: ONLY WHAT STILL EXISTS */

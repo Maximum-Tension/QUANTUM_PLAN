@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/21 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -66,6 +66,15 @@
 #include "SETTINGS.H"
 /******* "^^^^^^^^^^"
  * static int	SETTINGS_PAGE_SET(const char *);
+ */
+#include "SESSION.H"
+/******* "^^^^^^^^^"
+ * static char	*SESSION_JOIN(wv_value *);
+ * static char	*SESSION_PUT(wv_value *);
+ * static char	*SESSION_GET(wv_value *);
+ * static char	*SESSION_LIST(wv_value *);
+ * static char	*SESSION_DROP(wv_value *);
+ * static char	*SESSION_LEAVE(wv_value *);
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
@@ -146,6 +155,12 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{ "disk.write_text", &DISK_WRITE_TEXT },
 	{ "disk.write_base64", &DISK_WRITE_BASE64 },
 	{ "disk.read_text", &DISK_READ_TEXT },
+	{ "session.join", &SESSION_JOIN },
+	{ "session.put", &SESSION_PUT },
+	{ "session.get", &SESSION_GET },
+	{ "session.list", &SESSION_LIST },
+	{ "session.drop", &SESSION_DROP },
+	{ "session.leave", &SESSION_LEAVE },
 	{ "settings.page", &LOCALFUNCTION__SETTINGS_PAGE },
 	{ "app.icon", &LOCALFUNCTION__APP_ICON },
 	{ NULL, NULL }

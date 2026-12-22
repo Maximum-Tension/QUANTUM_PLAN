@@ -188,6 +188,14 @@ Every object has **Photos**: pictures of the device itself. **A photo is made sm
 
 **`CTRL` + `V` pastes a picture** from the clipboard (a screenshot, a copied image) as a photo of the selected object, or of the one whose window is open. **`CTRL` + `C` on the map wins over an older picture**: it also takes the place of what was on Windows' clipboard, so the next `CTRL` + `V` pastes the copied objects; copy a new picture and it is a photo again.
 
+## Working Together
+
+**Open the same project from a shared folder on more PCs at once, and you see each other.** Every one's **cursor** moves on the map with **its PC's name** beside it, in its own colour (the same cursor it shows: an arrow, a hand, a move ...), and what it has **selected** is outlined in that colour. The title bar says how many are here (their PC names on hover).
+
+There is no server: the people meet in a hidden folder next to the project, `.NAME.qplan.png.session`, where each one keeps two small files (who it is, where its cursor is) and reads the others'. Windows says at once when one changes, so it works anywhere the share works, other subnets and a VPN too. Someone who closes the project leaves; one that goes quiet for 12 seconds is gone. When the shared folder can not be reached, **Connection lost** shows at the top and work goes on.
+
+> **Next:** editing together (every one's changes merged, the one with the lock saves, the lock passes on by itself), a direct fast connection between the PCs when the firewall lets it, and passwords that can only view.
+
 ## Objects In And Out
 
 Right click objects > **Export as file**: each one becomes `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.

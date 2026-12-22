@@ -479,6 +479,468 @@ function
 
 	if (app.readonly)
 		toast(t(726));
+
+	session_start();
+}
+
+/* ************************** WORKING TOGETHER ************************** */
+
+/*
+** PEOPLE WITH THE SAME PROJECT OPEN MEET IN ITS SESSION FOLDER ON THE SHARE
+** (SESSION.H). EACH ONE KEEPS TWO SMALL FILES THERE:
+**   <ID>.who   {id, host, user, color, map, readonly}   EVERY 3 SECONDS
+**   <ID>.cur   {map, x, y, kind, sel}                   AS ITS MOUSE MOVES
+** THE OTHERS READ THEM (THE FOLDER'S WATCH SAYS WHEN, ELSE EVERY SECOND)
+** AND DRAW THEIR CURSORS WITH THEIR PC'S NAME. ONE WHOSE .who STOPS
+** CHANGING FOR 12 SECONDS IS GONE. WRITES THAT FAIL: "CONNECTION LOST".
+*/
+const	SESSION = {
+	on: false,
+	me: null,
+	peers: {},
+	seen: {},
+	heart: 0,
+	poll: 0,
+	wait: 0,
+	sent: "",
+	send_at: 0,
+	send_timer: 0,
+	failed: 0,
+	cursor: null,
+	layer: null
+};
+const	SESSION_COLORS = ["#F5B731", "#4AA3FF", "#FF7A6B", "#7ED957", "#B98CFF", "#3DD6C3", "#FF9F43", "#F368E0"];
+const	SESSION_GONE = 12000; /* MS WITHOUT A HEARTBEAT */
+
+/* OUR NAME IN THE FOLDER: THE PC'S NAME AND A FEW RANDOM LETTERS (TWO WINDOWS ON ONE PC DIFFER) */
+function
+	session_id()
+{
+	const	host = String((app.state && app.state.computer) || "PC").replace(/[^A-Za-z0-9_-]+/g, "").slice(0, 30) || "PC";
+
+	return (host + "-" + Math.random().toString(36).slice(2, 6));
+}
+
+/* A COLOUR OF ITS OWN FOR EACH ONE, FROM ITS NAME */
+function
+	session_color(id)
+{
+	var		hash = 0;
+
+	for (var at = 0; at < id.length; at++)
+		hash = (hash * 31 + id.charCodeAt(at)) >>> 0;
+
+	return (SESSION_COLORS[hash % SESSION_COLORS.length]);
+}
+
+async function
+	session_start()
+{
+	session_stop();
+
+	const	answer = await call("session.join", {});
+
+	if (!answer.ok || !app.doc)
+		return ;
+
+	SESSION.on = true;
+	SESSION.me = {id: session_id(), host: (app.state && app.state.computer) || "PC", user: (app.state && app.state.user) || "", readonly: !!app.readonly};
+	SESSION.me.color = session_color(SESSION.me.id);
+	SESSION.peers = {};
+	SESSION.seen = {};
+	session_heartbeat();
+	SESSION.heart = setInterval(session_heartbeat, 3000);
+	SESSION.poll = setInterval(session_read, answer.data && answer.data.watch ? 2000 : 1000);
+	session_read();
+}
+
+/* LEAVING: OUR FILES GO, THE WATCH STOPS, THEIR CURSORS GO */
+async function
+	session_stop()
+{
+	const	me = SESSION.me;
+
+	clearInterval(SESSION.heart);
+	clearInterval(SESSION.poll);
+	clearTimeout(SESSION.send_timer);
+
+	if (!SESSION.on)
+		return ;
+
+	SESSION.on = false;
+	SESSION.me = null;
+	SESSION.peers = {};
+	session_draw();
+	session_lost(false);
+
+	if (me)
+	{
+		await call("session.drop", {name: me.id + ".who"});
+		await call("session.drop", {name: me.id + ".cur"});
+	}
+
+	await call("session.leave", {});
+}
+
+/* WRITES ONE OF OUR FILES; TWO FAILING IN A ROW: THE SHARE CAN NOT BE REACHED */
+async function
+	session_put(name, data)
+{
+	const	answer = await call("session.put", {name: name, text: JSON.stringify(data)});
+
+	SESSION.failed = answer.ok ? 0 : SESSION.failed + 1;
+	session_lost(SESSION.failed >= 2);
+	return (answer.ok);
+}
+
+/* EVERY 3 SECONDS: WE ARE STILL HERE (AND ON WHICH MAP) */
+function
+	session_heartbeat()
+{
+	if (!SESSION.on || !app.doc)
+		return ;
+
+	SESSION.me.map = app.map_id;
+	SESSION.me.at = Date.now();
+	session_put(SESSION.me.id + ".who", SESSION.me);
+}
+
+/* OUR CURSOR (MAP POINT AND ITS KIND) AND WHAT WE HAVE SELECTED, AT MOST 8 TIMES A SECOND */
+function
+	session_cursor_send()
+{
+	clearTimeout(SESSION.send_timer);
+
+	if (!SESSION.on || !app.doc)
+		return ;
+
+	const	wait = 125 - (Date.now() - SESSION.send_at);
+
+	if (wait > 0)
+	{
+		SESSION.send_timer = setTimeout(session_cursor_send, wait);
+		return ;
+	}
+
+	const	data = {
+		map: app.view === "map" ? app.map_id : null,
+		x: SESSION.cursor ? Math.round(SESSION.cursor.x * 10) / 10 : null,
+		y: SESSION.cursor ? Math.round(SESSION.cursor.y * 10) / 10 : null,
+		kind: SESSION.cursor ? SESSION.cursor.kind : "default",
+		sel: app.view === "map" ? ed.selection.slice(0, 50) : []
+	};
+	const	text = JSON.stringify(data);
+
+	if (text === SESSION.sent)
+		return ;
+
+	SESSION.sent = text;
+	SESSION.send_at = Date.now();
+	session_put(SESSION.me.id + ".cur", data);
+}
+
+/* THE MOUSE ON THE MAP: WHERE, AND WHICH CURSOR IT SHOWS (ITS CSS KEYWORD) */
+function
+	session_mouse(event)
+{
+	if (!SESSION.on)
+		return ;
+
+	SESSION.cursor = event.type === "pointerleave" ? null : Object.assign(to_world(screen_point(event)), {kind: session_cursor_kind()});
+	session_cursor_send();
+}
+
+/*
+** WHICH CURSOR THE MAP SHOWS NOW, AS A CSS KEYWORD: THE MAP SETS IT (A TOOL,
+** A HANDLE UNDER THE MOUSE); THE DRAWN CURSOR HIDES THE REAL ONE, SO IT IS
+** READ FROM THE MAP, NOT FROM THE PAGE.
+*/
+function
+	session_cursor_kind()
+{
+	const	inline = String(viewport.style.cursor || "").split(",").pop().trim();
+
+	if (ed.gesture && ed.gesture.kind === "pan")
+		return ("grabbing");
+
+	if (viewport.classList.contains("panning"))
+		return ("grabbing");
+
+	if (inline && inline !== "none" && inline.indexOf("url(") < 0)
+		return (inline);
+
+	if (viewport.classList.contains("tool_hand") || ed.space)
+		return ("grab");
+
+	if (ed.tool === "text")
+		return ("text");
+
+	if (["room", "line", "pencil", "link"].indexOf(ed.tool) >= 0)
+		return ("crosshair");
+
+	return ("default");
+}
+
+/* THE SESSION FOLDER CHANGED (OR IT IS TIME TO LOOK): WHAT THE OTHERS WROTE */
+function
+	session_changed()
+{
+	clearTimeout(SESSION.wait);
+	SESSION.wait = setTimeout(session_read, 40);
+}
+
+async function
+	session_read()
+{
+	if (!SESSION.on)
+		return ;
+
+	const	answer = await call("session.list", {});
+	const	now = Date.now();
+
+	if (!answer.ok || !SESSION.on)
+	{
+		SESSION.failed++;
+		session_lost(SESSION.failed >= 2);
+		return ;
+	}
+
+	for (const file of answer.data)
+	{
+		const	dot = file.name.lastIndexOf(".");
+		const	id = file.name.slice(0, dot);
+		const	kind = file.name.slice(dot + 1);
+
+		if (id === SESSION.me.id || (kind !== "who" && kind !== "cur") || SESSION.seen[file.name] === file.time)
+			continue ;
+
+		const	got = await call("session.get", {name: file.name});
+		var		data = null;
+
+		SESSION.seen[file.name] = file.time;
+
+		try
+		{
+			data = got.ok ? JSON.parse(got.data) : null;
+		}
+		catch (error) {}
+
+		if (!data || !SESSION.on)
+			continue ;
+
+		SESSION.peers[id] = SESSION.peers[id] || {id: id, alive: now};
+		SESSION.peers[id][kind] = data;
+
+		if (kind === "who")
+			SESSION.peers[id].alive = now;
+	}
+
+	/* GONE: NO HEARTBEAT FOR A WHILE, OR ITS FILE IS NOT THERE ANY MORE */
+	Object.keys(SESSION.peers).forEach(
+		function(id)
+		{
+			const	here = answer.data.some(function(file) { return (file.name === id + ".who"); });
+
+			if (!here || now - SESSION.peers[id].alive > SESSION_GONE)
+				delete SESSION.peers[id];
+		}
+	);
+	session_draw();
+}
+
+/* THE BAR AT THE TOP: THE SHARE CAN NOT BE REACHED (WORK GOES ON HERE) */
+function
+	session_lost(on)
+{
+	var		bar = DOM.GET.ID("session_lost");
+
+	if (!on)
+	{
+		if (bar)
+			bar.remove();
+
+		return ;
+	}
+
+	if (bar)
+		return ;
+
+	bar = el("div", "session_lost", t(1421));
+	bar.id = "session_lost";
+	document.body.appendChild(bar);
+}
+
+/*
+** THE OTHERS ON THIS MAP: THEIR CURSOR (THE SAME ART AS OURS: AN ARROW, A
+** HAND, A MOVE ...) WITH THEIR PC'S NAME, AND WHAT THEY HAVE SELECTED, IN
+** THEIR COLOUR. CALLED AGAIN WHEN THE VIEW MOVES.
+*/
+function
+	session_draw()
+{
+	const	layer = session_layer();
+	const	keep = {};
+
+	if (!layer)
+		return ;
+
+	Object.keys(SESSION.peers).forEach(
+		function(id)
+		{
+			const	peer = SESSION.peers[id];
+			const	who = peer.who || {};
+			const	cur = peer.cur;
+			const	color = who.color || session_color(id);
+			const	here = !!cur && cur.map === app.map_id && app.view === "map";
+
+			if (!here)
+				return ;
+
+			/* THEIR CURSOR */
+			if (cur.x !== null && cur.y !== null)
+			{
+				var		node = layer.querySelector("[data-peer=\"" + id + "\"]");
+				const	at = to_screen({x: cur.x, y: cur.y});
+
+				if (!node)
+				{
+					node = el("div", "peer_cursor");
+					node.dataset.peer = id;
+					node.appendChild(el("div", "peer_art"));
+					node.appendChild(el("span", "peer_name"));
+					layer.appendChild(node);
+				}
+
+				if (node.dataset.kind !== cur.kind)
+				{
+					const	art = session_cursor_art(cur.kind);
+
+					node.dataset.kind = cur.kind;
+					node.firstChild.innerHTML = art.svg;
+					node.firstChild.style.left = -art.x + "px";
+					node.firstChild.style.top = -art.y + "px";
+
+					/* A LITTLE BIGGER THAN OUR OWN, AROUND ITS TIP */
+					node.firstChild.style.transformOrigin = art.x + "px " + art.y + "px";
+				}
+
+				node.lastChild.textContent = who.host || id;
+				node.style.setProperty("--peer", color);
+				node.style.transform = "translate(" + Math.round(at.x) + "px, " + Math.round(at.y) + "px)";
+				keep["c:" + id] = true;
+			}
+
+			/* WHAT THEY HAVE SELECTED */
+			(cur.sel || []).forEach(
+				function(item_id)
+				{
+					const	item = item_of(item_id);
+					var		box_node = layer.querySelector("[data-peer-sel=\"" + id + ":" + item_id + "\"]");
+
+					if (!item)
+						return ;
+
+					const	box = screen_box(item_box(item));
+
+					if (!box_node)
+					{
+						box_node = el("div", "peer_sel");
+						box_node.dataset.peerSel = id + ":" + item_id;
+						layer.appendChild(box_node);
+					}
+
+					box_node.style.setProperty("--peer", color);
+					box_node.style.left = (box.x - 3) + "px";
+					box_node.style.top = (box.y - 3) + "px";
+					box_node.style.width = (box.w + 6) + "px";
+					box_node.style.height = (box.h + 6) + "px";
+					keep["s:" + id + ":" + item_id] = true;
+				}
+			);
+		}
+	);
+
+	/* THE ONES THAT LEFT OR WENT TO ANOTHER MAP */
+	layer.querySelectorAll("[data-peer]").forEach(function(node) { if (!keep["c:" + node.dataset.peer]) node.remove(); });
+	layer.querySelectorAll("[data-peer-sel]").forEach(function(node) { if (!keep["s:" + node.dataset.peerSel]) node.remove(); });
+	session_count_draw();
+}
+
+/* THE LAYER OVER THE MAP THAT HOLDS THEIR CURSORS (MADE ONCE) */
+function
+	session_layer()
+{
+	if (SESSION.layer && SESSION.layer.isConnected)
+		return (SESSION.layer);
+
+	if (typeof(viewport) === "undefined" || !viewport)
+		return (null);
+
+	SESSION.layer = el("div", "peer_layer");
+	viewport.appendChild(SESSION.layer);
+	viewport.addEventListener("pointermove", session_mouse);
+	viewport.addEventListener("pointerleave", session_mouse);
+	return (SESSION.layer);
+}
+
+/* A CURSOR'S ART FOR ITS CSS KEYWORD: THE DRAWN CURSOR'S OWN, ELSE A PLAIN ARROW */
+function
+	session_cursor_art(kind)
+{
+	const	pick = typeof(CURSOR_KEYWORDS) !== "undefined" ? CURSOR_KEYWORDS[kind] || CURSOR_KEYWORDS["default"] : null;
+	const	art = pick && typeof(cursor_turned) === "function" ? cursor_turned(Array.isArray(pick) ? pick[0] : pick, Array.isArray(pick) ? pick[1] : 0) : null;
+
+	/*
+	** ITS BODY TAKES THEIR COLOUR AND ITS EDGE GOES DARK (THE ART IS A BLACK
+	** BODY WITH A WHITE EDGE): A YELLOW ARROW WITH A NAME BESIDE IT.
+	*/
+	if (art && art.src && art.src.indexOf("<svg") >= 0)
+	{
+		const	svg = art.src
+			.replace(/fill="(black|#000|#000000|white|#fff|#ffffff)"/gi, "fill=\"var(--peer)\" style=\"fill: var(--peer)\"")
+			.replace(/stroke="(white|#fff|#ffffff|black|#000|#000000)"/gi, "stroke=\"#16161A\"")
+			.replace(/stroke-width="0?\.\d+"/g, "stroke-width=\"1.1\"");
+
+		return ({svg: svg, x: art.x, y: art.y, w: art.w, h: art.h});
+	}
+
+	return ({svg: "<svg width=\"22\" height=\"22\" viewBox=\"0 0 22 22\"><path d=\"M3 2l14 8-6 1.5L8 18z\" fill=\"var(--peer)\" stroke=\"#1B1B1F\" stroke-width=\"1.5\" stroke-linejoin=\"round\"/></svg>", x: 3, y: 2, w: 22, h: 22});
+}
+
+/* IN THE TITLE BAR: HOW MANY ARE HERE, THEIR PC NAMES ON HOVER */
+function
+	session_count_draw()
+{
+	const	ids = Object.keys(SESSION.peers);
+	var		chip = DOM.GET.ID("session_count");
+
+	if (!ids.length || !SESSION.on)
+	{
+		if (chip)
+			chip.remove();
+
+		return ;
+	}
+
+	if (!chip)
+	{
+		chip = el("span", "session_count");
+		chip.id = "session_count";
+		DOM.GET.ID("project_name").insertAdjacentElement("afterend", chip);
+	}
+
+	chip.innerHTML = "";
+	ids.forEach(
+		function(id)
+		{
+			const	dot = el("i");
+
+			dot.style.background = (SESSION.peers[id].who || {}).color || session_color(id);
+			chip.appendChild(dot);
+		}
+	);
+	chip.appendChild(el("span", null, t(1422, ids.length + 1)));
+	chip.title = ids.map(function(id) { return ((SESSION.peers[id].who || {}).host || id); }).join("\n");
 }
 
 /* ******************************* SAVING ******************************* */
@@ -590,6 +1052,7 @@ async function
 
 	/* THE PROJECT'S SETTINGS GO WITH IT (THE APP'S TOO: THE START COMES BACK) */
 	settings_close(true);
+	await session_stop();
 	await call("project.close", {});
 	app.doc = null;
 	app.path = null;
