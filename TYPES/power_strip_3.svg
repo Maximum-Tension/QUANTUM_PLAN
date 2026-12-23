@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "power_strip_3",
+ "name": {"en": "3-way extension cord", "tr": "Üçlü uzatma kablosu"},
+ "category": "furniture",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "length", "label": {"en": "Cord length", "tr": "Kablo uzunluğu"}, "type": "text"},
+  {"key": "switch", "label": {"en": "Has a switch", "tr": "Anahtarlı"}, "type": "select", "options": ["Yes", "No"]},
+  {"key": "surge", "label": {"en": "Surge protection", "tr": "Aşırı gerilim korumalı"}, "type": "select", "options": ["Yes", "No"]},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "variant_of": "power_strip",
+ "ports": [
+  {"id": "plug", "connector": "schuko", "dir": "in", "count": 1, "label": {"en": "Plug", "tr": "Fiş"}},
+  {"id": "socket", "connector": "schuko", "dir": "out", "count": 3, "label": {"en": "Socket", "tr": "Priz"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="4" y="16" width="44" height="18" rx="6"/>
+  <circle cx="13" cy="25" r="5"/><circle cx="11.2" cy="25" r="1" style="fill: currentColor; stroke: none"/><circle cx="14.8" cy="25" r="1" style="fill: currentColor; stroke: none"/><circle cx="26" cy="25" r="5"/><circle cx="24.2" cy="25" r="1" style="fill: currentColor; stroke: none"/><circle cx="27.8" cy="25" r="1" style="fill: currentColor; stroke: none"/><circle cx="39" cy="25" r="5"/><circle cx="37.2" cy="25" r="1" style="fill: currentColor; stroke: none"/><circle cx="40.8" cy="25" r="1" style="fill: currentColor; stroke: none"/>
+  <path d="M48 25h4c9 0 9 12 1 14s-38-2-38 7c0 6 8 6 16 6h6" style="stroke: var(--qp_accent, #F5B731)"/>
+  <path d="M37 47h9v10h-9z"/><path d="M46 50h5M46 54h5"/>
+ </g>
+</svg>

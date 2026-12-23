@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/20 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -100,10 +100,10 @@ typedef struct S_SCOPE_COMMAND
 }	S_SCOPE_COMMAND;
 
 static const S_SCOPE_COMMAND	G_COMMANDS[] = {
-	{ "scope.scan", &SCAN_RUN },
-	{ "scope.export", &EXPORT_RUN },
-	{ "scope.file", &EXPORT_FILE_INFO },
-	{ NULL, NULL }
+	{"scope.scan", &SCAN_RUN},
+	{"scope.export", &EXPORT_RUN},
+	{"scope.file", &EXPORT_FILE_INFO},
+	{NULL, NULL}
 };
 
 typedef struct S_CALL

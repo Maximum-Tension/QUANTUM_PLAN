@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "splitter",
+ "name": {"en": "Splitter (3-way plug)", "tr": "Çoklayıcı (üçlü priz)"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "plug", "connector": "schuko", "dir": "in", "count": 1, "label": {"en": "Plug", "tr": "Fiş"}},
+  {"id": "socket", "connector": "schuko", "dir": "out", "count": 3, "label": {"en": "Socket", "tr": "Priz"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M32 6c14 0 26 11 26 25 0 9-6 15-14 17l-4 1v3H24v-3l-4-1C12 46 6 40 6 31 6 17 18 6 32 6z"/>
+  <circle cx="32" cy="17" r="6"/><circle cx="30.2" cy="17" r="1" style="fill: currentColor; stroke: none"/><circle cx="33.8" cy="17" r="1" style="fill: currentColor; stroke: none"/><circle cx="19" cy="34" r="6"/><circle cx="17.2" cy="34" r="1" style="fill: currentColor; stroke: none"/><circle cx="20.8" cy="34" r="1" style="fill: currentColor; stroke: none"/><circle cx="45" cy="34" r="6"/><circle cx="43.2" cy="34" r="1" style="fill: currentColor; stroke: none"/><circle cx="46.8" cy="34" r="1" style="fill: currentColor; stroke: none"/>
+  <path d="M28 52v7M36 52v7" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

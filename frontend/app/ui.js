@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -173,6 +173,15 @@ function
 		box.appendChild(foot);
 	}
 
+	/* OVER THE OBJECT WINDOW: IT COMES BACK WHEN THIS ONE CLOSES */
+	if (!modal_layer.hidden && modal_layer.querySelector(".object_modal") && options.class_name !== "object_modal")
+		options.back = object_window_where();
+	else if (!modal_layer.hidden && modal_stack.length)
+		options.back = modal_stack[modal_stack.length - 1].back;
+	else if (modal_open.waiting)
+		options.back = modal_open.waiting;
+
+	modal_open.waiting = null;
 	modal_layer.innerHTML = "";
 	modal_layer.appendChild(box);
 	modal_layer.hidden = false;
@@ -181,7 +190,7 @@ function
 	const	first = box.querySelector("input, textarea, select");
 
 	if (first)
-		setTimeout(function() { first.focus(); }, 20);
+		setTimeout(function() { first.focus({preventScroll: true}); }, 20);
 
 	return (box);
 }
@@ -196,6 +205,24 @@ function
 
 	if (options && options.on_close)
 		options.on_close();
+
+	/* NOT AT ONCE: ANOTHER QUESTION MAY FOLLOW THIS ONE (IT TAKES waiting OVER) */
+	if (options && options.back)
+	{
+		modal_open.waiting = options.back;
+		setTimeout(
+			function()
+			{
+				const	back = modal_open.waiting;
+
+				modal_open.waiting = null;
+
+				if (back)
+					object_window_back(back);
+			},
+			0
+		);
+	}
 }
 
 function

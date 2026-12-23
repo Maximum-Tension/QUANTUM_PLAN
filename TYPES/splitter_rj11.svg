@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "splitter_rj11",
+ "name": {"en": "Phone splitter (RJ11)", "tr": "Telefon çoklayıcı (RJ11)"},
+ "category": "devices",
+ "placeable": true,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "variant_of": "splitter",
+ "ports": [
+  {"id": "in", "connector": "rj11", "dir": "both", "count": 1, "label": {"en": "Line", "tr": "Hat"}},
+  {"id": "out", "connector": "rj11", "dir": "both", "count": 2, "label": {"en": "Out", "tr": "Çıkış"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 27h10v7h-2v2.5h-6V34h-2z" stroke-width="1.8"/><path d="M6 29v2.5M8 29v2.5M10 29v2.5" stroke-width="1.2"/>
+  <path d="M15 32h17"/>
+  <path d="M32 32C40 32 38 21 48 21M32 32C40 32 38 43 48 43" style="stroke: var(--qp_accent, #F5B731)"/>
+  <circle cx="32" cy="32" r="4" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <g transform="translate(0 -11)"><path d="M51 27h10v7h-2v2.5h-6V34h-2z" stroke-width="1.8"/><path d="M54 29v2.5M56 29v2.5M58 29v2.5" stroke-width="1.2"/></g><g transform="translate(0 11)"><path d="M51 27h10v7h-2v2.5h-6V34h-2z" stroke-width="1.8"/><path d="M54 29v2.5M56 29v2.5M58 29v2.5" stroke-width="1.2"/></g>
+  <text x="26" y="54" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="700" style="fill: currentColor; stroke: none">RJ11</text>
+ </g>
+</svg>

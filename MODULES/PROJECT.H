@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -208,6 +208,7 @@ typedef struct S_PROJECT
 	int					READONLY;
 	int					GUEST; /* EDITS WITH OTHERS; ONE OF THEM SAVES */
 	int					LOCKED; /* THE .lock FILE IS OURS */
+	int					UNTITLED; /* NOT SAVED ANYWHERE YET: A TEMPORARY FILE */
 	WCHAR				PATH[1024];
 	unsigned char		HEAD[PROJECT_HEAD]; /* MAGIC, VERSION, FLAGS, ID */
 	unsigned char		KEY[CRYPTO_KEY]; /* THE PROJECT KEY, WHEN PROTECTED */
@@ -2295,12 +2296,100 @@ static void
 	InitializeCriticalSection(&G_PROJECT.LOCK);
 }
 
+/*
+ * A NEW PROJECT HAS NO NAME YET, BUT PHOTOS AND FILES ALREADY GO INTO IT: IT IS
+ * A FILE IN THE USER'S OWN %TEMP%\QUANTUM_PLAN_NEW UNTIL ITS FIRST SAVE
+ * (project.place), AND IS DELETED WHEN IT IS CLOSED WITHOUT ONE. ONES LEFT BY
+ * A CRASH GO AFTER A DAY. 1 = PATH IS A NEW NAME THERE.
+ */
+static int
+	LOCALFUNCTION__UNTITLED_PATH(WCHAR *PATH, size_t CAP)
+{
+	unsigned char		ID[PROJECT_ID];
+	char				ID_TEXT[PROJECT_ID * 2 + 1];
+	WCHAR				DIR[MAX_PATH + 32];
+	WCHAR				OLD[MAX_PATH * 2 + 40];
+	WIN32_FIND_DATAW	FOUND;
+	HANDLE				FIND;
+	FILETIME			NOW;
+	DWORD				LENGTH;
+
+	LENGTH = GetTempPathW(MAX_PATH + 1, DIR);
+
+	if ((LENGTH == 0) || (LENGTH > MAX_PATH))
+		return (0);
+
+	wcscat(DIR, L"QUANTUM_PLAN_NEW");
+	CreateDirectoryW(DIR, NULL);
+	_snwprintf(OLD, MAX_PATH * 2 + 40, L"%ls\\*.qplan.png*", DIR);
+	FIND = FindFirstFileW(OLD, &FOUND);
+
+	if (FIND != INVALID_HANDLE_VALUE)
+	{
+		GetSystemTimeAsFileTime(&NOW);
+
+		do
+		{
+			ULARGE_INTEGER	A;
+			ULARGE_INTEGER	B;
+
+			A.LowPart = NOW.dwLowDateTime;
+			A.HighPart = NOW.dwHighDateTime;
+			B.LowPart = FOUND.ftLastWriteTime.dwLowDateTime;
+			B.HighPart = FOUND.ftLastWriteTime.dwHighDateTime;
+
+			/* 100 NS STEPS: A DAY. ONE STILL OPEN HAS ITS .lock, WHICH STAYS */
+			if (A.QuadPart > B.QuadPart + 864000000000ULL)
+			{
+				WCHAR	LOCK[MAX_PATH * 2 + 48];
+				char	*THEIRS;
+
+				_snwprintf(
+					OLD,
+					MAX_PATH * 2 + 40,
+					L"%ls\\%ls",
+					DIR,
+					FOUND.cFileName
+				);
+				_snwprintf(LOCK, MAX_PATH * 2 + 48, L"%ls.lock", OLD);
+
+				THEIRS = LOCALFUNCTION__LOCK_READ(LOCK);
+
+				if (
+					(THEIRS == NULL) ||
+					LOCALFUNCTION__LOCK_MINE_OR_STALE(THEIRS)
+				)
+				{
+					DeleteFileW(LOCK);
+					DeleteFileW(OLD);
+				}
+
+				free(THEIRS);
+			}
+		}
+		while (FindNextFileW(FIND, &FOUND));
+
+		FindClose(FIND);
+	}
+
+	if (!CRYPTO_RANDOM(ID, PROJECT_ID))
+		return (0);
+
+	LOCALFUNCTION__ID_TEXT(ID, ID_TEXT);
+	return (_snwprintf(PATH, CAP, L"%ls\\%hs.qplan.png", DIR, ID_TEXT) > 0);
+}
+
 /* FORGETS THE KEY AND GIVES THE LOCK BACK. THE CALLER HOLDS G_PROJECT.LOCK */
 static void
 	LOCALFUNCTION__FORGET(void)
 {
 	if (G_PROJECT.OPEN && G_PROJECT.LOCKED)
 		LOCALFUNCTION__LOCK_FREE(G_PROJECT.PATH);
+
+	if (G_PROJECT.OPEN && G_PROJECT.UNTITLED)
+		DeleteFileW(G_PROJECT.PATH);
+
+	G_PROJECT.UNTITLED = 0;
 
 	CRYPTO_WIPE(G_PROJECT.KEY, sizeof(G_PROJECT.KEY));
 	CRYPTO_WIPE(G_PROJECT.SLOTS, sizeof(G_PROJECT.SLOTS));
@@ -2313,7 +2402,7 @@ static void
 	G_PROJECT.PATH[0] = L'\0';
 }
 
-/* {open, path, readonly, guest, locked, protected, unlocked_by} */
+/* {open, path, readonly, guest, locked, untitled, protected, unlocked_by} */
 static void
 	LOCALFUNCTION__STATE(S_JSON *JSON)
 {
@@ -2333,6 +2422,8 @@ static void
 	JSON_BOOL(JSON, G_PROJECT.GUEST);
 	JSON_KEY(JSON, "locked");
 	JSON_BOOL(JSON, G_PROJECT.LOCKED);
+	JSON_KEY(JSON, "untitled");
+	JSON_BOOL(JSON, G_PROJECT.UNTITLED);
 	JSON_KEY(JSON, "protected");
 	JSON_BOOL(
 		JSON,
@@ -2354,17 +2445,35 @@ static void
 	HOW->SLOT_COUNT = G_PROJECT.SLOT_COUNT;
 }
 
-/* project.create {path, doc, preview}: A NEW FILE, NOT PROTECTED, OPEN */
+/*
+ * project.create {path, doc, preview}: A NEW FILE, NOT PROTECTED, OPEN.
+ * {untitled: true} INSTEAD OF A PATH: IT HAS NO PLACE YET (project.place)
+ */
 static char *
 	PROJECT_CREATE(wv_value *ARGS)
 {
 	const char	*DOC;
 	WCHAR		*PATH;
 	char		*HOLDER;
+	int			UNTITLED;
 	S_WRITE		HOW;
 	S_JSON		JSON;
 
-	PATH = ARG_WIDE(ARGS, "path");
+	UNTITLED = wv_bool(wv_get(ARGS, "untitled"));
+
+	if (UNTITLED)
+	{
+		PATH = (WCHAR *)malloc(1000 * sizeof(WCHAR));
+
+		if ((PATH != NULL) && !LOCALFUNCTION__UNTITLED_PATH(PATH, 1000))
+		{
+			free(PATH);
+			return (ANSWER_FAIL_WINDOWS("write", "Create", GetLastError()));
+		}
+	}
+	else
+		PATH = ARG_WIDE(ARGS, "path");
+
 	DOC = ARG_STRING(ARGS, "doc");
 
 	if ((PATH == NULL) || (wcslen(PATH) >= 1000) || (DOC == NULL))
@@ -2409,6 +2518,7 @@ static char *
 	G_PROJECT.OPEN = 1;
 	G_PROJECT.UNLOCKED_BY = "plain";
 	G_PROJECT.LOCKED = LOCALFUNCTION__LOCK_TAKE(PATH, 1, &HOLDER);
+	G_PROJECT.UNTITLED = UNTITLED;
 	free(HOLDER);
 	JSON_INIT(&JSON);
 	LOCALFUNCTION__STATE(&JSON);
@@ -2742,7 +2852,7 @@ static char *
 
 	EnterCriticalSection(&G_PROJECT.LOCK);
 	LOCALFUNCTION__HOW_NOW(&HOW);
-	ANSWER = LOCALFUNCTION__SAVE(ARGS, &HOW, 1);
+	ANSWER = LOCALFUNCTION__SAVE(ARGS, &HOW, !G_PROJECT.UNTITLED);
 
 	if (ANSWER != NULL)
 	{
@@ -2754,6 +2864,73 @@ static char *
 	LOCALFUNCTION__STATE(&JSON);
 	LeaveCriticalSection(&G_PROJECT.LOCK);
 	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * project.place {path}: THE FIRST SAVE OF A NEW PROJECT: THE FILE (SAVED WITH
+ * project.save JUST BEFORE) GOES TO PATH, AND THE PROJECT IS THAT ONE FROM NOW
+ * ON. A PROJECT ALREADY THERE THAT SOMEONE HAS OPEN IS NOT WRITTEN OVER
+ * (code "locked"). WHEN IT FAILS IT IS STILL OPEN, STILL WITHOUT A PLACE.
+ */
+static char *
+	PROJECT_PLACE(wv_value *ARGS)
+{
+	WCHAR	*PATH;
+	WCHAR	*TEMP;
+	char	*HOLDER;
+	char	*ANSWER;
+	S_JSON	JSON;
+
+	PATH = ARG_WIDE(ARGS, "path");
+
+	if ((PATH == NULL) || (PATH[0] == L'\0') || (wcslen(PATH) >= 1000))
+	{
+		free(PATH);
+		return (ANSWER_FAIL("args", "Where to?"));
+	}
+
+	ANSWER = NULL;
+	HOLDER = NULL;
+	TEMP = LOCALFUNCTION__PATH_PLUS(PATH, L".saving");
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if (!G_PROJECT.OPEN || !G_PROJECT.UNTITLED || (TEMP == NULL))
+		ANSWER = ANSWER_FAIL("args", "This project has a place already");
+	else if (!LOCALFUNCTION__LOCK_TAKE(PATH, 0, &HOLDER))
+	{
+		/* NOBODY HAS IT: THE FOLDER CANNOT BE WRITTEN TO */
+		if (HOLDER == NULL)
+			ANSWER = ANSWER_FAIL_WINDOWS("write", "Save", GetLastError());
+		else
+			ANSWER = LOCALFUNCTION__ANSWER_LOCKED(HOLDER);
+	}
+	else if (
+		!CopyFileW(G_PROJECT.PATH, TEMP, FALSE) ||
+		!LOCALFUNCTION__FILE_SWAP(TEMP, PATH, MOVEFILE_WRITE_THROUGH)
+	)
+	{
+		ANSWER = ANSWER_FAIL_WINDOWS("write", "Save", GetLastError());
+		DeleteFileW(TEMP);
+		LOCALFUNCTION__LOCK_FREE(PATH);
+	}
+
+	if (ANSWER == NULL)
+	{
+		LOCALFUNCTION__LOCK_FREE(G_PROJECT.PATH);
+		DeleteFileW(G_PROJECT.PATH);
+		wcscpy(G_PROJECT.PATH, PATH);
+		G_PROJECT.UNTITLED = 0;
+		G_PROJECT.LOCKED = 1;
+		JSON_INIT(&JSON);
+		LOCALFUNCTION__STATE(&JSON);
+		ANSWER = ANSWER_OK_JSON(&JSON);
+	}
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
+	free(HOLDER);
+	free(TEMP);
+	free(PATH);
+	return (ANSWER);
 }
 
 /*

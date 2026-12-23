@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2832,20 +2832,20 @@ html[data-maximized="1"] .start
 
 .start_card
 {
-	       position: relative;
-	backdrop-filter: blur(18px);
+	           width: 460px;
+	          border: 1px solid var(--line_hi);
+	         padding: 30px;
+	         --faint: var(--muted); /* THE SMALL TEXT STAYS READABLE OVER THE LIGHT */
+	        position: relative;
+	      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+	   border-radius: 26px;
+	 backdrop-filter: blur(30px);
+	background-color: #17171C75;
 }
 
-.start_card
+html[data-theme="light"] .start_card
 {
-	        width: 460px;
-	       border: 1px solid var(--line_hi);
-	      padding: 30px;
-	   background: 
-		radial-gradient(500px 260px at 110% -20%, rgba(245, 160, 60, 0.22), transparent 70%),
-		var(--panel);
-	   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-	border-radius: 26px;
+	background-color: #FFFFFF75;
 }
 
 .start_brand
@@ -5062,4 +5062,715 @@ html[data-alpha="0"] .modal_layer
 {
 	  min-width: 0;
 	white-space: nowrap;
+}
+
+/* "EXPORT AS" AT THE TOP OF AN OBJECT'S WINDOW */
+.crumbs .export_button
+{
+	          gap: 7px;
+	       border: 1px solid var(--line);
+	      display: inline-flex;
+	      padding: 6px 12px;
+	    font-size: 12.5px;
+	  align-items: center;
+	  margin-left: auto;
+	border-radius: 10px;
+}
+
+.crumbs .export_button .icon
+{
+	 width: 15px;
+	height: 15px;
+}
+
+/* THE START MOVES: ITS CARD COMES UP, ITS LINES FOLLOW ONE AFTER THE OTHER */
+.start:not(.leaving) .start_card
+{
+	animation: start_card_in 0.55s cubic-bezier(.22, .7, .2, 1) both;
+}
+
+.start_card
+{
+	overflow: hidden;
+}
+
+.start.leaving
+{
+	       opacity: 0;
+	     transform: scale(1.03);
+	    transition: opacity 0.36s ease, transform 0.36s cubic-bezier(.4, 0, .8, .4);
+	pointer-events: none;
+}
+
+.start.leaving .start_card
+{
+	 transform: translateY(-14px) scale(0.98);
+	transition: transform 0.36s cubic-bezier(.4, 0, .8, .4);
+}
+
+@-webkit-keyframes start_card_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(22px) scale(0.97);
+	}
+}
+
+@-moz-keyframes start_card_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(22px) scale(0.97);
+	}
+}
+
+@-o-keyframes start_card_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(22px) scale(0.97);
+	}
+}
+
+@keyframes start_card_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(22px) scale(0.97);
+	}
+}
+
+#start_body > *
+{
+	animation: start_line_in 0.42s cubic-bezier(.22, .7, .2, 1) backwards;
+}
+
+#start_body > *:nth-child(2)
+{
+	animation-delay: 0.05s;
+}
+
+#start_body > *:nth-child(3)
+{
+	animation-delay: 0.1s;
+}
+
+#start_body > *:nth-child(4)
+{
+	animation-delay: 0.14s;
+}
+
+#start_body > *:nth-child(5)
+{
+	animation-delay: 0.18s;
+}
+
+#start_body > *:nth-child(6)
+{
+	animation-delay: 0.22s;
+}
+
+#start_body > *:nth-child(n + 7)
+{
+	animation-delay: 0.26s;
+}
+
+@-webkit-keyframes start_line_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@-moz-keyframes start_line_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@-o-keyframes start_line_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@keyframes start_line_in
+{
+	from
+	{
+		  opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+.start_ghost
+{
+	          left: 30px;
+	         right: 30px;
+	      position: absolute;
+	     animation: start_ghost_out 0.24s ease forwards;
+	pointer-events: none;
+}
+
+@-webkit-keyframes start_ghost_out
+{
+	to
+	{
+		  opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+@-moz-keyframes start_ghost_out
+{
+	to
+	{
+		  opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+@-o-keyframes start_ghost_out
+{
+	to
+	{
+		  opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+@keyframes start_ghost_out
+{
+	to
+	{
+		  opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+/* UNDER THE MOUSE: A LINE LIFTS, ITS ICON ANSWERS, A SHINE CROSSES IT */
+.start_card .button.wide,
+.recent_row
+{
+	  position: relative;
+	  overflow: hidden;
+	transition: transform 0.22s cubic-bezier(.22, .7, .2, 1), border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.start_card .button.wide::after,
+.recent_row::after
+{
+	         inset: 0;
+	       content: "";
+	      position: absolute;
+	     transform: translateX(-110%);
+	    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.16) 50%, transparent 65%);
+	pointer-events: none;
+}
+
+.start_card .button.wide:hover,
+.start_card .button.wide:focus-visible
+{
+	 transform: translateY(-2px);
+	box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+}
+
+.start_card .button.primary.wide:hover,
+.start_card .button.primary.wide:focus-visible
+{
+	box-shadow: 0 8px 26px rgba(245, 183, 49, 0.38);
+}
+
+.start_card .button.wide:hover::after,
+.recent_row:hover::after
+{
+	 transform: translateX(110%);
+	transition: transform 0.65s ease;
+}
+
+.start_card .button.wide:active
+{
+	          transform: translateY(0) scale(0.985);
+	transition-duration: 0.08s;
+}
+
+.start_card .button.wide .icon
+{
+	transition: transform 0.35s cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.start_card .button.wide:hover .icon
+{
+	transform: scale(1.18);
+}
+
+.start_card .button.primary.wide:hover .icon
+{
+	transform: rotate(90deg) scale(1.12);
+}
+
+.recent_row:hover
+{
+	   transform: translateX(5px);
+	border-color: rgba(245, 183, 49, 0.55);
+}
+
+.recent_row:active
+{
+	          transform: translateX(5px) scale(0.988);
+	transition-duration: 0.08s;
+}
+
+.recent_icon
+{
+	transition: transform 0.35s cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.recent_row:hover .recent_icon
+{
+	transform: scale(1.14) rotate(-3deg);
+}
+
+.recent_forget
+{
+	   opacity: 0;
+	 transform: translateX(6px);
+	transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.recent_row:hover .recent_forget,
+.recent_forget:focus-visible
+{
+	  opacity: 1;
+	transform: none;
+}
+
+.start_brand .brand_mark
+{
+	transition: transform 0.5s cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.start_brand:hover .brand_mark
+{
+	transform: rotate(-6deg) scale(1.08);
+}
+
+/* THE STILL PICTURE IN THE PLACE OF THE FLOW */
+img.start_bg
+{
+	object-fit: cover;
+}
+
+/* ONE OBJECT ALONE: ITS WINDOW IS THE APP */
+html[data-viewer="1"] .dock,
+html[data-viewer="1"] .title_search
+{
+	visibility: hidden;
+}
+
+html[data-viewer="1"] .title_bar ~ *:not(.start):not(.toasts)
+{
+	visibility: hidden;
+}
+
+html[data-viewer="1"] .modal_layer
+{
+	                    top: calc(var(--edge) + 46px);
+	 border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+html[data-viewer="1"][data-maximized="1"] .modal_layer,
+html[data-viewer="1"][data-alpha="0"] .modal_layer
+{
+	top: 46px;
+}
+
+html[data-viewer="1"] .object_modal
+{
+	        width: 100%;
+	       height: 100%;
+	       border: 0;
+	    max-width: none;
+	   max-height: none;
+	   border-top: 1px solid var(--line);
+	   background: transparent;
+	   box-shadow: none;
+	border-radius: 0;
+}
+
+html[data-viewer="1"] .modal_layer:has(.object_modal)
+{
+	background: transparent;
+}
+
+html[data-viewer="1"] .object_modal .modal_head > .icon_button:last-child
+{
+	display: none;
+}
+
+/* THE PHOTO EDITOR STANDS OVER EVERYTHING BUT ITS OWN QUESTIONS */
+.pe_layer
+{
+	z-index: 65;
+}
+
+/* RAM, DISKS, PROCESSORS IN ALL */
+.totals
+{
+	                  gap: 8px;
+	              display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.total
+{
+	           gap: 3px;
+	       display: flex;
+	       padding: 10px 12px;
+	     min-width: 0;
+	    background: rgba(var(--ink), 0.04);
+	 border-radius: 12px;
+	flex-direction: column;
+}
+
+.total small
+{
+	color: var(--muted);
+}
+
+.total b
+{
+	  font-size: 19px;
+	font-weight: 600;
+}
+
+.total span
+{
+	        color: var(--muted);
+	    font-size: 12px;
+	overflow-wrap: anywhere;
+}
+
+.totals_line
+{
+	      gap: 8px 22px;
+	  display: flex;
+	  padding: 2px 4px 12px;
+	flex-wrap: wrap;
+}
+
+.totals_line[hidden]
+{
+	display: none;
+}
+
+.totals_line span
+{
+	        gap: 7px;
+	    display: inline-flex;
+	align-items: baseline;
+}
+
+.totals_line small
+{
+	color: var(--muted);
+}
+
+/* THE SERVICE LOG: MAINTENANCE, THEN WHAT WAS DONE, TEXT AND PHOTOS TOGETHER */
+.care_row
+{
+	          gap: 10px;
+	      display: flex;
+	      padding: 9px 10px 9px 12px;
+	   background: rgba(var(--ink), 0.04);
+	  align-items: center;
+	margin-bottom: 8px;
+	border-radius: 12px;
+}
+
+.care_text
+{
+	          flex: 1;
+	       display: flex;
+	     min-width: 0;
+	flex-direction: column;
+}
+
+.care_text b
+{
+	font-weight: 500;
+}
+
+.care_text small
+{
+	color: var(--muted);
+}
+
+.log_tools
+{
+	margin: 4px 0 14px;
+}
+
+.log_list .log_entry + .log_entry
+{
+	margin-top: 4px;
+}
+
+.log_head
+{
+	        gap: 10px;
+	    display: flex;
+	 min-height: 28px;
+	align-items: center;
+}
+
+.timeline_row.log_entry::before
+{
+	top: 9px;
+}
+
+.log_head b
+{
+	         flex: 1;
+	    min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.log_head small
+{
+	flex: none;
+}
+
+.log_head .icon_button
+{
+	   opacity: 0;
+	transition: opacity 0.15s ease;
+}
+
+.log_entry:hover .icon_button,
+.log_head .icon_button:focus-visible
+{
+	opacity: 1;
+}
+
+.log_body
+{
+	        color: var(--text_soft);
+	   margin-top: 4px;
+	  line-height: 1.55;
+	  white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.log_photo
+{
+	       margin: 8px 0;
+	      display: block;
+	    max-width: 100%;
+	   max-height: 260px;
+	border-radius: 10px;
+}
+
+.log_body .log_photo
+{
+	cursor: zoom-in;
+}
+
+.log_editor
+{
+	           gap: 10px;
+	        margin: 4px 0 14px;
+	        border: 1px solid var(--line_hi);
+	       display: flex;
+	       padding: 12px;
+	    background: rgba(var(--ink), 0.03);
+	 border-radius: 14px;
+	flex-direction: column;
+}
+
+.log_editor .log_date
+{
+	 flex: none;
+	width: 150px;
+}
+
+.log_editor .grow
+{
+	flex: 1;
+}
+
+.log_area
+{
+	       height: auto;
+	       cursor: text;
+	      padding: 10px 12px;
+	   min-height: 110px;
+	   max-height: 420px;
+	   overflow-y: auto;
+	  line-height: 1.55;
+	  white-space: pre-wrap;
+	  user-select: text;
+	overflow-wrap: anywhere;
+}
+
+.log_area:empty::before
+{
+	         color: var(--faint);
+	       content: attr(data-hint);
+	pointer-events: none;
+}
+
+/* A REPORT ON ITS WAY TO A PDF: ONLY PAPER SEES IT */
+.print_page
+{
+	display: none;
+}
+
+@media print
+{
+	html,
+	body
+	{
+		      height: auto !important;
+		    overflow: visible !important;
+		  background: #FFF !important;
+		color-scheme: light !important; /* ELSE THE DARK THEME PAINTS THE MARGINS BLACK */
+	}
+
+	body > *:not(.print_page)
+	{
+		display: none !important;
+	}
+
+	.print_page
+	{
+		    color: #1B1B20;
+		  display: block;
+		font-size: 10pt;
+	}
+
+	.print_page section + section
+	{
+		break-before: page;
+	}
+
+	.print_page header
+	{
+		        gap: 12px;
+		    display: flex;
+		align-items: center;
+	}
+
+	.print_page header svg,
+	.print_page header img
+	{
+		 width: 42px;
+		height: 42px;
+	}
+
+	.print_page h1
+	{
+		   margin: 0;
+		font-size: 19pt;
+	}
+
+	.print_page h2
+	{
+		      color: #9A6A00;
+		     margin: 16pt 0 5pt;
+		  font-size: 12pt;
+		break-after: avoid;
+	}
+
+	.print_page table
+	{
+		          width: 100%;
+		   table-layout: fixed;
+		border-collapse: collapse;
+	}
+
+	.print_page tr
+	{
+		break-inside: avoid;
+	}
+
+	.print_page th,
+	.print_page td
+	{
+		       padding: 3.5pt 6pt;
+		    text-align: left;
+		   white-space: pre-line;
+		 border-bottom: 1px solid #DDD;
+		 overflow-wrap: anywhere;
+		vertical-align: top;
+	}
+
+	.print_page th
+	{
+		                background: #FBE3AE;
+		        print-color-adjust: exact;
+		-webkit-print-color-adjust: exact;
+	}
+
+	.print_page .facts td:first-child
+	{
+		width: 30%;
+		color: #555;
+	}
+
+	.print_page h3
+	{
+		     margin: 9pt 0 3pt;
+		  font-size: 10.5pt;
+		break-after: avoid;
+	}
+
+	.print_page p
+	{
+		       margin: 0 0 5pt;
+		  white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.print_page .print_photos
+	{
+		        gap: 8pt;
+		    display: flex;
+		  flex-wrap: wrap;
+		align-items: flex-start;
+	}
+
+	.print_page .print_photo
+	{
+		      display: block;
+		    max-width: 48%;
+		   max-height: 82mm;
+		 break-inside: avoid;
+		border-radius: 4pt;
+	}
+
+	.print_page .print_log .print_photo
+	{
+		   margin: 4pt 0 7pt;
+		max-width: 70%;
+	}
+
+	.print_page .note td
+	{
+		 border: 0;
+		padding: 0;
+	}
 }

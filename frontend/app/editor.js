@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -4366,7 +4366,7 @@ function
 		}
 
 		if (hit.item.kind === "object")
-			items.push({label: t(1175), icon: "down", run: function() { objects_export(selected_items().filter(function(one) { return (one.kind === "object"); }).map(function(one) { return (object_of(one.object)); })); }});
+			items.push({label: t(1447) + "...", icon: "down", run: function() { export_menu(event.clientX, event.clientY, selected_items().filter(function(one) { return (one.kind === "object"); }).map(function(one) { return (object_of(one.object)); })); }});
 
 		const	picked = selected_items();
 		const	only_objects = picked.every(function(one) { return (one.kind === "object"); });

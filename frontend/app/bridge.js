@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -114,7 +114,7 @@ function
 	{
 		const	file = mock.open ? read("files", {})[mock.open] : null;
 
-		return ({open: !!mock.open, path: mock.open, readonly: mock.readonly && !mock.guest, guest: !!mock.guest, protected: !!(file && file.protected), unlocked_by: mock.by});
+		return ({open: !!mock.open, path: mock.open, readonly: mock.readonly && !mock.guest, guest: !!mock.guest, untitled: !!mock.untitled, protected: !!(file && file.protected), unlocked_by: mock.by});
 	}
 
 	/* THE STAND-IN'S "PLUGGED IN" USB KEYS: [{id, label}] */
@@ -240,6 +240,11 @@ function
 		{
 			const	files = read("files", {});
 
+			mock.untitled = !!args.untitled;
+
+			if (args.untitled)
+				args.path = "C:\\Temp\\QUANTUM_PLAN_NEW\\" + uid() + ".qplan.png";
+
 			files[args.path] = {protected: false, doc: args.doc, attachments: {}, keys: []};
 			write("files", files);
 			lock_free();
@@ -280,6 +285,7 @@ function
 
 			lock_free();
 			mock.open = args.path;
+			mock.untitled = false;
 			mock.guest = args.mode === "guest";
 			mock.readonly = args.mode === "readonly" || mock.guest;
 			mock.by = by;
@@ -298,6 +304,22 @@ function
 
 			file.doc = args.doc;
 			file_set(file);
+			return (ok(state()));
+		},
+		"project.place": function(args)
+		{
+			const	files = read("files", {});
+
+			if (localStorage.getItem("qp_lock_" + args.path))
+				return (fail("locked", "Someone else has it open"));
+
+			files[args.path] = files[mock.open];
+			delete files[mock.open];
+			write("files", files);
+			localStorage.removeItem("qp_lock_" + mock.open);
+			localStorage.setItem("qp_lock_" + args.path, lock_mine);
+			mock.open = args.path;
+			mock.untitled = false;
 			return (ok(state()));
 		},
 		"project.protect": function(args)
@@ -468,6 +490,7 @@ function
 		{
 			lock_free();
 			mock.open = null;
+			mock.untitled = false;
 			mock.guest = false;
 			mock.readonly = false;
 			return (ok(state()));
@@ -598,6 +621,16 @@ function
 				return (null);
 
 			return ("C:\\Preview\\" + name);
+		},
+		pdf: async function()
+		{
+			/* THE BROWSER'S OWN PRINT WINDOW: "SAVE AS PDF" IS IN IT */
+			if (typeof(window.qp_print) === "function")
+				await window.qp_print();
+			else
+				window.print();
+
+			return (ok(true));
 		},
 		update_check: async function()
 		{

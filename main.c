@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -187,13 +187,13 @@ static const GUID G_IID_WEB_MESSAGE_ARGS_2 = {
 	0X06FC7AB7,
 	0XC90C,
 	0X4297,
-	{ 0X93, 0X89, 0X33, 0XCA, 0X01, 0XCF, 0X6D, 0X5E }
+	{0X93, 0X89, 0X33, 0XCA, 0X01, 0XCF, 0X6D, 0X5E}
 };
 static const GUID G_IID_FILE = {
 	0XF2C19559,
 	0X6BC1,
 	0X4583,
-	{ 0XA7, 0X57, 0X90, 0X02, 0X1B, 0XE9, 0XAF, 0XEC }
+	{0XA7, 0X57, 0X90, 0X02, 0X1B, 0XE9, 0XAF, 0XEC}
 };
 
 typedef struct S_WV2_FILE S_WV2_FILE;
@@ -739,6 +739,221 @@ static void
 	}
 
 	webview_dispatch(WINDOW, &LOCALFUNCTION__RUN_BROWSE, DEFERRED);
+}
+
+/*
+ * qp.pdf(path, title): THE PAGE AS IT PRINTS (@media print) INTO A PDF, ON A4.
+ * WEBVIEW2 WRITES THE FILE AND CALLS US BACK; ONE AT A TIME. PrintToPdf CAME
+ * WITH ICoreWebView2_7, THE PAPER SIZE WITH ICoreWebView2Environment6.
+ */
+static char						*G_PDF_SEQ; /*
+	THE CALL THAT WAITS FOR ITS PDF, OR NULL
+*/
+
+static void
+	LOCALFUNCTION__PDF_ANSWER(const char *CODE, const char *TEXT)
+{
+	char	*ANSWER;
+
+	if (CODE == NULL)
+		ANSWER = ANSWER_OK_RAW("true");
+	else
+		ANSWER = ANSWER_FAIL(CODE, TEXT);
+
+	webview_return(&G_WINDOW, G_PDF_SEQ, 0, TEXT_OR(ANSWER, "null"));
+	free(ANSWER);
+	free(G_PDF_SEQ);
+	G_PDF_SEQ = NULL;
+}
+
+static HRESULT STDMETHODCALLTYPE
+	LOCALFUNCTION__PDF_INVOKE(
+		ICoreWebView2PrintToPdfCompletedHandler *SELF,
+		HRESULT RESULT,
+		BOOL DONE
+	)
+{
+	(void)SELF;
+
+	if (G_PDF_SEQ == NULL)
+		return (S_OK);
+
+	if (SUCCEEDED(RESULT) && DONE)
+		LOCALFUNCTION__PDF_ANSWER(NULL, NULL);
+	else
+		LOCALFUNCTION__PDF_ANSWER(
+			"write",
+			"The PDF could not be written. Is it open in another program?"
+		);
+
+	return (S_OK);
+}
+
+static HRESULT STDMETHODCALLTYPE
+	LOCALFUNCTION__PDF_QUERY(
+		ICoreWebView2PrintToPdfCompletedHandler *SELF,
+		REFIID IID,
+		void **OBJECT
+	)
+{
+	if (
+		iid_eq(IID, &IID_IUnknown) ||
+		iid_eq(IID, &IID_ICoreWebView2PrintToPdfCompletedHandler)
+	)
+	{
+		*OBJECT = SELF;
+		return (S_OK);
+	}
+
+	*OBJECT = NULL;
+	return (E_NOINTERFACE);
+}
+
+/* ONE STATIC OBJECT, AS THE DROP HANDLER */
+static ULONG STDMETHODCALLTYPE
+	LOCALFUNCTION__PDF_REF(ICoreWebView2PrintToPdfCompletedHandler *SELF)
+{
+	(void)SELF;
+	return (1);
+}
+
+static ICoreWebView2PrintToPdfCompletedHandlerVtbl G_PDF_VTBL = {
+	&LOCALFUNCTION__PDF_QUERY,
+	&LOCALFUNCTION__PDF_REF,
+	&LOCALFUNCTION__PDF_REF,
+	&LOCALFUNCTION__PDF_INVOKE
+};
+
+static ICoreWebView2PrintToPdfCompletedHandler G_PDF_HANDLER = {
+	&G_PDF_VTBL
+};
+
+/* A4, MARGINS, THE COLOURS, AND "TITLE ... PAGE 1/3" ON EACH PAGE; OR NULL */
+static ICoreWebView2PrintSettings *
+	LOCALFUNCTION__PDF_SETTINGS(ICoreWebView2 *VIEW, const WCHAR *TITLE)
+{
+	ICoreWebView2_2				*VIEW_2;
+	ICoreWebView2Environment	*PLACE;
+	ICoreWebView2Environment6	*PLACE_6;
+	ICoreWebView2PrintSettings	*PRINT;
+
+	VIEW_2 = NULL;
+	PLACE = NULL;
+	PLACE_6 = NULL;
+	PRINT = NULL;
+
+	if (
+		SUCCEEDED(
+			VIEW->lpVtbl->QueryInterface(
+				VIEW, &IID_ICoreWebView2_2, (void **)&VIEW_2
+			)
+		) &&
+		SUCCEEDED(VIEW_2->lpVtbl->get_Environment(VIEW_2, &PLACE)) &&
+		SUCCEEDED(
+			PLACE->lpVtbl->QueryInterface(
+				PLACE, &IID_ICoreWebView2Environment6, (void **)&PLACE_6
+			)
+		) &&
+		SUCCEEDED(PLACE_6->lpVtbl->CreatePrintSettings(PLACE_6, &PRINT)) &&
+		(PRINT != NULL)
+	)
+	{
+		/* INCHES */
+		PRINT->lpVtbl->put_PageWidth(PRINT, 8.27);
+		PRINT->lpVtbl->put_PageHeight(PRINT, 11.69);
+		PRINT->lpVtbl->put_MarginTop(PRINT, 0.7);
+		PRINT->lpVtbl->put_MarginBottom(PRINT, 0.7);
+		PRINT->lpVtbl->put_MarginLeft(PRINT, 0.7);
+		PRINT->lpVtbl->put_MarginRight(PRINT, 0.7);
+		PRINT->lpVtbl->put_ShouldPrintBackgrounds(PRINT, TRUE);
+		PRINT->lpVtbl->put_ShouldPrintHeaderAndFooter(PRINT, TRUE);
+		PRINT->lpVtbl->put_HeaderTitle(PRINT, TITLE);
+		PRINT->lpVtbl->put_FooterUri(PRINT, L"");
+	}
+
+	if (PLACE_6 != NULL)
+		PLACE_6->lpVtbl->Release(PLACE_6);
+
+	if (PLACE != NULL)
+		PLACE->lpVtbl->Release(PLACE);
+
+	if (VIEW_2 != NULL)
+		VIEW_2->lpVtbl->Release(VIEW_2);
+
+	return (PRINT);
+}
+
+static void
+	LOCALFUNCTION__BIND_PDF(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	ICoreWebView2PrintSettings	*PRINT;
+	ICoreWebView2_7				*VIEW_7;
+	webview2					*EDGE;
+	wv_value					*LIST;
+	WCHAR						*PATH;
+	WCHAR						*TITLE;
+	HRESULT						RESULT;
+
+	(void)USERDATA;
+
+	if (G_PDF_SEQ != NULL)
+	{
+		webview_return(WINDOW, SEQ, 0, "{\"ok\":false,\"code\":\"busy\"}");
+		return ;
+	}
+
+	G_PDF_SEQ = _strdup(SEQ);
+	EDGE = WINDOW->priv.webview2;
+	LIST = wv_parse(ARGUMENTS);
+	PATH = UTF8_TO_WIDE(wv_string(wv_at(LIST, 0)));
+	TITLE = UTF8_TO_WIDE(wv_string(wv_at(LIST, 1)));
+	wv_free(LIST);
+	VIEW_7 = NULL;
+
+	if ((PATH == NULL) || !LOCALFUNCTION__ENDS_WITH(PATH, L".pdf"))
+		LOCALFUNCTION__PDF_ANSWER("args", "Only .pdf");
+	else if (
+		(EDGE == NULL) ||
+		(EDGE->webview == NULL) ||
+		FAILED(
+			EDGE->webview->lpVtbl->QueryInterface(
+				EDGE->webview, &IID_ICoreWebView2_7, (void **)&VIEW_7
+			)
+		)
+	)
+		LOCALFUNCTION__PDF_ANSWER(
+			"old",
+			"Making a PDF needs a newer Microsoft Edge WebView2 Runtime"
+		);
+	else
+	{
+		PRINT = LOCALFUNCTION__PDF_SETTINGS(
+			EDGE->webview,
+			WTEXT_OR(TITLE, L"Quantum Plan")
+		);
+		RESULT = VIEW_7->lpVtbl->PrintToPdf(
+			VIEW_7,
+			PATH,
+			PRINT,
+			&G_PDF_HANDLER
+		);
+
+		if (PRINT != NULL)
+			PRINT->lpVtbl->Release(PRINT);
+
+		VIEW_7->lpVtbl->Release(VIEW_7);
+
+		if (FAILED(RESULT) && (G_PDF_SEQ != NULL))
+			LOCALFUNCTION__PDF_ANSWER("write", "The PDF could not be made");
+	}
+
+	free(PATH);
+	free(TITLE);
 }
 
 /* THE GLASS FOLLOWS ITS SETTING (ONLY WHEN THE PAGE DRAWS THE FRAME) */
@@ -1384,6 +1599,7 @@ int
 	webview_bind(&G_WINDOW, "qp.state", &LOCALFUNCTION__BIND_STATE, NULL);
 	webview_bind(&G_WINDOW, "qp.setting", &LOCALFUNCTION__BIND_SETTING, NULL);
 	webview_bind(&G_WINDOW, "qp.browse", &LOCALFUNCTION__BIND_BROWSE, NULL);
+	webview_bind(&G_WINDOW, "qp.pdf", &LOCALFUNCTION__BIND_PDF, NULL);
 	webview_bind(
 		&G_WINDOW,
 		"qp.update_check",

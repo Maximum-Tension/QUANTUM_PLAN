@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -527,7 +527,7 @@ function
 
 	if (parent)
 		head.appendChild(el("span", "pill quiet", t(823)));
-	else if (!maps.length)
+	else if (!maps.length && !app.viewer)
 		head.appendChild(el("span", "pill", t(824)));
 
 	box.appendChild(head);
@@ -541,7 +541,7 @@ function
 		["web", object.fields.ip],
 		["inway", object.fields.hostname],
 		["list", object.fields.number || object.fields.extension],
-		["map", maps.map(function(map) { return (map.name); }).join(", ")],
+		["map", app.viewer ? "" : maps.map(function(map) { return (map.name); }).join(", ")],
 		["folder", parent ? t(825, object_label(parent)) : ""]
 	].forEach(
 		function(fact)
@@ -1757,6 +1757,7 @@ function
 const	PHOTO_SIDE = 1600; /* THE LONGEST SIDE OF A PHOTO KEPT IN THE PROJECT */
 const	PHOTO_QUALITY = 0.82; /* JPEG */
 const	photo_cache = {}; /* FILE ID -> A data: URL, READ ONCE */
+const	photo_sizes = {}; /* FILE ID -> {w, h}, OF THE ONES SHOWN IN A LOG */
 
 /* A PICTURE (BASE64) MADE SMALLER: A JPEG, PHOTO_SIDE AT MOST. BASE64 */
 function
@@ -1923,41 +1924,6 @@ async function
 
 	photo_cache[file_id] = "data:image/jpeg;base64," + answer.data;
 	return (photo_cache[file_id]);
-}
-
-/* ONE PHOTO, BIG */
-async function
-	photo_show(object, file_id)
-{
-	const	body = el("div", "photo_big");
-	const	picture = el("img");
-	const	back = modal_layer.querySelector(".object_modal") ? object_window.stack : null;
-
-	picture.alt = "";
-	body.appendChild(picture);
-	photo_url(file_id).then(function(url) { if (url) picture.src = url; });
-	modal_open({
-		title: (app.doc.files[file_id] || {}).name || "",
-		big: true,
-		body: body,
-		on_close: function()
-		{
-			if (back)
-				setTimeout(function() { object_window_show(back); }, 0);
-		},
-		buttons: [
-			{text: t(1163), icon: "down", run: function() { file_save_out(file_id); }}
-		].concat(app.readonly ? [] : [{
-			text: t(828),
-			icon: "trash",
-			kind: "danger",
-			run: function()
-			{
-				modal_close();
-				change(function() { photo_drop(object, [file_id], false); });
-			}
-		}])
-	});
 }
 
 /* WHAT IS PICKED AMONG AN OBJECT'S PHOTOS (DEL, CTRL + DEL, MAKE STATIC ...) */
@@ -2215,6 +2181,38 @@ function
 	return (box);
 }
 
+/* A LINE OF AN OBJECT'S HISTORY, IN WORDS */
+function
+	history_text(entry)
+{
+	const	text = entry.text;
+
+	if (text === "created")
+		return (t(836));
+
+	if (text.indexOf("added:") === 0)
+		return (t(837, local(type_of(text.slice(6)).meta.name)));
+
+	if (text.indexOf("file:") === 0)
+		return (t(838, text.slice(5)));
+
+	if (text.indexOf("variant:") === 0)
+		return (t(1354, text.slice(8)));
+
+	if (text.indexOf("unlinked:") === 0)
+		return (t(1355, text.slice(9)));
+
+	return (text);
+}
+
+function
+	time_text(iso)
+{
+	const	date = new Date(iso);
+
+	return (isNaN(date.getTime()) ? "" : date.toLocaleTimeString(app.lang === "tr" ? "tr-TR" : "en-GB", {hour: "2-digit", minute: "2-digit"}));
+}
+
 /* THE OBJECT'S HISTORY AS A TIMELINE, NEWEST FIRST (THE LIVE TRACKING CARD) */
 function
 	history_card(object)
@@ -2230,21 +2228,9 @@ function
 		function(entry, index)
 		{
 			const	row = el("div", "timeline_row" + (index > 0 ? " old" : ""));
-			var		text = entry.text;
 
-			if (text === "created")
-				text = t(836);
-			else if (text.indexOf("added:") === 0)
-				text = t(837, local(type_of(text.slice(6)).meta.name));
-			else if (text.indexOf("file:") === 0)
-				text = t(838, text.slice(5));
-			else if (text.indexOf("variant:") === 0)
-				text = t(1354, text.slice(8));
-			else if (text.indexOf("unlinked:") === 0)
-				text = t(1355, text.slice(9));
-
-			row.appendChild(el("b", null, text));
-			row.appendChild(el("small", null, date_text(entry.at) + " " + new Date(entry.at).toLocaleTimeString(app.lang === "tr" ? "tr-TR" : "en-GB", {hour: "2-digit", minute: "2-digit"})));
+			row.appendChild(el("b", null, history_text(entry)));
+			row.appendChild(el("small", null, date_text(entry.at) + " " + time_text(entry.at)));
 			line.appendChild(row);
 		}
 	);
@@ -2417,7 +2403,7 @@ function
 
 			fields.appendChild(fields_grid(object));
 			inspector_box.appendChild(fields);
-			[children_card(object, object_window), photos_card(object), actions_card(object), links_card(item), ports_card(object), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
+			[children_card(object, object_window), totals_card([object], t(1507), false), photos_card(object), actions_card(object), links_card(item), ports_card(object), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
 				function(node)
 				{
 					if (node)
@@ -2718,6 +2704,11 @@ function
 	box.appendChild(stats);
 	inspector_box.appendChild(box);
 
+	const	inside = totals_card(map.items.map(function(item) { return (item.object ? object_of(item.object) : null); }), t(1507), true);
+
+	if (inside)
+		inspector_box.appendChild(inside);
+
 	const	expiring = expiring_objects(60);
 	const	soon = card(t(856));
 
@@ -2750,32 +2741,761 @@ function
 	inspector_box.appendChild(help);
 }
 
-/* EVERY DATE FIELD MARKED "expiry" THAT ENDS WITHIN DAYS (OR HAS ENDED) */
+/*
+** WHAT IS DUE ON ONE OBJECT WITHIN DAYS (OR IS OVERDUE): ITS DATE FIELDS MARKED
+** "expiry", AND ITS MAINTENANCE. [{object, field: {label}, value, days}]
+*/
 function
-	expiring_objects(days)
+	object_due(object, days)
 {
 	const	found = [];
 
-	Object.keys(app.doc.objects).forEach(
-		function(id)
+	type_of(object.type).meta.fields.forEach(
+		function(field)
 		{
-			const	object = app.doc.objects[id];
+			const	left = field.expiry ? days_until(object.fields[field.key]) : null;
 
-			type_of(object.type).meta.fields.forEach(
-				function(field)
+			if (left !== null && left <= days)
+				found.push({object: object, field: field, value: object.fields[field.key], days: left});
+		}
+	);
+	(object.care || []).forEach(
+		function(plan)
+		{
+			const	state = care_state(object, plan);
+
+			if (state.days !== null && state.days <= days)
+				found.push({object: object, field: {label: plan.title}, value: state.next, days: state.days});
+		}
+	);
+	return (found);
+}
+
+function
+	expiring_objects(days)
+{
+	var		found = [];
+
+	Object.keys(app.doc.objects).forEach(function(id) { found = found.concat(object_due(app.doc.objects[id], days)); });
+	return (found.sort(function(a, b) { return (a.days - b.days); }));
+}
+
+/* ************************* THE HARDWARE IN ALL ************************ */
+
+/*
+** object.fields.capacity IS TEXT ("8 GB", "2x16GB", "477 GB", "1,5 TB"): GB, OR
+** null. A NUMBER ALONE IS GB; WITHOUT A CAPACITY THE NAME MAY SAY IT.
+*/
+function
+	capacity_gb(object)
+{
+	const	text = String(object.fields.capacity || "").trim();
+	const	alone = /^\d+(?:[.,]\d+)?$/.exec(text);
+	const	found = /(?:(\d+)\s*[x×*]\s*)?(\d+(?:[.,]\d+)*)\s*([TGM])i?B(?![a-z])/i.exec(text) || (text ? null : /(?:(\d+)\s*[x×*]\s*)?(\d+(?:[.,]\d+)*)\s*([TGM])i?B(?![a-z])/i.exec(object_label(object)));
+
+	if (alone)
+		return (Number(text.replace(",", ".")));
+
+	if (!found)
+		return (null);
+
+	/* "1.000 GB": A THOUSAND, NOT ONE */
+	const	number = Number(/^\d{1,3}(?:[.,]\d{3})+$/.test(found[2]) ? found[2].replace(/[.,]/g, "") : found[2].replace(",", "."));
+	const	unit = {T: 1024, G: 1, M: 1 / 1024}[found[3].toUpperCase()];
+
+	return (isFinite(number) ? Number(found[1] || 1) * number * unit : null);
+}
+
+function
+	capacity_text(gb)
+{
+	const	short = function(number, places) { return (String(Number(number.toFixed(places)))); };
+
+	if (gb >= 1024)
+		return (short(gb / 1024, 2) + " TB");
+
+	if (gb < 1)
+		return (short(gb * 1024, 0) + " MB");
+
+	return (short(gb, 1) + " GB");
+}
+
+/* THE RAM, DISKS, PROCESSORS AND GRAPHICS CARDS IN OBJECTS AND IN WHAT IS INSIDE THEM (EACH ONE ONCE) */
+function
+	totals_of(objects)
+{
+	const	seen = {};
+	const	out = {ram: {count: 0, gb: 0, unknown: 0, sizes: []}, disk: {count: 0, gb: 0, unknown: 0, sizes: [], kinds: {}}, cpu: {count: 0, cores: 0, threads: 0, names: []}, gpu: {count: 0, names: []}};
+
+	objects.forEach(
+		function(top)
+		{
+			if (!top || seen[top.id])
+				return ;
+
+			object_tree(top).forEach(
+				function(one)
 				{
-					if (!field.expiry || !object.fields[field.key])
+					const	kind = out[one.type] ? one.type : type_of(one.type).meta.variant_of;
+					const	total = out[kind];
+
+					if (seen[one.id])
 						return ;
 
-					const	left = days_until(object.fields[field.key]);
+					seen[one.id] = true;
 
-					if (left !== null && left <= days)
-						found.push({object: object, field: field, value: object.fields[field.key], days: left});
+					if (!total)
+						return ;
+
+					total.count++;
+
+					if (kind === "ram" || kind === "disk")
+					{
+						const	gb = capacity_gb(one);
+
+						if (gb === null)
+							total.unknown++;
+						else
+						{
+							total.gb += gb;
+							total.sizes.push(gb);
+
+							if (kind === "disk" && one.fields.kind)
+								total.kinds[one.fields.kind] = (total.kinds[one.fields.kind] || 0) + gb;
+						}
+
+						return ;
+					}
+
+					total.names.push(one.fields.model ? [one.fields.brand, one.fields.model].filter(Boolean).join(" ") : object_label(one));
+
+					if (kind === "cpu")
+					{
+						const	numbers = String(one.fields.cores || "").match(/\d+/g) || [];
+
+						total.cores += Number(numbers[0] || 0);
+						total.threads += Number(numbers[1] || 0);
+					}
 				}
 			);
 		}
 	);
-	return (found.sort(function(a, b) { return (a.days - b.days); }));
+	return (out);
+}
+
+/* THE SAME TO READ: [{label, value, detail}], WHAT THERE IS NONE OF LEFT OUT. one: OF ONE DEVICE, SO ITS PARTS ARE NAMED */
+function
+	totals_rows(totals, one)
+{
+	const	rows = [];
+
+	[["ram", 1508], ["disk", 1509]].forEach(
+		function(pair)
+		{
+			const	total = totals[pair[0]];
+			const	notes = [];
+			const	kinds = Object.keys(total.kinds || {});
+
+			if (!total.count)
+				return ;
+
+			if (one && total.sizes.length > 1 && total.sizes.every(function(gb) { return (gb === total.sizes[0]); }))
+				notes.push(total.sizes.length + " × " + capacity_text(total.sizes[0]));
+			else if (one && total.sizes.length > 1 && total.sizes.length <= 4)
+				notes.push(total.sizes.map(capacity_text).join(" + "));
+			else if (total.count > 1)
+				notes.push(t(1524, total.count));
+
+			if (kinds.length > 1 || (kinds.length && !one))
+				notes.push(kinds.map(function(kind) { return (kind + " " + capacity_text(total.kinds[kind])); }).join(", "));
+
+			if (total.unknown)
+				notes.push(t(1512, total.unknown));
+
+			rows.push({key: pair[0], label: t(pair[1]), value: total.sizes.length ? capacity_text(total.gb) : "?", detail: notes.join("; ")});
+		}
+	);
+
+	if (totals.cpu.count)
+		rows.push({key: "cpu", label: t(1510), value: String(totals.cpu.count), detail: [one ? totals.cpu.names.join(", ") : "", totals.cpu.cores ? t(1514, totals.cpu.cores) + (totals.cpu.threads ? ", " + t(1525, totals.cpu.threads) : "") : ""].filter(Boolean).join("; ")});
+
+	if (totals.gpu.count)
+		rows.push({key: "gpu", label: t(1511), value: String(totals.gpu.count), detail: one ? totals.gpu.names.join(", ") : ""});
+
+	return (rows);
+}
+
+/* A CARD WITH THE TOTALS OF OBJECTS, OR null WHEN THERE IS NOTHING TO ADD UP */
+function
+	totals_card(objects, title, many)
+{
+	const	rows = totals_rows(totals_of(objects), !many);
+	const	box = card(title);
+	const	grid = el("div", "totals");
+
+	/* A RAM OR A DISK ITSELF SAYS IT IN ITS OWN FIELDS */
+	if (!rows.length || (!many && !object_children(objects[0].id).length))
+		return (null);
+
+	rows.forEach(
+		function(row)
+		{
+			const	node = grid.appendChild(el("div", "total"));
+
+			node.dataset.total = row.key;
+			node.appendChild(el("small", null, row.label));
+			node.appendChild(el("b", null, row.value));
+
+			if (row.detail)
+				node.appendChild(el("span", null, row.detail));
+		}
+	);
+	box.appendChild(grid);
+	return (box);
+}
+
+/* **************************** SERVICE LOG ***************************** */
+
+/*
+** WHAT WAS DONE TO A DEVICE, BY DATE, AND WHAT HAS TO BE DONE AGAIN:
+**   object.log   [{id, at: "YYYY-MM-DD", title, body: [{t: TEXT} OR {p: FILE ID}], care}]
+**   object.care  [{id, title, months, from}]
+** AN ENTRY'S BODY IS TEXT AND PHOTOS MIXED, IN THE ORDER THEY WERE PUT. care IS
+** THE MAINTENANCE THE ENTRY DID: THE NEWEST ONE SAYS WHEN IT IS DUE AGAIN.
+** THE ENTRY BEING WRITTEN IS IN LOG_DRAFT; IT IS KEPT WHEN THE WINDOW CLOSES OR
+** THE PROJECT IS SAVED, SO NOTHING WRITTEN IS LOST. ONLY "CANCEL" DROPS IT.
+*/
+const	LOG_DRAFT = {object: null, id: null, care: null, node: null, date: null, title: null, area: null, range: null, files: {}};
+const	CARE_KINDS = [[1490, 6], [1491, 24]];
+const	CARE_TYPES = ["printer", "camera_recorder", "handheld"];
+
+function
+	log_photo_ids(object)
+{
+	var		ids = [];
+
+	(object.log || []).forEach(function(entry) { ids = ids.concat((entry.body || []).map(function(part) { return (part.p); }).filter(Boolean)); });
+	return (ids);
+}
+
+function
+	log_text(entry)
+{
+	return ((entry.body || []).map(function(part) { return (part.t || ""); }).join("\n").replace(/\n{2,}/g, "\n").trim());
+}
+
+/* NEWEST FIRST; ON THE SAME DAY THE ONE WRITTEN LAST */
+function
+	log_sorted(object)
+{
+	return ((object.log || []).map(function(entry, index) { return ({entry: entry, index: index}); }).sort(function(a, b) { return (a.entry.at === b.entry.at ? b.index - a.index : (a.entry.at < b.entry.at ? 1 : -1)); }).map(function(one) { return (one.entry); }));
+}
+
+/* "YYYY-MM-DD" OF TODAY, ON THIS PC'S CLOCK */
+function
+	today_text()
+{
+	const	now = new Date();
+
+	return (now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0"));
+}
+
+/* A DATE MONTHS LATER (31 JANUARY + 1 IS THE LAST OF FEBRUARY) */
+function
+	months_after(day, months)
+{
+	const	parts = day.split("-").map(Number);
+	const	at = parts[1] - 1 + months;
+	const	year = parts[0] + Math.floor(at / 12);
+	const	month = at % 12;
+	const	last = new Date(year, month + 1, 0).getDate();
+
+	return (year + "-" + String(month + 1).padStart(2, "0") + "-" + String(Math.min(parts[2], last)).padStart(2, "0"));
+}
+
+/* {last, next, days}: WHEN IT WAS DONE LAST (OR null), WHEN IT IS DUE, IN HOW MANY DAYS */
+function
+	care_state(object, plan)
+{
+	const	last = log_sorted(object).find(function(entry) { return (entry.care === plan.id); });
+	const	begin = last ? last.at : plan.from;
+	const	next = begin && plan.months ? months_after(begin, plan.months) : null;
+
+	return ({last: last ? last.at : null, next: next, days: next ? days_until(next) : null});
+}
+
+/* WHICH OBJECTS HAVE A LOG: COMPUTERS, SERVERS, NETWORK DEVICES, THE ONES THAT ARE SERVICED TOO, AND ANY ONE THAT HAS SOMETHING IN IT */
+function
+	log_wanted(object)
+{
+	const	meta = type_of(object.type).meta;
+
+	return ((object.log || []).length > 0 || (object.care || []).length > 0 || ["computers", "servers", "network", "factory"].indexOf(meta.category) >= 0 || CARE_TYPES.indexOf(object.type) >= 0 || CARE_TYPES.indexOf(meta.variant_of) >= 0);
+}
+
+/* TEXT AND PHOTOS OF AN ENTRY AS NODES */
+function
+	log_body_nodes(entry)
+{
+	return (
+		(entry.body || []).map(
+			function(part)
+			{
+				if (!part.p)
+					return (document.createTextNode(part.t));
+
+				const	picture = el("img", "log_photo");
+
+				/* ITS PLACE IS KEPT BEFORE IT IS LOADED, SO THE CARD DOES NOT JUMP WHEN IT IS DRAWN AGAIN */
+				function
+					size_set()
+				{
+					const	size = photo_sizes[part.p];
+
+					if (!size)
+						return ;
+
+					picture.style.width = Math.round(size.w * Math.min(1, 380 / size.w, 260 / size.h)) + "px";
+					picture.style.aspectRatio = size.w + " / " + size.h;
+				}
+
+				size_set();
+				picture.addEventListener("load", function() { photo_sizes[part.p] = {w: picture.naturalWidth, h: picture.naturalHeight}; size_set(); });
+				picture.dataset.photo = part.p;
+				picture.alt = "";
+				photo_url(part.p).then(function(url) { if (url) picture.src = url; });
+				return (picture);
+			}
+		)
+	);
+}
+
+function
+	log_card(object)
+{
+	const	box = card(t(1482));
+	const	entries = log_sorted(object);
+	const	plans = object.care || [];
+	const	writing = LOG_DRAFT.object === object.id;
+
+	if (!log_wanted(object))
+		return (null);
+
+	box.classList.add("log_card");
+	box.dataset.drop = "log";
+	box.dataset.object = object.id;
+
+	/* WHAT IS DONE AGAIN AND AGAIN */
+	plans.forEach(
+		function(plan)
+		{
+			const	state = care_state(object, plan);
+			const	row = box.appendChild(el("div", "care_row"));
+			const	text = row.appendChild(el("div", "care_text"));
+
+			text.appendChild(el("b", null, plan.title));
+			text.appendChild(el("small", null, t(1494, plan.months) + " · " + (state.last ? t(1495, date_text(state.last)) : t(1496))));
+			row.appendChild(el("span", "pill " + (state.days < 0 ? "warn" : state.days <= 30 ? "" : "quiet"), state.days < 0 ? t(1498, date_text(state.next)) : state.days === 0 ? t(1499) : t(1497, date_text(state.next))));
+
+			if (app.readonly)
+				return ;
+
+			row.appendChild(button("button small", null, t(1493), function() { care_done(object, plan); }));
+			row.appendChild(button("icon_button small", "edit", null, function() { care_ask(object, plan); })).title = t(1523);
+		}
+	);
+
+	if (!app.readonly && !writing)
+	{
+		const	row = box.appendChild(el("div", "row log_tools"));
+		const	more = button("button small", "plus", t(1489), function() { const place = more.getBoundingClientRect(); care_menu(object, place.left, place.bottom + 6); });
+
+		row.appendChild(button("button small primary", "plus", t(1483), function() { log_draft_open(object, null); }));
+		row.appendChild(more);
+	}
+
+	if (writing && !LOG_DRAFT.id)
+		box.appendChild(LOG_DRAFT.node);
+
+	if (!entries.length && !writing)
+		box.appendChild(el("p", "muted", t(1488)));
+
+	const	line = el("div", "timeline log_list");
+
+	entries.forEach(
+		function(entry)
+		{
+			/* THE ONE BEING CHANGED IS ITS EDITOR */
+			if (writing && LOG_DRAFT.id === entry.id)
+			{
+				line.appendChild(LOG_DRAFT.node);
+				return ;
+			}
+
+			const	row = line.appendChild(el("div", "timeline_row log_entry"));
+			const	head = row.appendChild(el("div", "log_head"));
+
+			head.appendChild(el("small", null, date_text(entry.at)));
+			head.appendChild(el("b", null, entry.title || t(1482)));
+
+			if (!app.readonly)
+			{
+				head.appendChild(button("icon_button small", "edit", null, function() { log_draft_open(object, entry); })).title = t(1523);
+				head.appendChild(button("icon_button small", "trash", null, function() { change(function() { const now = object_of(object.id); now.log = now.log.filter(function(one) { return (one.id !== entry.id); }); }); })).title = t(828);
+			}
+
+			if ((entry.body || []).length)
+			{
+				const	body = row.appendChild(el("div", "log_body"));
+
+				log_body_nodes(entry).forEach(function(node) { body.appendChild(node); });
+				body.addEventListener("click", function(event) { if (event.target.dataset && event.target.dataset.photo) photo_view(event.target.dataset.photo, null); });
+			}
+		}
+	);
+
+	if (line.children.length)
+		box.appendChild(line);
+
+	return (box);
+}
+
+/* THE EDITOR OF AN ENTRY (null: A NEW ONE), IN THE CARD */
+function
+	log_draft_open(object, entry)
+{
+	if (app.readonly)
+		return ;
+
+	log_draft_commit();
+
+	const	node = el("div", "log_editor");
+	const	head = node.appendChild(el("div", "row"));
+	const	date = head.appendChild(el("input", "input log_date"));
+	const	title = head.appendChild(el("input", "input"));
+	const	area = node.appendChild(el("div", "input log_area"));
+	const	foot = node.appendChild(el("div", "row"));
+
+	date.type = "date";
+	date.value = entry ? entry.at : today_text();
+	title.placeholder = t(1484);
+	title.value = entry ? entry.title || "" : "";
+	area.contentEditable = "plaintext-only";
+
+	if (area.contentEditable !== "plaintext-only")
+		area.contentEditable = "true";
+
+	area.dataset.hint = t(1485);
+	area.setAttribute("role", "textbox");
+	area.setAttribute("aria-label", t(1485));
+	area.spellcheck = false;
+
+	if (entry)
+		log_body_nodes(entry).forEach(function(one) { area.appendChild(one); });
+
+	/* WHERE THE NEXT PHOTO GOES: WHERE THE TEXT CURSOR WAS LAST */
+	["keyup", "mouseup", "blur", "input"].forEach(
+		function(name)
+		{
+			area.addEventListener(
+				name,
+				function()
+				{
+					const	picked = window.getSelection();
+
+					if (picked.rangeCount && area.contains(picked.getRangeAt(0).startContainer))
+						LOG_DRAFT.range = picked.getRangeAt(0).cloneRange();
+				}
+			);
+		}
+	);
+	area.addEventListener("paste", log_paste);
+	foot.appendChild(button("button small", "image", t(1486), log_photo_pick));
+	foot.appendChild(el("div", "grow"));
+	foot.appendChild(button("button small", null, t(901), log_draft_drop));
+	foot.appendChild(button("button small primary", "save", t(1487), log_draft_commit));
+	node.dataset.drop = "log";
+	node.dataset.object = object.id;
+	Object.assign(LOG_DRAFT, {object: object.id, id: entry ? entry.id : null, care: entry ? entry.care || null : null, node: node, date: date, title: title, area: area, range: null, files: {}});
+	object_window_refresh();
+	setTimeout(function() { (title.value ? area : title).focus(); }, 30);
+}
+
+/* A PICTURE FROM THE CLIPBOARD STANDS WHERE THE TEXT CURSOR IS. TEXT IS PASTED WITHOUT ITS LOOKS */
+function
+	log_paste(event)
+{
+	const	items = event.clipboardData ? Array.prototype.slice.call(event.clipboardData.items || []) : [];
+	const	item = items.find(function(one) { return (one.kind === "file" && /^image\//.test(one.type)); });
+	const	draft = LOG_DRAFT.node;
+
+	event.stopPropagation();
+
+	if (!item)
+	{
+		if (LOG_DRAFT.area.contentEditable !== "plaintext-only")
+		{
+			event.preventDefault();
+			document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+		}
+
+		return ;
+	}
+
+	event.preventDefault();
+
+	const	reader = new FileReader();
+
+	reader.onload = async function()
+	{
+		const	text = String(reader.result);
+		const	file = await picture_store_data(text.slice(text.indexOf(",") + 1), item.type, t(1357) + " " + today_text());
+
+		if (file && LOG_DRAFT.node === draft)
+			log_photo_insert(file);
+	};
+	reader.readAsDataURL(item.getAsFile());
+}
+
+async function
+	log_photo_pick()
+{
+	const	draft = LOG_DRAFT.node;
+	const	path = await window.qp.browse("open", t(1486));
+	const	file = path ? await picture_store_path(path) : null;
+
+	if (file && LOG_DRAFT.node === draft)
+		log_photo_insert(file);
+}
+
+/* A PICTURE DROPPED ON THE CARD: INTO THE ENTRY BEING WRITTEN, OR A NEW ONE */
+async function
+	log_photo_drop(object, path)
+{
+	const	file = await picture_store_path(path);
+
+	if (!file || !object_of(object.id))
+		return ;
+
+	if (LOG_DRAFT.object !== object.id)
+		log_draft_open(object_of(object.id), null);
+
+	log_photo_insert(file);
+}
+
+function
+	log_photo_insert(file)
+{
+	const	picture = log_body_nodes({body: [{p: file.id}]})[0];
+	const	range = LOG_DRAFT.range;
+
+	LOG_DRAFT.files[file.id] = file;
+
+	if (range && LOG_DRAFT.area.contains(range.startContainer))
+	{
+		range.collapse(false);
+		range.insertNode(picture);
+	}
+	else
+		LOG_DRAFT.area.appendChild(picture);
+
+	/* THE NEXT ONE, AND THE NEXT WORD, AFTER THIS ONE */
+	const	after = document.createRange();
+
+	after.setStartAfter(picture);
+	after.collapse(true);
+	LOG_DRAFT.range = after;
+	LOG_DRAFT.area.focus();
+	window.getSelection().removeAllRanges();
+	window.getSelection().addRange(after);
+}
+
+/* THE EDITOR'S CONTENT AS [{t} OR {p}] */
+function
+	log_area_read(area)
+{
+	const	out = [];
+
+	function
+		text(value)
+	{
+		if (out.length && typeof(out[out.length - 1].t) === "string")
+			out[out.length - 1].t += value;
+		else
+			out.push({t: value});
+	}
+
+	function
+		walk(node)
+	{
+		node.childNodes.forEach(
+			function(one)
+			{
+				if (one.nodeType === 3)
+					text(one.nodeValue);
+				else if (one.nodeName === "BR")
+					text("\n");
+				else if (one.nodeName === "IMG")
+				{
+					if (one.dataset.photo)
+						out.push({p: one.dataset.photo});
+				}
+				else
+				{
+					const	last = out[out.length - 1];
+
+					if (last && !(typeof(last.t) === "string" && last.t.endsWith("\n")) && !last.p)
+						text("\n");
+
+					walk(one);
+				}
+			}
+		);
+	}
+
+	walk(area);
+	out.forEach(function(part) { if (typeof(part.t) === "string") part.t = part.t.replace(/\u00A0/g, " ").replace(/\r/g, ""); });
+
+	/* NO EMPTY LINES AT THE BEGINNING, THE END OR AROUND A PHOTO */
+	return (out.map(function(part) { return (part.p ? part : {t: part.t.replace(/^\s*\n|\s+$/g, "")}); }).filter(function(part) { return (part.p || part.t.trim()); }));
+}
+
+function
+	log_draft_forget()
+{
+	Object.assign(LOG_DRAFT, {object: null, id: null, care: null, node: null, date: null, title: null, area: null, range: null, files: {}});
+}
+
+function
+	log_draft_drop()
+{
+	log_draft_forget();
+	object_window_refresh();
+}
+
+/* THE ENTRY BEING WRITTEN GOES INTO THE LOG (NOTHING WRITTEN: NOTHING IS KEPT) */
+function
+	log_draft_commit()
+{
+	if (!LOG_DRAFT.object)
+		return ;
+
+	const	draft = Object.assign({}, LOG_DRAFT);
+	const	object = app.doc ? object_of(draft.object) : null;
+	const	old = object && draft.id ? (object.log || []).find(function(one) { return (one.id === draft.id); }) : null;
+	const	entry = {id: draft.id || uid(), at: draft.date.value || (old ? old.at : today_text()), title: draft.title.value.trim(), body: log_area_read(draft.area)};
+
+	if (draft.care)
+		entry.care = draft.care;
+
+	log_draft_forget();
+
+	if (!object || app.readonly || (!entry.title && !entry.body.length) || (old && JSON.stringify(old) === JSON.stringify(entry)))
+	{
+		object_window_refresh();
+		return ;
+	}
+
+	change(
+		function()
+		{
+			Object.keys(draft.files).forEach(function(id) { app.doc.files[id] = draft.files[id]; });
+
+			if (old)
+				object.log = object.log.map(function(one) { return (one.id === entry.id ? entry : one); });
+			else
+				object.log = (object.log || []).concat([entry]);
+		}
+	);
+}
+
+/* WHICH MAINTENANCE TO ADD */
+function
+	care_menu(object, x, y)
+{
+	menu_open(
+		x,
+		y,
+		CARE_KINDS.map(
+			function(kind)
+			{
+				return ({label: t(kind[0]) + " (" + t(1494, kind[1]) + ")", icon: "plus", run: function() { care_ask(object, null, t(kind[0]), kind[1]); }});
+			}
+		).concat([{label: t(1492), icon: "edit", run: function() { care_ask(object, null, "", 12); }}])
+	);
+}
+
+/* DONE TODAY: AN ENTRY OF ITS OWN IN THE LOG (IT CAN GET TEXT AND PHOTOS LATER) */
+function
+	care_done(object, plan)
+{
+	log_draft_commit();
+	change(function() { const now = object_of(object.id); now.log = (now.log || []).concat([{id: uid(), at: today_text(), title: plan.title, body: [], care: plan.id}]); });
+	toast(t(1497, date_text(months_after(today_text(), plan.months))), "good");
+}
+
+/* A MAINTENANCE: ITS NAME, HOW OFTEN, WHEN IT WAS DONE LAST. plan null: A NEW ONE */
+function
+	care_ask(object, plan, title_text, months_count)
+{
+	const	body = el("div", "stack");
+	const	title = el("input", "input");
+	const	months = el("input", "input");
+	const	last = el("input", "input");
+	const	buttons = [{text: t(901), run: function() { modal_close(); }}];
+
+	title.value = plan ? plan.title : title_text || "";
+	months.type = "number";
+	months.min = 1;
+	months.max = 240;
+	months.value = plan ? plan.months : months_count;
+	last.type = "date";
+	last.max = today_text();
+	[[1503, title], [1501, months]].concat(plan ? [] : [[1502, last]]).forEach(function(pair) { body.appendChild(el("label", "muted", t(pair[0]))); body.appendChild(pair[1]); });
+
+	if (plan)
+		buttons.unshift({
+			text: t(828),
+			kind: "danger",
+			icon: "trash",
+			run: function()
+			{
+				modal_close();
+				change(function() { const now = object_of(object.id); now.care = now.care.filter(function(one) { return (one.id !== plan.id); }); });
+			}
+		});
+
+	buttons.push({
+		text: t(902),
+		kind: "primary",
+		run: function()
+		{
+			const	made = {id: plan ? plan.id : uid(), title: title.value.trim(), months: clamp(Math.round(Number(months.value)) || 1, 1, 240), from: plan ? plan.from : today_text()};
+
+			if (!made.title)
+			{
+				title.focus();
+				return ;
+			}
+
+			modal_close();
+			change(
+				function()
+				{
+					const	now = object_of(object.id);
+
+					if (plan)
+						now.care = now.care.map(function(one) { return (one.id === plan.id ? made : one); });
+					else
+						now.care = (now.care || []).concat([made]);
+
+					if (last.value)
+						now.log = (now.log || []).concat([{id: uid(), at: last.value, title: made.title, body: [], care: made.id}]);
+				}
+			);
+		}
+	});
+	modal_open({title: t(1500), body: body, buttons: buttons});
 }
 
 /* ************************** THE OBJECT WINDOW ************************* */
@@ -2817,6 +3537,10 @@ function
 		return ;
 	}
 
+	/* A LOG ENTRY STILL BEING WRITTEN FOR ANOTHER ONE IS KEPT NOW */
+	if (LOG_DRAFT.object && LOG_DRAFT.object !== object.id)
+		log_draft_commit();
+
 	stack.forEach(
 		function(id, index)
 		{
@@ -2826,6 +3550,10 @@ function
 			crumbs.appendChild(button(null, null, object_label(object_of(id)), function() { object_window_show(stack.slice(0, index + 1)); }));
 		}
 	);
+
+	const	out = button("export_button", "down", t(1447), function() { const place = out.getBoundingClientRect(); export_menu(place.left, place.bottom + 6, [object]); });
+
+	crumbs.appendChild(out);
 	left.appendChild(object_card(object, true));
 	left.appendChild(actions_card(object));
 
@@ -2837,6 +3565,8 @@ function
 	right.appendChild(fields);
 	[
 		children_card(object, function(child_id) { object_window_show(stack.concat([child_id])); }),
+		totals_card([object], t(1507), false),
+		log_card(object),
 		photos_card(object),
 		notes_card(object),
 		files_card(object)
@@ -2861,7 +3591,27 @@ function
 		return ;
 	}
 
-	modal_open({head: crumbs, body: body, big: true, class_name: "object_modal", on_close: function() { object_window.stack = null; }});
+	modal_open({head: crumbs, body: body, big: true, class_name: "object_modal", on_close: function() { object_window.stack = null; log_draft_commit(); }});
+}
+
+/* WHERE THE OBJECT WINDOW IS NOW, FOR object_window_back() */
+function
+	object_window_where()
+{
+	return ({stack: object_window.stack, scroll: modal_layer.querySelector(".modal_body").scrollTop});
+}
+
+/* THE OBJECT WINDOW AGAIN, AS IT WAS LEFT, AFTER WHAT WAS OPENED FROM IT CLOSES */
+function
+	object_window_back(where)
+{
+	const	stack = app.doc && where && where.stack ? where.stack.filter(function(id) { return (object_of(id)); }) : [];
+
+	if (!stack.length || modal_is_open() || app.pe)
+		return ;
+
+	object_window_show(stack);
+	modal_layer.querySelector(".modal_body").scrollTop = where.scroll;
 }
 
 /* AFTER A CHANGE WHILE THE WINDOW IS OPEN: DRAW IT AGAIN, SAME PLACE */
@@ -2979,6 +3729,25 @@ function
 async function
 	photo_open(object, file_id)
 {
+	/* ONE EDITOR AT A TIME: MORE DOUBLE CLICKS WHILE THE PHOTO IS READ DO NOTHING */
+	if (app.pe || photo_open.busy)
+		return ;
+
+	photo_open.busy = true;
+
+	try
+	{
+		await photo_open_now(object, file_id);
+	}
+	finally
+	{
+		photo_open.busy = false;
+	}
+}
+
+async function
+	photo_open_now(object, file_id)
+{
 	const	edit = (object.photo_edits || {})[file_id];
 	const	base_id = edit ? edit.base : file_id;
 	const	base = await pe_picture(base_id);
@@ -3005,12 +3774,24 @@ async function
 		undo: [],
 		redo: [],
 		dirty: false,
-		space: false
+		space: false,
+		back: null
 	};
 
 	for (const layer of pe.layers)
 		if (layer.kind === "image" && !pe.pictures[layer.file])
 			pe.pictures[layer.file] = await pe_picture(layer.file);
+
+	/* CLOSED (OR LOCKED) WHILE THE PHOTO WAS READ */
+	if (!app.doc || !object_of(object.id))
+		return ;
+
+	/* OPENED FROM THE OBJECT WINDOW: THAT ONE WAITS UNTIL THE EDITOR CLOSES */
+	if (modal_layer.querySelector(".object_modal"))
+	{
+		pe.back = object_window_where();
+		modal_close();
+	}
 
 	app.pe = pe;
 	pe_build();
@@ -3690,6 +4471,7 @@ function
 
 	pe.layer.remove();
 	app.pe = null;
+	object_window_back(pe.back);
 }
 
 /*

@@ -27,10 +27,13 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 - [How To Use](#how-to-use)
   - [The Map](#the-map)
   - [Objects In Objects](#objects-in-objects)
+  - [Hardware Total](#hardware-total)
+  - [Service Log](#service-log)
   - [Cables And Ports](#cables-and-ports)
   - [Packs](#packs)
   - [Photos](#photos)
   - [Objects In And Out](#objects-in-and-out)
+  - [One Object Alone](#one-object-alone)
   - [Search](#search)
   - [Drawer](#drawer)
   - [Locking](#locking)
@@ -71,7 +74,7 @@ It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 already ha
 
 **SCOPE** builds the same way from its own folder: `SCOPE\MAKE.bat` gives `SCOPE\bin\QUANTUM_PLAN_SCOPE.exe`, `SCOPE\MAKE32.bat` the 32-bit `QUANTUM_PLAN_SCOPE32.exe`.
 
-**Drop a project on `QUANTUM_PLAN.exe`** (or on its shortcut) and it opens. The same with **Open with** and from the command line: `QUANTUM_PLAN.exe "C:\IT\MAP.qplan.png"`. A project dropped on the start screen opens too.
+**Drop a project on `QUANTUM_PLAN.exe`** (or on its shortcut) and it opens. The same with **Open with** and from the command line: `QUANTUM_PLAN.exe "C:\IT\MAP.qplan.png"`. A project dropped on the start screen opens too. **One object file (`NAME.png`) opens the same ways, on its own**: see [One Object Alone](#one-object-alone).
 
 `QUANTUM_PLAN.exe -debug` writes the web library's log to `QUANTUM_PLAN_LOG.txt` and turns on `F12`.
 
@@ -91,9 +94,9 @@ To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_V
 
 **Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom, the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
 
-The start screen has a slow flow of light behind it (off with **Animations**). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
+The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving start screen** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
 
-Start it, **New project**, give it a name and pick where `NAME.qplan.png` goes. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
+Start it, **New project**, and you are in the workspace. **The first save (`CTRL` + `S`) asks where it goes and under which name** (`NAME.qplan.png`). Until then it is among Windows' temporary files on this PC, so photos and files already work; closing it without saving deletes it. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
 
 ## The Map
 
@@ -154,6 +157,16 @@ Double click a PC: its window opens. **Inside it** holds what its type allows (a
 
 **Icons are kept once**: a program's icon is stored one time in the project, and every PC that has the program points to it; an icon nothing points to any more is dropped when the project is saved.
 
+## Hardware Total
+
+**The RAM, disks, processors and graphics cards inside a device are added up**: `16 GB (2 × 8 GB)`, `2.47 TB`, `6 cores, 12 threads`. The card is in a device's window and in the right panel. With nothing selected the right panel adds up **the whole map**, and **Objects** adds up **the list as it is found now**: search for `type:servers` and it says how much RAM the servers have. Capacities are read as you write them (`8 GB`, `8GB`, `2x16GB`, `1.5 TB`); a part without one is counted and said.
+
+## Service Log
+
+A computer, a server, a network device, a machine or a printer has a **Service log** in its window: **what was done to it, by date**. **New entry** has a date, a title, and one area where **text and photos stand together**: write, paste a picture with `CTRL` + `V` between two lines, write on. A photo dropped on the card goes into the entry too. Closing the window or saving the project keeps what you were writing; only **Cancel** drops it.
+
+**Maintenance** is work that comes back: **dust cleaning** (every 6 months), **thermal paste** (every 24), or one of your own. It shows when it was done last and **when it is due again**, red when it is late. **Done today** writes it into the log and counts from there. What is due is under **Ending soon** with the warranties, and `expires:60` finds it.
+
 ## Cables And Ports
 
 A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial (RS-232), RS-485 (screw terminal), SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
@@ -164,7 +177,7 @@ A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB
 
 **Every kind of cable can have photos**: select a cable and its **How ... looks** card shows how that kind of cable really looks (an RJ45, a Profibus plug). Add one there or in **New cable**.
 
-New types for the desks: **floor box** (data and power), **wall socket**, **power strip**, **USB hub** and **drawing tablet**. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A **USB stick (flash drive)** plugs into a USB-A port, with its capacity and label; its variants are a **USB Wi-Fi adapter** (its MAC and Wi-Fi standard) and a **license key (dongle)** with the software it unlocks (CODESYS, TIA Portal ...), its license number, who it is licensed to, **when it ends** (warned about like a warranty) and the PC it is used on. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip** (and its variant, a **3-way extension cord**), **USB hub** and **drawing tablet**. **Splitters** make several out of one: a **3-way plug**, with the variants **HDMI**, **VGA**, **network (RJ45)**, **phone (RJ11)** and **audio (3.5 mm)** splitter; each has its one input and its outputs as real ports. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A **USB stick (flash drive)** plugs into a USB-A port, with its capacity and label; its variants are a **USB Wi-Fi adapter** (its MAC and Wi-Fi standard) and a **license key (dongle)** with the software it unlocks (CODESYS, TIA Portal ...), its license number, who it is licensed to, **when it ends** (warned about like a warranty) and the PC it is used on. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
 
 ## Packs
 
@@ -209,9 +222,25 @@ In a **protected** project everything in that folder is encrypted with the proje
 
 ## Objects In And Out
 
-Right click objects > **Export as file**: each one becomes `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.
+**Export as** is at the top of an object's window, in the right click menu of the objects selected on the map, and in **Objects** (there it takes the whole list, as it is found now):
+
+| Kind                      | What it is                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Quantum Plan object, .png | To bring it into another project, or to open on its own (below)                                                          |
+| Excel, .xlsx              | A sheet each for the summary, devices, hardware, programs, people, maintenance, service log and cables, ready to filter  |
+| PDF, .pdf                 | A page (or more) for each device: details, hardware and its total, programs, cables, notes, service log, photos, history |
+| Word, .docx               | The same, to edit                                                                                                        |
+| Text, .txt                | The same, plain (photos by their names)                                                                                  |
+
+**Office is not needed to make them.** They are not encrypted, so **secret fields are never in them**. **PDF and Word have the photos**, those in the service log between its text. More than one device: a **Summary** comes first, with the RAM and disks of all of them; in Excel each device's RAM and disks are numbers (GB), so they can be added up and sorted.
+
+A **Quantum Plan object** is `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.
 
 **Drop such a file on the window** (or **Objects > Import objects**) and it comes into the project with new ids; its files come in too. SCOPE writes the same files.
+
+## One Object Alone
+
+**An object file opens without a project**: drop `NAME.png` on the start screen or on `QUANTUM_PLAN.exe`, or pick it with **Open a project**. Its window becomes the whole app, and everything in it works: fields, parts, photos, the service log, **Export as**. `CTRL` + `S` writes it back into the same file. The way out is the **log out** button at the top. (Dropped on an open project, the same file comes into that project.)
 
 ## Search
 
@@ -223,11 +252,11 @@ Right click objects > **Export as file**: each one becomes `NAME.png`, a picture
 | `type:printer` | A type, by its id, its name or its category                 |
 | `has:mikro`    | Objects with something inside them called Mikro             |
 | `ip:10.40.0`   | One field: any field's key, then what it holds              |
-| `expires:60`   | A warranty, license or contract ending in 60 days, or ended |
+| `expires:60`   | A warranty, license or maintenance due in 60 days, or late  |
 | `in:office`    | Standing on a map whose name has "office"                   |
 | `nomap:`       | On no map and inside nothing: in stock                      |
 
-**Save as CSV** writes the list as it is found now, for Excel.
+**Export as** > **CSV** writes the list as it is found now, for other programs.
 
 ## Drawer
 
@@ -275,7 +304,7 @@ A hidden partition is out of sight, not a safe: anyone with the stick and Disk M
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Moving start screen** (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
 ---
 
 # The Project File
@@ -421,7 +450,7 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `MODULES/CRYPTO.H`       | BCrypt: PBKDF2-SHA256 key, AES-256-GCM, random bytes                 |
 | `MODULES/LAUNCH.H`       | Commands (INWAY too), Remote Desktop, web pages, shared folders      |
 | `MODULES/CLIPBOARD.H`    | Copying a secret, kept out of clipboard history, cleared in 30 s     |
-| `MODULES/DISK.H`         | CSV and .svg out, a type file in                                     |
+| `MODULES/DISK.H`         | Text, .csv, .svg, .xlsx and .docx out, a type file in                |
 | `MODULES/ANSWER.H`       | The {ok, code, error, data} answers                                  |
 | `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |

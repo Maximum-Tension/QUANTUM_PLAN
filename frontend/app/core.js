@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1766,6 +1766,7 @@ function
 
 			(app.doc.objects[id].files || []).forEach(function(file) { used[file] = true; });
 			(app.doc.objects[id].photos || []).forEach(function(file) { used[file] = true; });
+			log_photo_ids(app.doc.objects[id]).forEach(function(file) { used[file] = true; });
 
 			/* AN EDITED PHOTO KEEPS ITS ORIGINAL AND THE PICTURES PUT OVER IT */
 			Object.keys(edits).forEach(
@@ -1802,5 +1803,7 @@ function
 			(type.meta.photos || []).forEach(function(file) { used[file] = true; });
 		}
 	);
+	/* PHOTOS IN A LOG ENTRY THAT IS STILL BEING WRITTEN */
+	Object.keys(LOG_DRAFT.files).forEach(function(file) { used[file] = true; });
 	return (Object.keys(used));
 }

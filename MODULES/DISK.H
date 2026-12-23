@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -145,7 +145,7 @@ static char *
 	return (ANSWER_OK_RAW("true"));
 }
 
-/* disk.write_base64 {path, data}: A PICTURE FROM THE PAGE (A MAP) */
+/* disk.write_base64 {path, data}: A PICTURE OR AN OFFICE FILE THE PAGE MADE */
 static char *
 	DISK_WRITE_BASE64(wv_value *ARGS)
 {
@@ -166,12 +166,12 @@ static char *
 	if (
 		(PATH == NULL) ||
 		(TEXT == NULL) ||
-		(strlen(TEXT) > DISK_MAX_TEXT * 2) ||
-		!LOCALFUNCTION__ENDS_WITH(PATH, L".png;.svg;.pdf")
+		(strlen(TEXT) > DISK_MAX_TEXT * 8) ||
+		!LOCALFUNCTION__ENDS_WITH(PATH, L".png;.svg;.xlsx;.docx")
 	)
 	{
 		free(PATH);
-		return (ANSWER_FAIL("args", "Only .png, .svg and .pdf"));
+		return (ANSWER_FAIL("args", "Only .png, .svg, .xlsx and .docx"));
 	}
 
 	BYTES = (unsigned char *)malloc(strlen(TEXT) / 4 * 3 + 3);

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -280,6 +280,12 @@ function
 	{
 		if (!menu_box.hidden)
 			menu_close();
+		else if (modal_is_open() && app.viewer && modal_layer.querySelector(".object_modal"))
+		{
+			/* ONE OBJECT ALONE: ITS WINDOW IS THE APP. ESC GOES UP, FROM A PART TO ITS DEVICE */
+			if (object_window.stack.length > 1)
+				object_window_show(object_window.stack.slice(0, -1));
+		}
 		else if (modal_is_open())
 			modal_close();
 		else if (ed.gesture)

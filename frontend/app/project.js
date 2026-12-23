@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -26,34 +26,52 @@ const	start_body = DOM.GET.ID("start_body");
 /* ***************************** THE START ****************************** */
 
 /*
-** BEHIND THE START CARD: A SLOW FLOW OF THIN LIGHT. A POINT IS PUSHED
-** AROUND BY WAVES SEVEN TIMES (DOMAIN WARPING), THEN WHERE TWO WAVES OF IT
-** CROSS ZERO A THIN LINE SHINES; OTHER WAVES MAKE LINES FADE AND THICKEN.
+** BEHIND THE START CARD: A SLOW FLOW OF WARM LIGHT. A POINT IS PUSHED AROUND
+** BY WAVES 14 TIMES (DOMAIN WARPING), THEN WHERE TWO WAVES OF IT CROSS ZERO
+** IT SHINES; OTHER WAVES MAKE THE BANDS FADE. THE FIRST BANDS BLEND FROM line
+** INTO line_end ALONG THEIR WAY. TEOMAN CHOSE THE VALUES BY EYE.
 ** IT RUNS ONLY WHILE THE START IS SHOWN, ABOUT 30 FRAMES A SECOND, AT 3/4
-** OF THE SCREEN'S PIXELS. ANIMATIONS OFF: ONE STILL PICTURE. NO WEBGL: THE
-** DARK FLOOR ALONE.
+** OF THE SCREEN'S PIXELS. SWITCHED OFF (ITS OWN SETTING, OR ALL ANIMATIONS):
+** ONE STILL PICTURE OF IT, DRAWN ONCE FOR EACH THEME, AND WEBGL IS LET GO.
+** NO WEBGL: THE DARK FLOOR ALONE.
 */
+const	START_COLORS = {
+	dark: {back: "#000000", line: "#FFB442", line_end: "#FF9900", second: "#FF9900"},
+	light: {back: "#F5F5F5", line: "#292F39", line_end: "#292F39", second: "#292F39"}
+};
+const	START_SPEED = 1.3;
 const	START_SHADER = "precision highp float;" +
-	"uniform vec2 r; uniform float t; uniform float light;" +
+	"uniform vec2 r; uniform float t; uniform vec3 back,line,line_end,second;" +
 	"void main(){" +
-	" vec2 p=(gl_FragCoord.xy-.5*r)/r.y*2.4; vec2 q=p; float s=t*.05;" +
-	" for(int i=1;i<9;i++){ float f=float(i);" +
-	"  p+=vec2(.5/f*sin(f*p.y*1.4+s*1.6+f*1.3),.5/f*cos(f*p.x*1.2-s*1.25+f*.9)); }" +
+	" vec2 p=(gl_FragCoord.xy-.5*r)/r.y*2.95; vec2 q=p; float s=t*.05;" +
+	" for(int i=1;i<15;i++){ float f=float(i);" +
+	"  p+=vec2(1.5/f*sin(f*p.y*.75+s*1.6+f*1.3),1.5/f*cos(f*p.x*.45-s*1.25+f*.9)); }" +
 	" float a=1.-abs(sin(p.x*2.1+p.y*1.3+s*2.)); float b=1.-abs(cos(p.y*2.6-p.x*.7-s*1.4));" +
-	" float m=.25+.75*smoothstep(-.3,.9,sin(p.x*.8-p.y*1.1+s*.9+q.x*.6));" +
-	" float n=.2+.8*smoothstep(-.2,1.,cos(p.y*.9+p.x*.5-s*.7-q.y*.5));" +
-	" float k=mix(18.,60.,.5+.5*sin(p.x*1.3+s));" +
-	" float l=pow(a,k)*m+pow(b,k*1.3)*.6*n+(pow(a,5.)*m+pow(b,6.)*n*.6)*.07;" +
-	" vec3 c=vec3(l)*vec3(1.,.97,.92);" +
-	" gl_FragColor=vec4(mix(c,vec3(.96)-c*.8,light),1.);" +
+	" float m=.12+.88*smoothstep(-.3,.9,sin(p.x*.8-p.y*1.1+s*.9+q.x*.6));" +
+	" float n=.5+.5*smoothstep(-.2,1.,cos(p.y*.9+p.x*.5-s*.7-q.y*.5));" +
+	" vec3 one=mix(line,line_end,.5+.5*sin(p.x*.9-p.y*.6+s*1.1));" +
+	" gl_FragColor=vec4(back+(one-back)*(a*a*m*1.2)+(second-back)*(pow(b,.4)*n*.3),1.);" +
 	"}";
-const	start_bg = {gl: null, failed: false, frame: 0, last: 0, begin: 0};
+const	START_STILL = {seconds: 9, w: 1600, h: 1000}; /* THE STILL PICTURE: WHICH MOMENT, HOW BIG */
+const	start_bg = {gl: null, failed: false, frame: 0, last: 0, begin: 0, still: {}};
+
+/* THE CANVAS AGAIN, AFTER THE STILL PICTURE TOOK ITS PLACE */
+function
+	start_bg_canvas()
+{
+	const	canvas = el("canvas", "start_bg");
+
+	canvas.id = "start_bg";
+	canvas.setAttribute("aria-hidden", "true");
+	start_box.insertBefore(canvas, start_box.firstChild);
+	return (canvas);
+}
 
 /* SETS WEBGL UP ONCE; false WHEN THERE IS NONE */
 function
 	start_bg_init()
 {
-	const	canvas = DOM.GET.ID("start_bg");
+	const	canvas = DOM.GET.ID("start_bg") || start_bg_canvas();
 	var		gl = null;
 
 	if (start_bg.gl || start_bg.failed)
@@ -105,13 +123,14 @@ function
 
 /* ONE PICTURE, AT seconds */
 function
-	start_bg_draw(seconds)
+	start_bg_draw(seconds, size)
 {
 	const	gl = start_bg.gl;
 	const	canvas = gl.canvas;
 	const	scale = (window.devicePixelRatio || 1) * 0.75;
-	const	w = Math.max(1, Math.round(canvas.clientWidth * scale));
-	const	h = Math.max(1, Math.round(canvas.clientHeight * scale));
+	const	w = size ? size.w : Math.max(1, Math.round(canvas.clientWidth * scale));
+	const	h = size ? size.h : Math.max(1, Math.round(canvas.clientHeight * scale));
+	const	colors = START_COLORS[html.dataset.theme === "light" ? "light" : "dark"];
 
 	if (canvas.width !== w || canvas.height !== h)
 	{
@@ -122,7 +141,14 @@ function
 
 	gl.uniform2f(gl.getUniformLocation(start_bg.program, "r"), w, h);
 	gl.uniform1f(gl.getUniformLocation(start_bg.program, "t"), seconds);
-	gl.uniform1f(gl.getUniformLocation(start_bg.program, "light"), html.dataset.theme === "light" ? 1 : 0);
+	Object.keys(colors).forEach(
+		function(name)
+		{
+			const	color = parseInt(colors[name].slice(1), 16);
+
+			gl.uniform3f(gl.getUniformLocation(start_bg.program, name), (color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255);
+		}
+	);
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
@@ -131,17 +157,68 @@ function
 {
 	start_bg.frame = 0;
 
-	if (start_box.hidden || !start_bg.gl || app.page.motion === false)
+	if (start_box.hidden || !start_bg.gl || start_bg_is_still())
 		return ;
 
 	/* ABOUT 30 A SECOND, AND NOTHING WHILE THE WINDOW IS HIDDEN */
 	if (!document.hidden && now - start_bg.last >= 32)
 	{
 		start_bg.last = now;
-		start_bg_draw(40 + (now - start_bg.begin) / 1000 * 1.6);
+		start_bg_draw((now - start_bg.begin) / 1000 * START_SPEED);
 	}
 
 	start_bg.frame = requestAnimationFrame(start_bg_loop);
+}
+
+function
+	start_bg_is_still()
+{
+	return (app.page.motion === false || app.page.start_moving === false);
+}
+
+/*
+** ONE PICTURE IN THE PLACE OF THE CANVAS. IT IS DRAWN ONCE, THEN THE CANVAS
+** GOES AND THE GRAPHICS CARD HAS NOTHING LEFT TO DO.
+*/
+function
+	start_bg_still()
+{
+	const	theme = html.dataset.theme === "light" ? "light" : "dark";
+	const	old = DOM.GET.ID("start_bg");
+	var		picture = DOM.GET.ID("start_still");
+
+	if (!start_bg.still[theme])
+	{
+		if (!start_bg_init())
+			return ;
+
+		start_bg_draw(START_STILL.seconds, START_STILL);
+		start_bg.still[theme] = start_bg.gl.canvas.toDataURL("image/jpeg", 0.88);
+	}
+
+	if (start_bg.gl)
+	{
+		const	lose = start_bg.gl.getExtension("WEBGL_lose_context");
+
+		if (lose)
+			lose.loseContext();
+
+		start_bg.gl = null;
+	}
+
+	if (old || DOM.GET.ID("start_bg"))
+		DOM.GET.ID("start_bg").remove();
+
+	if (!picture)
+	{
+		picture = el("img", "start_bg");
+		picture.id = "start_still";
+		picture.alt = "";
+		start_box.insertBefore(picture, start_box.firstChild);
+	}
+
+	if (picture.src !== start_bg.still[theme])
+		picture.src = start_bg.still[theme];
 }
 
 /* STARTS, STOPS OR REDRAWS IT, AS THE START SCREEN AND THE SETTINGS SAY */
@@ -153,20 +230,97 @@ function
 
 	start_bg.frame = 0;
 
-	if (start_box.hidden || !start_bg_init())
+	if (start_box.hidden || start_box.classList.contains("leaving"))
 		return ;
 
-	if (app.page.motion === false)
-		start_bg_draw(40);
-	else
+	if (start_bg_is_still())
+	{
+		start_bg_still();
+		return ;
+	}
+
+	const	still = DOM.GET.ID("start_still");
+
+	if (still)
+		still.remove();
+
+	if (start_bg_init())
 		start_bg.frame = requestAnimationFrame(start_bg_loop);
+}
+
+/*
+** THE CARD'S CONTENT CHANGES: WHAT WAS THERE FADES AWAY (A COPY OF IT), WHAT
+** IS PUT IN AFTER THIS COMES UP ONE LINE AFTER THE OTHER (STYLE.CSS), AND THE
+** CARD GROWS OR SHRINKS TO ITS NEW HEIGHT.
+*/
+function
+	start_clear()
+{
+	const	card_box = start_body.parentNode;
+	const	before = card_box.offsetHeight;
+	const	moving = app.page.motion !== false && !start_box.hidden && start_body.children.length > 0;
+
+	card_box.querySelectorAll(".start_ghost").forEach(function(node) { node.remove(); });
+
+	if (moving)
+	{
+		const	ghost = start_body.cloneNode(true);
+
+		ghost.removeAttribute("id");
+		ghost.className = "start_body start_ghost";
+		ghost.setAttribute("aria-hidden", "true");
+		ghost.inert = true;
+		ghost.style.top = start_body.offsetTop + "px";
+		card_box.appendChild(ghost);
+		setTimeout(function() { ghost.remove(); }, 260);
+	}
+
+	start_body.innerHTML = "";
+
+	if (moving)
+		requestAnimationFrame(
+			function()
+			{
+				const	after = card_box.offsetHeight;
+
+				if (after !== before && after)
+					card_box.animate([{height: before + "px"}, {height: after + "px"}], {duration: 320, easing: "cubic-bezier(.22, .7, .2, 1)"});
+			}
+		);
+}
+
+/* THE START GOES AND THE WORKSPACE IS THERE BEHIND IT */
+function
+	start_hide()
+{
+	if (start_box.hidden)
+		return ;
+
+	clearTimeout(start_hide.timer);
+
+	if (app.page.motion === false)
+	{
+		start_box.hidden = true;
+		return ;
+	}
+
+	start_box.classList.add("leaving");
+	start_hide.timer = setTimeout(function() { start_box.classList.remove("leaving"); start_box.hidden = true; }, 380);
+}
+
+function
+	start_back()
+{
+	clearTimeout(start_hide.timer);
+	start_box.classList.remove("leaving");
+	start_box.hidden = false;
 }
 
 function
 	start_show()
 {
-	start_box.hidden = false;
-	start_body.innerHTML = "";
+	start_back();
+	start_clear();
 	html.dataset.project = "0";
 	start_bg_update();
 
@@ -267,8 +421,8 @@ function
 	const	other = el("a", "link_button", t(1049));
 	var		recovery = false;
 
-	start_box.hidden = false;
-	start_body.innerHTML = "";
+	start_back();
+	start_clear();
 	start_body.appendChild(el("p", null, t(1053, path.split(/[\\/]/).pop())));
 	secret.type = "password";
 	secret.placeholder = t(706);
@@ -327,51 +481,24 @@ function
 	setTimeout(function() { secret.focus(); }, 30);
 }
 
-function
+/*
+** A NEW PROJECT: THE WORKSPACE AT ONCE. IT HAS NO PLACE YET (THE EXE KEEPS IT
+** AMONG WINDOWS' TEMPORARY FILES): THE FIRST SAVE ASKS WHERE AND UNDER WHICH
+** NAME (project_place).
+*/
+async function
 	start_new()
 {
-	const	name = el("input", "input");
-	const	error = el("div", "form_error");
+	const	doc = doc_new(t(1477));
+	const	answer = await call("project.create", {untitled: true, doc: JSON.stringify(doc)});
 
-	start_body.innerHTML = "";
-	name.placeholder = t(709);
-	[el("label", "muted", t(712)), name, el("p", "muted", t(1056)), error].forEach(function(node) { start_body.appendChild(node); });
-
-	async function
-		go()
+	if (!answer.ok)
 	{
-		error.textContent = "";
-
-		if (!name.value.trim())
-		{
-			error.textContent = t(714);
-			return ;
-		}
-
-		var		path = await window.qp.browse("save", name.value.trim() + ".qplan.png");
-
-		if (!path)
-			return ;
-
-		if (!/\.png$/i.test(path))
-			path += ".qplan.png";
-
-		const	doc = doc_new(name.value.trim());
-		const	answer = await call("project.create", {path: path, doc: JSON.stringify(doc)});
-
-		if (!answer.ok)
-		{
-			error.textContent = answer.error;
-			return ;
-		}
-
-		project_enter(path, doc, answer.data);
+		toast_answer(answer);
+		return ;
 	}
 
-	name.addEventListener("keydown", function(event) { if (event.key === "Enter") go(); });
-	start_body.appendChild(button("button primary wide", "plus", t(717), go));
-	start_body.appendChild(button("button wide", null, t(901), start_show));
-	setTimeout(function() { name.focus(); }, 30);
+	project_enter(answer.data.path, doc, answer.data);
 }
 
 /* ****************************** OPENING ******************************* */
@@ -391,8 +518,8 @@ async function
 {
 	const	error = el("div", "form_error");
 
-	start_box.hidden = false;
-	start_body.innerHTML = "";
+	start_back();
+	start_clear();
 	start_body.appendChild(el("p", null, path.split(/[\\/]/).pop()));
 	start_body.appendChild(error);
 	error.textContent = t(718);
@@ -401,8 +528,78 @@ async function
 
 	if (opened === "protected")
 		unlock_form(path);
+	else if (!opened && /\.png$/i.test(path) && await viewer_open(path))
+		return ;
 	else if (!opened)
 		start_body.appendChild(button("button wide", null, t(901), start_show));
+}
+
+/* *************************** ONE OBJECT ALONE ************************* */
+
+/*
+** AN OBJECT FILE (NAME.png, FROM SCOPE OR "EXPORT AS") OPENED WITHOUT A
+** PROJECT: DROPPED ON THE START, ON THE EXE, OR PICKED WITH "OPEN". ITS WINDOW
+** IS THE WHOLE APP. BEHIND IT IS A PROJECT WITHOUT A PLACE THAT HOLDS IT; SAVE
+** WRITES THE OBJECT BACK INTO ITS OWN FILE. false: IT IS NOT AN OBJECT FILE.
+*/
+async function
+	viewer_open(path)
+{
+	const	name = path.split(/[\\/]/).pop().replace(/\.png$/i, "");
+	const	doc = doc_new(name);
+	const	answer = await call("project.create", {untitled: true, doc: JSON.stringify(doc)});
+
+	if (!answer.ok)
+		return (false);
+
+	app.viewer = {path: path, id: null};
+	app.doc = doc;
+	app.map_id = doc.maps[0].id;
+	app.readonly = false;
+	types_load();
+
+	const	root = await object_import_path(path, null);
+
+	if (!root || root === "not_object")
+	{
+		app.viewer = null;
+		app.doc = null;
+		app.dirty = false;
+		await call("project.close", {});
+		show_title();
+		return (false);
+	}
+
+	/* COMING IN HERE IS NOT A STEP OF ITS LIFE */
+	Object.keys(app.doc.objects).forEach(function(id) { app.doc.objects[id].history.pop(); });
+	app.viewer.id = root.id;
+	html.dataset.viewer = "1";
+	project_enter(answer.data.path, app.doc, answer.data);
+	object_window(root.id);
+	return (true);
+}
+
+/* SAVE: THE OBJECT INTO ITS OWN FILE */
+async function
+	viewer_save()
+{
+	const	root = object_of(app.viewer.id);
+
+	if (!root)
+		return (false);
+
+	const	answer = await object_export_to(root, app.viewer.path);
+
+	if (!answer.ok)
+	{
+		toast_answer(answer);
+		return (false);
+	}
+
+	app.dirty = false;
+	show_title();
+	toast(t(727), "good");
+	return (true);
 }
 
 /*
@@ -487,6 +684,7 @@ function
 	app.path = path;
 	app.readonly = !!(state && state.readonly);
 	app.guest = !!(state && state.guest);
+	app.untitled = !!(state && state.untitled);
 	app.protected = !!(state && state.protected);
 	app.unlocked_by = (state && state.unlocked_by) || "plain";
 	app.dirty = false;
@@ -498,13 +696,15 @@ function
 	ed.selection = [];
 	ed.link = null;
 	types_load();
-	start_box.hidden = true;
+	start_hide();
 
 	/* THE PROJECT'S TOOLS (SEARCH, SAVE, LOCK, THE DOCK) FADE IN */
 	html.dataset.project = "1";
 	start_bg_update();
-	app.page.recent = [{path: path, name: doc.name}].concat((app.page.recent || []).filter(function(entry) { return (entry.path !== path); })).slice(0, 8);
-	page_save();
+
+	if (!app.untitled)
+		recent_add();
+
 	view_show("map");
 	render_all();
 	camera_for_map();
@@ -512,7 +712,17 @@ function
 	if (app.readonly)
 		toast(t(726));
 
-	session_start();
+	/* NOBODY ELSE CAN BE IN ONE THAT HAS NO PLACE YET */
+	if (!app.untitled)
+		session_start();
+}
+
+/* THE OPEN PROJECT ON TOP OF THE START'S LIST */
+function
+	recent_add()
+{
+	app.page.recent = [{path: app.path, name: app.doc.name}].concat((app.page.recent || []).filter(function(entry) { return (entry.path !== app.path); })).slice(0, 8);
+	page_save();
 }
 
 /* ************************** WORKING TOGETHER ************************** */
@@ -2035,7 +2245,7 @@ function
 	sync_redraw()
 {
 	const	active = document.activeElement;
-	const	busy = !!active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) && (frame.contains(active) || modal_layer.contains(active)) && !active.closest(".title_search");
+	const	busy = !!active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || active.isContentEditable) && (frame.contains(active) || modal_layer.contains(active)) && !active.closest(".title_search");
 
 	show_title();
 
@@ -2183,7 +2393,7 @@ const	MIRROR = {
 	scrolled: new Set()
 };
 const	MIRROR_PARTS = ["map_list", "layer_list", "library_list", "inspector", "object_table", "drawer_list", "type_grid", "modal_layer", "search_drop", "menu"];
-const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, #start, #toasts";
+const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, .print_page, #start, #toasts";
 
 /* DOES ANYONE FOLLOW US */
 function
@@ -2723,11 +2933,67 @@ async function
 	}
 }
 
+/*
+** THE FIRST SAVE OF A NEW PROJECT: WHERE, AND UNDER WHICH NAME. THE PROJECT IS
+** NAMED AFTER ITS FILE UNLESS IT WAS GIVEN A NAME ALREADY.
+*/
+async function
+	project_place()
+{
+	const	old = app.doc.name;
+	var		path = await window.qp.browse("save", file_name_of(old) + ".qplan.png");
+
+	if (!path)
+		return (false);
+
+	if (!/\.png$/i.test(path))
+		path += ".qplan.png";
+
+	if (old === t(1477))
+		app.doc.name = path.split(/[\\/]/).pop().replace(/(\.qplan)?\.png$/i, "") || old;
+
+	var		answer = await call("project.save", await save_args());
+
+	if (answer.ok)
+		answer = await call("project.place", {path: path});
+
+	if (!answer.ok)
+	{
+		app.doc.name = old;
+
+		if (answer.code === "locked")
+			toast(t(1521), "error");
+		else
+			toast_answer(answer);
+
+		return (false);
+	}
+
+	app.path = path;
+	app.untitled = false;
+	app.dirty = false;
+	recent_add();
+	session_start();
+	show_title();
+	settings_draw();
+	toast(t(727), "good");
+	return (true);
+}
+
 async function
 	project_save()
 {
 	if (!app.doc || app.readonly)
 		return (false);
+
+	/* A LOG ENTRY STILL BEING WRITTEN IS KEPT TOO */
+	log_draft_commit();
+
+	if (app.viewer)
+		return (await viewer_save());
+
+	if (app.untitled)
+		return (await project_place());
 
 	/* SOMEONE ELSE HAS THE LOCK: THEY SAVE. NOBODY HAS IT ANY MORE: WE TAKE IT */
 	if (app.guest && !(await session_take_over(true)))
@@ -2789,6 +3055,7 @@ async function
 	if (!app.doc || app.readonly)
 		return (true);
 
+	log_draft_commit();
 	sync_flush();
 
 	/* OTHERS ARE HERE: THEY HAVE OUR CHANGES. THE ONE WHO SAVES SAVES BEFORE IT GOES */
@@ -2831,6 +3098,7 @@ async function
 async function
 	project_close()
 {
+	modal_open.waiting = null;
 	search_clear();
 
 	/* THE PROJECT'S SETTINGS GO WITH IT (THE APP'S TOO: THE START COMES BACK) */
@@ -2839,11 +3107,19 @@ async function
 	await call("project.close", {});
 	app.doc = null;
 	app.path = null;
+	app.untitled = false;
+	app.viewer = null;
 	app.dirty = false;
 	app.undo = [];
 	app.redo = [];
 	ed.selection = [];
 	ed.link = null;
+	pe_close(true);
+
+	if (modal_is_open())
+		modal_close();
+
+	delete html.dataset.viewer;
 	render_all();
 	show_title();
 }
@@ -2852,7 +3128,8 @@ async function
 async function
 	project_lock()
 {
-	if (!app.doc)
+	/* ONE WITHOUT A PLACE CANNOT BE SAVED WITHOUT ASKING, AND IS NOT PROTECTED: IT STAYS */
+	if (!app.doc || app.untitled)
 		return ;
 
 	const	path = app.path;
@@ -2934,6 +3211,18 @@ async function
 		return ;
 	}
 
+	/* ONE OBJECT ALONE IS OPEN: ANOTHER PICTURE DROPPED NEXT TO ITS CARDS IS OPENED INSTEAD */
+	if (app.viewer && !(app.drop_card && Date.now() - app.drop_card.time < 3000))
+	{
+		if (/\.png$/i.test(paths[0]) && await project_close_asked())
+		{
+			await project_close();
+			project_open_path(paths[0]);
+		}
+
+		return ;
+	}
+
 	if (app.readonly)
 		return ;
 
@@ -2972,7 +3261,9 @@ async function
 		{
 			const	picture = /\.(jpe?g|png|webp|bmp|gif)$/i.exec(path);
 
-			if (card.kind === "photos" && picture)
+			if (card.kind === "log" && picture)
+				await log_photo_drop(object_of(card.object), path);
+			else if (card.kind === "photos" && picture)
 				await photo_add_path(object_of(card.object), path, "image/" + picture[1].toLowerCase().replace("jpg", "jpeg"));
 			else
 				await file_add_path_to(object_of(card.object), path);
@@ -3159,6 +3450,10 @@ async function
 	protect_on()
 {
 	if (session_in_use())
+		return ;
+
+	/* IT NEEDS A PLACE FIRST */
+	if (app.untitled && !(await project_save()))
 		return ;
 
 	const	password = await ask_new_password(t(1019, app.doc.name), t(1020));

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -41,6 +41,7 @@
  * static char	*PROJECT_CREATE(wv_value *);
  * static char	*PROJECT_OPEN(wv_value *);
  * static char	*PROJECT_SAVE(wv_value *);
+ * static char	*PROJECT_PLACE(wv_value *);
  * static char	*PROJECT_CLOSE(wv_value *);
  * static char	*PROJECT_RELOAD(wv_value *);
  * static char	*PROJECT_LOCK(wv_value *);
@@ -128,49 +129,50 @@ static char *
 }
 
 static const S_COMMAND	G_COMMANDS[] = {
-	{ "project.create", &PROJECT_CREATE },
-	{ "project.open", &PROJECT_OPEN },
-	{ "project.save", &PROJECT_SAVE },
-	{ "project.close", &PROJECT_CLOSE },
-	{ "project.reload", &PROJECT_RELOAD },
-	{ "project.lock", &PROJECT_LOCK },
-	{ "project.state", &PROJECT_STATE },
-	{ "project.protect", &PROJECT_PROTECT },
-	{ "project.unprotect", &PROJECT_UNPROTECT },
-	{ "project.password", &PROJECT_PASSWORD },
-	{ "project.recovery", &PROJECT_RECOVERY_NEW },
-	{ "project.keys", &PROJECT_KEYS },
-	{ "project.key_add", &PROJECT_KEY_ADD },
-	{ "project.key_remove", &PROJECT_KEY_REMOVE },
-	{ "project.peek", &PROJECT_PEEK },
-	{ "object.export", &PROJECT_OBJECT_EXPORT },
-	{ "object.import", &PROJECT_OBJECT_IMPORT },
-	{ "disk.read_picture", &PROJECT_PICTURE_READ },
-	{ "usb.list", &USBKEY_LIST },
-	{ "usb.keys", &USBKEY_KEYS },
-	{ "usb.prepare", &USBKEY_PREPARE },
-	{ "file.add", &PROJECT_FILE_ADD },
-	{ "file.add_data", &PROJECT_FILE_ADD_DATA },
-	{ "file.extract", &PROJECT_FILE_EXTRACT },
-	{ "file.read", &PROJECT_FILE_READ },
-	{ "file.take_in", &PROJECT_FILE_TAKE_IN },
-	{ "launch.rdp", &LAUNCH_RDP },
-	{ "launch.url", &LAUNCH_URL },
-	{ "launch.folder", &LAUNCH_FOLDER },
-	{ "launch.command", &LAUNCH_COMMAND },
-	{ "secret.copy", &CLIPBOARD_SECRET },
-	{ "disk.write_text", &DISK_WRITE_TEXT },
-	{ "disk.write_base64", &DISK_WRITE_BASE64 },
-	{ "disk.read_text", &DISK_READ_TEXT },
-	{ "session.join", &SESSION_JOIN },
-	{ "session.put", &SESSION_PUT },
-	{ "session.get", &SESSION_GET },
-	{ "session.list", &SESSION_LIST },
-	{ "session.drop", &SESSION_DROP },
-	{ "session.leave", &SESSION_LEAVE },
-	{ "settings.page", &LOCALFUNCTION__SETTINGS_PAGE },
-	{ "app.icon", &LOCALFUNCTION__APP_ICON },
-	{ NULL, NULL }
+	{"project.create", &PROJECT_CREATE},
+	{"project.open", &PROJECT_OPEN},
+	{"project.save", &PROJECT_SAVE},
+	{"project.place", &PROJECT_PLACE},
+	{"project.close", &PROJECT_CLOSE},
+	{"project.reload", &PROJECT_RELOAD},
+	{"project.lock", &PROJECT_LOCK},
+	{"project.state", &PROJECT_STATE},
+	{"project.protect", &PROJECT_PROTECT},
+	{"project.unprotect", &PROJECT_UNPROTECT},
+	{"project.password", &PROJECT_PASSWORD},
+	{"project.recovery", &PROJECT_RECOVERY_NEW},
+	{"project.keys", &PROJECT_KEYS},
+	{"project.key_add", &PROJECT_KEY_ADD},
+	{"project.key_remove", &PROJECT_KEY_REMOVE},
+	{"project.peek", &PROJECT_PEEK},
+	{"object.export", &PROJECT_OBJECT_EXPORT},
+	{"object.import", &PROJECT_OBJECT_IMPORT},
+	{"disk.read_picture", &PROJECT_PICTURE_READ},
+	{"usb.list", &USBKEY_LIST},
+	{"usb.keys", &USBKEY_KEYS},
+	{"usb.prepare", &USBKEY_PREPARE},
+	{"file.add", &PROJECT_FILE_ADD},
+	{"file.add_data", &PROJECT_FILE_ADD_DATA},
+	{"file.extract", &PROJECT_FILE_EXTRACT},
+	{"file.read", &PROJECT_FILE_READ},
+	{"file.take_in", &PROJECT_FILE_TAKE_IN},
+	{"launch.rdp", &LAUNCH_RDP},
+	{"launch.url", &LAUNCH_URL},
+	{"launch.folder", &LAUNCH_FOLDER},
+	{"launch.command", &LAUNCH_COMMAND},
+	{"secret.copy", &CLIPBOARD_SECRET},
+	{"disk.write_text", &DISK_WRITE_TEXT},
+	{"disk.write_base64", &DISK_WRITE_BASE64},
+	{"disk.read_text", &DISK_READ_TEXT},
+	{"session.join", &SESSION_JOIN},
+	{"session.put", &SESSION_PUT},
+	{"session.get", &SESSION_GET},
+	{"session.list", &SESSION_LIST},
+	{"session.drop", &SESSION_DROP},
+	{"session.leave", &SESSION_LEAVE},
+	{"settings.page", &LOCALFUNCTION__SETTINGS_PAGE},
+	{"app.icon", &LOCALFUNCTION__APP_ICON},
+	{NULL, NULL}
 };
 /* ***************************** [^] TABLE [^] ****************************** */
 

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -512,20 +512,7 @@ function
 					return (!object.parent && !object_maps(object.id).length);
 
 				if (key === "expires")
-				{
-					const	days = Number(value) || 60;
-
-					return (
-						type.meta.fields.some(
-							function(field)
-							{
-								const	left = field.expiry ? days_until(object.fields[field.key]) : null;
-
-								return (left !== null && left <= days);
-							}
-						)
-					);
-				}
+					return (object_due(object, Number(value) || 60).length > 0);
 
 				if (key && Object.prototype.hasOwnProperty.call(object.fields, key))
 					return (String(object.fields[key]).toLowerCase().indexOf(value) >= 0);
@@ -631,6 +618,21 @@ function
 	body.innerHTML = "";
 
 	const	found = objects_found();
+	const	totals = DOM.GET.ID("object_totals");
+
+	/* WHAT THE LIST ADDS UP TO: ITS RAM, ITS DISKS */
+	totals.innerHTML = "";
+	totals_rows(totals_of(found), false).forEach(
+		function(row)
+		{
+			const	node = totals.appendChild(el("span"));
+
+			node.appendChild(el("small", null, row.label));
+			node.appendChild(el("b", null, row.value));
+			node.title = row.detail;
+		}
+	);
+	totals.hidden = !totals.children.length;
 
 	if (!found.length)
 	{
@@ -683,6 +685,7 @@ function
 					if (maps.length)
 						items.push({label: t(227), icon: "map", run: function() { show_on_map(object.id); }});
 
+					items.push({label: t(1447) + "...", icon: "down", run: function() { export_menu(event.clientX, event.clientY, [object]); }});
 					items.push("-");
 					items.push({label: t(828), icon: "trash", danger: true, run: function() { object_delete_asked(object); }});
 					menu_open(event.clientX, event.clientY, items);
@@ -820,6 +823,39 @@ function
 	));
 }
 
+/* THE FILES THE EDITED PHOTOS OF AN OBJECT ARE MADE OF */
+function
+	photo_edit_ids(object)
+{
+	const	edits = object.photo_edits || {};
+	var		ids = [];
+
+	Object.keys(edits).forEach(function(key) { ids = ids.concat([edits[key].base], (edits[key].layers || []).map(function(layer) { return (layer.file); })); });
+	return (ids.filter(Boolean));
+}
+
+/* THE SAME EDITS WITH OTHER FILE IDS (AN OBJECT THAT CAME IN). ONE WITH A FILE MISSING IS LEFT OUT */
+function
+	photo_edits_moved(edits, file_ids)
+{
+	const	out = {};
+
+	Object.keys(edits).forEach(
+		function(key)
+		{
+			const	edit = JSON.parse(JSON.stringify(edits[key]));
+
+			if (!file_ids[key] || !file_ids[edit.base] || (edit.layers || []).some(function(layer) { return (layer.file && !file_ids[layer.file]); }))
+				return ;
+
+			edit.base = file_ids[edit.base];
+			(edit.layers || []).forEach(function(layer) { if (layer.file) layer.file = file_ids[layer.file]; });
+			out[file_ids[key]] = edit;
+		}
+	);
+	return (out);
+}
+
 /* WRITES ONE OBJECT (WITH WHAT IS INSIDE IT, ITS FILES AND PHOTOS) TO PATH */
 async function
 	object_export_to(object, path)
@@ -837,7 +873,7 @@ async function
 
 			delete copy.group_at;
 			delete copy.variant_off;
-			(copy.files || []).concat(copy.photos || []).forEach(function(id) { if (app.doc.files[id]) files[id] = app.doc.files[id]; });
+			(copy.files || []).concat(copy.photos || [], log_photo_ids(copy), photo_edit_ids(copy)).forEach(function(id) { if (app.doc.files[id]) files[id] = app.doc.files[id]; });
 
 			if (app.doc.types[copy.type])
 				types[copy.type] = app.doc.types[copy.type];
@@ -1045,6 +1081,17 @@ async function
 					object.files = (one.files || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
 					object.photos = (one.photos || []).map(function(id) { return (file_ids[id]); }).filter(Boolean);
 
+					/* THE PHOTOS BETWEEN THE LOG'S TEXT, AND WHAT AN EDITED PHOTO IS MADE OF */
+					(object.log || []).forEach(
+						function(entry)
+						{
+							entry.body = (entry.body || []).filter(function(part) { return (!part.p || file_ids[part.p]); }).map(function(part) { return (part.p ? {p: file_ids[part.p]} : part); });
+						}
+					);
+
+					if (object.photo_edits)
+						object.photo_edits = photo_edits_moved(object.photo_edits, file_ids);
+
 					/* ITS ICON, KEPT ONCE IN THIS PROJECT */
 					if (one.icon && data.icons && data.icons[one.icon])
 						object.icon = icon_keep(data.icons[one.icon]);
@@ -1078,7 +1125,7 @@ async function
 		}
 	);
 
-	if (root)
+	if (root && !app.viewer)
 		toast(t(1174, object_label(root)), "good");
 
 	return (root);
@@ -1103,7 +1150,7 @@ async function
 
 	found.forEach(function(object) { Object.keys(object.fields).forEach(function(key) { keys[key] = true; }); });
 
-	const	columns = ["name", "type", "where"].concat(Object.keys(keys).filter(function(key) { return (key !== "user"); }));
+	const	columns = ["name", "type", "where"].concat(Object.keys(keys).filter(function(key) { return (key !== "user" && !Object.keys(app.types).some(function(id) { return (app.types[id].meta.fields.some(function(field) { return (field.key === key && field.type === "secret"); })); })); }));
 
 	function
 		quote(value)
@@ -1140,6 +1187,848 @@ async function
 		toast(t(861), "good");
 	else
 		toast_answer(answer);
+}
+
+/* ***************************** EXPORT AS ****************************** */
+
+/*
+** THE SAME CONTENT FOR EVERY FORMAT: export_collect() SORTS OBJECTS AND WHAT
+** IS INSIDE THEM INTO DEVICES, PARTS, PROGRAMS AND PEOPLE, WITH THEIR CABLES.
+** EXCEL AND CSV GET TABLES OF IT, PDF, WORD AND TEXT ONE SECTION A DEVICE.
+** A SECRET FIELD IS NEVER IN IT: THESE FILES ARE NOT ENCRYPTED.
+*/
+const	EXPORT_KINDS = [["png", 1448, "down"], ["xlsx", 1449, "list"], ["pdf", 1450, "file"], ["txt", 1451, "file"], ["docx", 1452, "file"]];
+
+/* THE MENU: WHICH KIND OF FILE */
+function
+	export_menu(x, y, list, with_csv)
+{
+	const	objects = list.filter(function(object, index) { return (object && list.indexOf(object) === index); });
+	const	items = EXPORT_KINDS.map(function(kind) { return ({label: t(kind[1]), icon: kind[2], run: function() { export_as(kind[0], objects); }}); });
+
+	if (!objects.length)
+	{
+		toast(t(1475));
+		return ;
+	}
+
+	if (with_csv)
+		items.push("-", {label: t(1453), icon: "list", run: objects_csv});
+
+	menu_open(x, y, items);
+}
+
+/* A FIELD'S VALUE TO READ: {text, number, date}. SECRETS AND EMPTY ONES ARE null */
+function
+	export_value(object, field)
+{
+	const	value = object.fields[field.key];
+
+	if (field.type === "secret" || value === null || typeof(value) === "undefined" || value === "")
+		return (null);
+
+	if (field.type === "person" || field.type === "object")
+		return (object_of(value) ? {text: object_label(object_of(value))} : null);
+
+	if (field.type === "date" && /^\d{4}-\d{2}-\d{2}$/.test(value))
+		return ({text: date_text(value), date: value});
+
+	if (field.type === "number" && isFinite(Number(value)))
+		return ({text: String(value), number: Number(value)});
+
+	if (field.type === "select")
+	{
+		const	option = (field.options || []).find(function(one) { return ((typeof(one) === "string" ? one : one.en) === value); });
+
+		return ({text: option ? local(option) : String(value)});
+	}
+
+	return ({text: typeof(value) === "object" ? JSON.stringify(value) : String(value)});
+}
+
+/* [{label, value}] OF AN OBJECT, IN ITS TYPE'S ORDER, THEN WHAT ITS TYPE DOES NOT KNOW */
+function
+	export_fields(object)
+{
+	const	known = {};
+	const	out = [];
+
+	type_of(object.type).meta.fields.forEach(
+		function(field)
+		{
+			const	value = export_value(object, field);
+
+			known[field.key] = true;
+
+			if (value)
+				out.push({label: local(field.label), value: value});
+		}
+	);
+	Object.keys(object.fields).forEach(
+		function(key)
+		{
+			/* ANOTHER TYPE MAY KNOW IT (THE OBJECT'S TYPE WAS CHANGED): ITS NAME, AND WHETHER IT IS A SECRET */
+			const	others = Object.keys(app.types).map(function(id) { return (app.types[id].meta.fields.find(function(field) { return (field.key === key); })); }).filter(Boolean);
+			const	field = others.find(function(one) { return (one.type === "secret"); }) || others[0] || {key: key, type: "text", label: key};
+			const	value = known[key] || key.charAt(0) === "_" ? null : export_value(object, field);
+
+			if (value)
+				out.push({label: local(field.label), value: value});
+		}
+	);
+	return (out);
+}
+
+/* "device", "part", "program" OR "person". WHAT IS IN A RACK OR A GROUP IS STILL A DEVICE */
+function
+	export_role(object)
+{
+	const	category = type_of(object.type).meta.category;
+	const	parent = object_of(object.parent);
+	const	around = parent ? type_of(parent.type).meta : null;
+
+	if (SOFTWARE_TYPES.indexOf(object.type) >= 0 || SOFTWARE_TYPES.indexOf(type_of(object.type).meta.variant_of) >= 0)
+		return ("program");
+
+	if (category === "people")
+		return ("person");
+
+	if (category === "components" || (parent && !around.group && around.category !== "furniture" && around.category !== "people"))
+		return ("part");
+
+	return ("device");
+}
+
+/* THE DEVICE A PART OR A PROGRAM IS IN, OR null */
+function
+	export_owner(object)
+{
+	var		parent = object_of(object.parent);
+
+	while (parent && export_role(parent) !== "device" && object_of(parent.parent))
+		parent = object_of(parent.parent);
+
+	return (parent);
+}
+
+function
+	export_collect(list)
+{
+	const	seen = {};
+	const	out = {device: [], part: [], program: [], person: [], cables: [], sections: []};
+
+	list.forEach(
+		function(object)
+		{
+			object_tree(object).forEach(
+				function(one)
+				{
+					if (seen[one.id])
+						return ;
+
+					seen[one.id] = true;
+					out[export_role(one)].push(one);
+				}
+			);
+		}
+	);
+
+	/* A SECTION FOR EACH DEVICE AND PERSON, AND FOR A PART WHOSE DEVICE IS NOT IN THE LIST */
+	Object.keys(seen).map(object_of).forEach(
+		function(object)
+		{
+			const	role = export_role(object);
+			const	owner = export_owner(object);
+
+			if (role === "device" || role === "person" || !owner || !seen[owner.id])
+				out.sections.push({object: object, parts: [], programs: [], cables: []});
+		}
+	);
+
+	const	section_of = function(id) { return (out.sections.find(function(section) { return (section.object.id === id); })); };
+
+	["part", "program"].forEach(
+		function(role)
+		{
+			out[role].forEach(
+				function(object)
+				{
+					const	owner = export_owner(object);
+					const	section = !section_of(object.id) && owner ? section_of(owner.id) : null;
+
+					if (section)
+						section[role + "s"].push(object);
+				}
+			);
+		}
+	);
+
+	/* EVERY CABLE THAT TOUCHES ONE OF THEM */
+	app.doc.maps.forEach(
+		function(map)
+		{
+			const	objects = {};
+
+			map.items.forEach(function(item) { if (item.object) objects[item.id] = object_of(item.object); });
+			map.links.forEach(
+				function(link)
+				{
+					const	from = objects[link.from] || null;
+					const	to = objects[link.to] || null;
+
+					if (!(from && seen[from.id]) && !(to && seen[to.id]))
+						return ;
+
+					const	port = function(object, end)
+					{
+						const	found = object && link[end + "_port"] ? port_find(object, link[end + "_port"]) : null;
+
+						return (found ? port_text(found) : "");
+					};
+					const	plug = function(end) { return (local((CONNECTORS[link_connector(link, end)] || {name: ""}).name)); };
+					const	cable = {
+						map: map.name,
+						from: from ? object_label(from) : "",
+						from_port: port(from, "from"),
+						to: to ? object_label(to) : "",
+						to_port: port(to, "to"),
+						plug: plug("from") === plug("to") ? plug("from") : plug("from") + " - " + plug("to"),
+						label: link.label || ""
+					};
+
+					out.cables.push(cable);
+					[from, to].forEach(function(object, index) { const section = object && !(index && object === from) ? section_of(object.id) : null; if (section) section.cables.push(cable); });
+				}
+			);
+		}
+	);
+	return (out);
+}
+
+/* AN OBJECT'S MAINTENANCE, A ROW EACH: WHAT, HOW OFTEN, LAST, NEXT */
+function
+	export_care(object)
+{
+	return ((object.care || []).map(function(plan) { const state = care_state(object, plan); return ([plan.title, t(1494, plan.months), state.last ? date_text(state.last) : t(1496), date_text(state.next)]); }));
+}
+
+/* SEVERAL DEVICES: WHAT THEY ADD UP TO, AND EACH ONE'S SHARE. null FOR ONE ALONE */
+function
+	export_summary(data)
+{
+	const	devices = data.device.filter(function(object) { const totals = totals_of([object]); return (totals.ram.count + totals.disk.count + totals.cpu.count > 0); });
+	const	rows = totals_rows(totals_of(data.device.concat(data.part)), false);
+
+	if (data.sections.length < 2 || !rows.length)
+		return (null);
+
+	const	value = function(object, key) { const row = totals_rows(totals_of([object]), true).find(function(one) { return (one.key === key); }); return (row ? (key === "cpu" ? row.detail.split("; ")[0] : row.value) : ""); };
+	const	out = [{title: t(1507), head: null, rows: [[t(1454), String(data.device.length)]].concat(rows.map(function(row) { return ([row.label, row.value + (row.detail ? " (" + row.detail + ")" : "")]); }))}];
+
+	if (devices.length)
+		out.push({title: t(1454), head: [t(1459), t(1508), t(1509), t(1510)], rows: devices.map(function(object) { return ([object_label(object), value(object, "ram"), value(object, "disk"), value(object, "cpu")]); })});
+
+	return (out);
+}
+
+/*
+** A SECTION AS PARTS: [{title, head (OR null), rows}], [{title, log}] OR
+** [{title, photos}]. FOR PDF, WORD AND TEXT.
+*/
+function
+	export_tables(section)
+{
+	const	object = section.object;
+	const	facts = [[t(1460), local(type_of(object.type).meta.name)]];
+	const	out = [];
+	const	rest = function(one, name) { return (export_fields(one).filter(function(field) { return (field.value.text !== name); }).map(function(field) { return (field.label + ": " + field.value.text); }).join("\n")); };
+
+	if (object_cell(object, "where"))
+		facts.push([t(1461), object_cell(object, "where")]);
+
+	export_fields(object).forEach(function(field) { facts.push([field.label, field.value.text]); });
+	out.push({title: t(1470), head: null, rows: facts});
+
+	const	totals = object_children(object.id).length ? totals_rows(totals_of([object]), true) : [];
+
+	if (totals.length)
+		out.push({title: t(1507), head: null, rows: totals.map(function(row) { return ([row.label, row.value + (row.detail ? " (" + row.detail + ")" : "")]); })});
+
+	if (section.parts.length)
+		out.push({title: t(1455), head: [t(1460), t(1459), t(1470)], rows: section.parts.map(function(one) { return ([local(type_of(one.type).meta.name), object_label(one), rest(one, object_label(one))]); })});
+
+	if (section.programs.length)
+		out.push({title: t(1456), head: [t(1459), t(1470)], rows: section.programs.map(function(one) { return ([object_label(one), rest(one, object_label(one))]); })});
+
+	if (section.cables.length)
+		out.push({title: t(1458), head: [t(1464), t(1466), t(1468)], rows: section.cables.map(function(one) { return ([one.from + (one.from_port ? " (" + one.from_port + ")" : ""), one.to + (one.to_port ? " (" + one.to_port + ")" : ""), one.plug + (one.label ? ", " + one.label : "")]); })});
+
+	if (object.note)
+		out.push({title: t(1462), head: null, rows: [[object.note]]});
+
+	if ((object.care || []).length)
+		out.push({title: t(1489), head: [t(1503), t(1520), t(1518), t(1519)], rows: export_care(object)});
+
+	if ((object.log || []).length)
+		out.push({title: t(1482), log: log_sorted(object)});
+
+	/* ITS OWN PHOTOS AND ITS PARTS' (A PART HAS NO SECTION OF ITS OWN) */
+	const	photos = unique_list([object].concat(section.parts).reduce(function(list, one) { return (list.concat(variant_list(one, "photos"))); }, []));
+
+	if (photos.length)
+		out.push({title: t(1506), photos: photos});
+
+	if ((object.history || []).length)
+		out.push({title: t(1471), head: null, rows: object.history.slice(-20).reverse().map(function(entry) { return ([date_text(entry.at) + " " + time_text(entry.at), history_text(entry)]); })});
+
+	return (out);
+}
+
+/* WHERE TO, WRITE IT, SAY SO */
+async function
+	export_as(kind, list)
+{
+	if (kind === "png")
+	{
+		objects_export(list);
+		return ;
+	}
+
+	const	name = list.length === 1 ? object_label(list[0]) : app.doc.name || "objects";
+	var		path = await window.qp.browse("save", file_name_of(name) + "." + kind);
+	var		answer = null;
+
+	if (!path)
+		return ;
+
+	if (!path.toLowerCase().endsWith("." + kind))
+		path += "." + kind;
+
+	const	data = export_collect(list);
+
+	data.summary = export_summary(data);
+	data.photos = kind === "pdf" || kind === "docx" ? await export_photos(data) : {};
+
+	if (kind === "txt")
+		answer = await call("disk.write_text", {path: path, text: "\ufeff" + export_text(name, data)});
+	else if (kind === "pdf")
+		answer = await export_pdf(path, name, data);
+	else
+		answer = await call("disk.write_base64", {path: path, data: await zip_make(kind === "xlsx" ? export_xlsx(data) : export_docx(name, data))});
+
+	if (answer.ok)
+		toast(t(1473, path.split(/[\\/]/).pop()), "good");
+	else
+		toast_answer(answer);
+}
+
+/* EVERY PHOTO THE REPORT SHOWS, READ AND MEASURED ONCE: {FILE ID: {url, w, h}} */
+async function
+	export_photos(data)
+{
+	const	out = {};
+	var		ids = [];
+
+	data.sections.forEach(
+		function(section)
+		{
+			export_tables(section).forEach(
+				function(table)
+				{
+					ids = ids.concat(table.photos || []);
+					(table.log || []).forEach(function(entry) { (entry.body || []).forEach(function(part) { if (part.p) ids.push(part.p); }); });
+				}
+			);
+		}
+	);
+
+	for (const id of unique_list(ids))
+	{
+		const	picture = await pe_picture(id);
+
+		if (picture)
+			out[id] = {url: picture.src, w: picture.naturalWidth, h: picture.naturalHeight};
+	}
+
+	return (out);
+}
+
+/* ******************************** TEXT ******************************** */
+
+function
+	export_text(name, data)
+{
+	const	lines = [name, t(1472, date_text(now_text())), ""];
+
+	const	file_name = function(id) { return ("[" + ((app.doc.files[id] || {}).name || t(1506)) + "]"); };
+
+	(data.summary ? [{title: t(1513), tables: data.summary}] : []).concat(data.sections.map(function(section) { return ({title: object_label(section.object), tables: export_tables(section)}); })).forEach(
+		function(part)
+		{
+			lines.push("=".repeat(72), part.title, "=".repeat(72), "");
+			part.tables.forEach(
+				function(table)
+				{
+					/* A TEXT FILE HOLDS NO PICTURES: THEIR NAMES */
+					if (table.photos || table.log)
+					{
+						lines.push(table.title, "-".repeat(table.title.length));
+						(table.photos || []).forEach(function(id) { lines.push(file_name(id)); });
+						(table.log || []).forEach(
+							function(entry)
+							{
+								lines.push(date_text(entry.at) + "  " + (entry.title || t(1482)));
+								(entry.body || []).forEach(function(one) { (one.p ? file_name(one.p) : one.t).split("\n").forEach(function(line) { lines.push("    " + line); }); });
+							}
+						);
+						lines.push("");
+						return ;
+					}
+
+					const	wide = table.rows[0].length > 1 ? Math.min(28, Math.max.apply(null, table.rows.map(function(row) { return (row[0].length); }))) : 0;
+
+					lines.push(table.title, "-".repeat(table.title.length));
+					table.rows.forEach(
+						function(row)
+						{
+							const	rest = row.slice(1).filter(function(cell) { return (cell); }).map(function(cell) { return (cell.replace(/\s*\n\s*/g, ", ")); });
+
+							if (row.length === 1)
+								lines.push(row[0].replace(/\r?\n/g, "\r\n"));
+							else
+								lines.push((row[0].padEnd(wide) + "  " + rest.join(" | ")).trimEnd());
+						}
+					);
+					lines.push("");
+				}
+			);
+		}
+	);
+	return (lines.join("\r\n"));
+}
+
+/* ******************************** PDF ********************************* */
+
+/*
+** THE PAGE PRINTS ITSELF: THE REPORT IS PUT INTO IT FOR A MOMENT, SEEN ONLY
+** ON PAPER (@media print), AND WEBVIEW2 WRITES THE PDF. ITS TEXT IS REAL TEXT.
+*/
+async function
+	export_pdf(path, name, data)
+{
+	const	report = el("div", "print_page");
+	const	old = document.querySelector(".print_page");
+
+	if (old)
+		return ({ok: false, code: "busy", error: t(1474)});
+
+	const	picture = function(id)
+	{
+		const	node = el("img", "print_photo");
+
+		node.alt = "";
+		node.src = data.photos[id].url;
+		return (node);
+	};
+
+	(data.summary ? [{title: t(1513) + ": " + name, icon: "", tables: data.summary}] : []).concat(data.sections.map(function(section) { return ({title: object_label(section.object), icon: object_icon(section.object), tables: export_tables(section)}); })).forEach(
+		function(part)
+		{
+			const	box = report.appendChild(el("section"));
+			const	head = box.appendChild(el("header"));
+
+			head.innerHTML = part.icon;
+			head.appendChild(el("h1", null, part.title));
+			part.tables.forEach(
+				function(table)
+				{
+					if (table.photos)
+					{
+						const	shown = table.photos.filter(function(id) { return (data.photos[id]); });
+
+						if (!shown.length)
+							return ;
+
+						box.appendChild(el("h2", null, table.title));
+
+						const	grid = box.appendChild(el("div", "print_photos"));
+
+						shown.forEach(function(id) { grid.appendChild(picture(id)); });
+						return ;
+					}
+
+					if (table.log)
+					{
+						box.appendChild(el("h2", null, table.title));
+						table.log.forEach(
+							function(entry)
+							{
+								const	one = box.appendChild(el("div", "print_log"));
+
+								one.appendChild(el("h3", null, date_text(entry.at) + "  " + (entry.title || "")));
+								(entry.body || []).forEach(
+									function(piece)
+									{
+										if (piece.p && data.photos[piece.p])
+											one.appendChild(picture(piece.p));
+										else if (piece.t)
+											one.appendChild(el("p", null, piece.t));
+									}
+								);
+							}
+						);
+						return ;
+					}
+
+					const	node = el("table", table.head ? "lines" : table.rows[0].length === 1 ? "note" : "facts");
+
+					box.appendChild(el("h2", null, table.title));
+
+					if (table.head)
+					{
+						const	row = node.appendChild(el("thead")).appendChild(el("tr"));
+
+						table.head.forEach(function(cell) { row.appendChild(el("th", null, cell)); });
+					}
+
+					const	rows = node.appendChild(el("tbody"));
+
+					table.rows.forEach(function(cells) { const row = rows.appendChild(el("tr")); cells.forEach(function(cell) { row.appendChild(el("td", null, cell)); }); });
+					box.appendChild(node);
+				}
+			);
+		}
+	);
+	document.body.appendChild(report);
+
+	try
+	{
+		/* PRINTED ONLY WHEN EVERY PICTURE CAN BE SEEN */
+		await Promise.all(Array.from(report.querySelectorAll("img")).map(function(node) { return (node.decode ? node.decode().catch(function() {}) : null); }));
+		return (await window.qp.pdf(path, name));
+	}
+	finally
+	{
+		report.remove();
+	}
+}
+
+/* ************************** OFFICE FILES (ZIP) ************************* */
+
+/* TEXT FOR XML: ESCAPED, WITHOUT THE CONTROL CHARACTERS XML DOES NOT ALLOW */
+function
+	xml_text(text)
+{
+	return (
+		String(text)
+			.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+			.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "$1")
+			.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+	);
+}
+
+function
+	crc32(bytes)
+{
+	var		crc = -1;
+
+	if (!crc32.table)
+		crc32.table = Array.from({length: 256}, function(unused, index) { var one = index; for (var bit = 0; bit < 8; bit++) one = one & 1 ? 0xEDB88320 ^ (one >>> 1) : one >>> 1; return (one >>> 0); });
+
+	for (var at = 0; at < bytes.length; at++)
+		crc = crc32.table[(crc ^ bytes[at]) & 255] ^ (crc >>> 8);
+
+	return ((crc ^ -1) >>> 0);
+}
+
+/* {NAME: TEXT OR BYTES} INTO A .zip (WHAT .xlsx AND .docx ARE). RESOLVES WITH IT IN BASE64 */
+async function
+	zip_make(files)
+{
+	const	coder = new TextEncoder();
+	const	parts = [];
+	const	list = [];
+	var		at = 0;
+
+	const	numbers = function(pairs)
+	{
+		const	out = new Uint8Array(pairs.reduce(function(sum, pair) { return (sum + pair[0]); }, 0));
+		var		place = 0;
+
+		pairs.forEach(function(pair) { for (var byte = 0; byte < pair[0]; byte++) out[place++] = Math.floor(pair[1] / Math.pow(256, byte)) & 255; });
+		return (out);
+	};
+
+	for (const name of Object.keys(files))
+	{
+		const	title = coder.encode(name);
+		const	plain = typeof(files[name]) === "string" ? coder.encode(files[name]) : files[name];
+		const	small = new Uint8Array(await new Response(new Blob([plain]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+
+		/* VERSION 2.0, UTF-8 NAMES, DEFLATE, 1 JANUARY 2026 */
+		const	facts = [[2, 20], [2, 0x0800], [2, 8], [2, 0], [2, 0x5C21], [4, crc32(plain)], [4, small.length], [4, plain.length], [2, title.length], [2, 0]];
+		const	head = numbers([[4, 0x04034B50]].concat(facts));
+
+		parts.push(head, title, small);
+		list.push(numbers([[4, 0x02014B50], [2, 20]].concat(facts, [[2, 0], [2, 0], [2, 0], [4, 0], [4, at]])), title);
+		at += head.length + title.length + small.length;
+	}
+
+	const	size = list.reduce(function(sum, part) { return (sum + part.length); }, 0);
+	const	count = Object.keys(files).length;
+	const	blob = new Blob(parts.concat(list, [numbers([[4, 0x06054B50], [2, 0], [2, 0], [2, count], [2, count], [4, size], [4, at], [2, 0]])]));
+
+	return (new Promise(
+		function(resolve)
+		{
+			const	reader = new FileReader();
+
+			reader.onload = function() { resolve(reader.result.slice(reader.result.indexOf(",") + 1)); };
+			reader.readAsDataURL(blob);
+		}
+	));
+}
+
+const	XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+const	OFFICE = "http://schemas.openxmlformats.org/";
+
+function
+	office_rels(list)
+{
+	return (XML_HEAD + "<Relationships xmlns=\"" + OFFICE + "package/2006/relationships\">" + list.map(function(one, index) { return ("<Relationship Id=\"rId" + (index + 1) + "\" Type=\"" + OFFICE + "officeDocument/2006/relationships/" + one[0] + "\" Target=\"" + one[1] + "\"/>"); }).join("") + "</Relationships>");
+}
+
+function
+	office_types(list)
+{
+	return (XML_HEAD + "<Types xmlns=\"" + OFFICE + "package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>" + list.map(function(one) { return ("<Override PartName=\"" + one[0] + "\" ContentType=\"application/vnd.openxmlformats-officedocument." + one[1] + "+xml\"/>"); }).join("") + "</Types>");
+}
+
+/* ******************************* EXCEL ******************************** */
+
+/* A TABLE OF OBJECTS: first IS WHAT EVERY ONE HAS, THEN A COLUMN FOR EACH FIELD ANY OF THEM HAS */
+function
+	export_sheet(title, objects, first)
+{
+	const	columns = [];
+	const	rows = objects.map(
+		function(object)
+		{
+			const	row = {};
+
+			export_fields(object).forEach(
+				function(field)
+				{
+					if (columns.indexOf(field.label) < 0)
+						columns.push(field.label);
+
+					row[field.label] = field.value;
+				}
+			);
+			return (first.map(function(one) { const value = one[1](object); return (typeof(value) === "number" ? {text: String(value), number: value} : {text: value === null ? "" : value}); }).concat(row, {text: object.note || ""}));
+		}
+	);
+
+	return ({
+		title: title,
+		head: first.map(function(one) { return (one[0]); }).concat(columns, t(1462)),
+		rows: rows.map(function(row) { const fields = row[first.length]; return (row.slice(0, first.length).concat(columns.map(function(label) { return (fields[label] || null); }), row[first.length + 1])); })
+	});
+}
+
+function
+	export_xlsx(data)
+{
+	const	name = [t(1459), object_label];
+	const	type = [t(1460), function(object) { return (local(type_of(object.type).meta.name)); }];
+	const	owner = [t(1469), function(object) { return (export_owner(object) ? object_label(export_owner(object)) : ""); }];
+	const	where = [t(1461), function(object) { return (object_cell(object, "where")); }];
+	const	sheets = [];
+
+	const	number = function(key) { return (function(object) { const total = totals_of([object])[key]; return (total.sizes.length ? Math.round(total.gb * 100) / 100 : null); }); };
+
+	if (data.summary)
+		sheets.push({title: t(1513), head: [t(1507), t(1526), t(1470)], rows: [[{text: t(1454)}, {text: String(data.device.length), number: data.device.length}, null]].concat(totals_rows(totals_of(data.device.concat(data.part)), false).map(function(row) { return ([{text: row.label}, /^\d+$/.test(row.value) ? {text: row.value, number: Number(row.value)} : {text: row.value}, {text: row.detail}]); }))});
+
+	/* RAM AND DISKS AS NUMBERS (GB), SO EXCEL CAN ADD THEM UP AND SORT THEM */
+	if (data.device.length)
+		sheets.push(export_sheet(t(1454), data.device, [name, type, where, [t(1515), number("ram")], [t(1516), number("disk")]]));
+
+	if (data.part.length)
+		sheets.push(export_sheet(t(1455), data.part, [owner, type, name]));
+
+	if (data.program.length)
+		sheets.push(export_sheet(t(1456), data.program, [owner, name, type]));
+
+	if (data.person.length)
+		sheets.push(export_sheet(t(1457), data.person, [name, where]));
+
+	const	all = data.device.concat(data.part, data.person);
+	const	cared = all.filter(function(object) { return ((object.care || []).length); });
+	const	logged = all.filter(function(object) { return ((object.log || []).length); });
+
+	if (cared.length)
+		sheets.push({
+			title: t(1489),
+			head: [t(1459), t(1503), t(1501), t(1518), t(1519)],
+			rows: cared.reduce(function(rows, object) { return (rows.concat(object.care.map(function(plan) { const state = care_state(object, plan); return ([{text: object_label(object)}, {text: plan.title}, {text: String(plan.months), number: plan.months}, state.last ? {text: date_text(state.last), date: state.last} : null, {text: date_text(state.next), date: state.next}]); }))); }, [])
+		});
+
+	if (logged.length)
+		sheets.push({
+			title: t(1482),
+			head: [t(1459), t(1504), t(1484), t(1505), t(1506)],
+			rows: logged.reduce(function(rows, object) { return (rows.concat(log_sorted(object).map(function(entry) { const count = entry.body.filter(function(part) { return (part.p); }).length; return ([{text: object_label(object)}, {text: date_text(entry.at), date: entry.at}, {text: entry.title}, {text: log_text(entry)}, count ? {text: String(count), number: count} : null]); }))); }, [])
+		});
+
+	if (data.cables.length)
+		sheets.push({
+			title: t(1458),
+			head: [t(1464), t(1465), t(1466), t(1467), t(1468), t(1476), t(1463)],
+			rows: data.cables.map(function(one) { return ([one.from, one.from_port, one.to, one.to_port, one.plug, one.label, one.map].map(function(text) { return ({text: text}); })); })
+		});
+
+	const	letters = function(index) { return ((index >= 26 ? String.fromCharCode(64 + Math.floor(index / 26)) : "") + String.fromCharCode(65 + index % 26)); };
+	const	files = {
+		"[Content_Types].xml": office_types([["/xl/workbook.xml", "spreadsheetml.sheet.main"], ["/xl/styles.xml", "spreadsheetml.styles"]].concat(sheets.map(function(unused, index) { return (["/xl/worksheets/sheet" + (index + 1) + ".xml", "spreadsheetml.worksheet"]); }))),
+		"_rels/.rels": office_rels([["officeDocument", "xl/workbook.xml"]]),
+		"xl/workbook.xml": XML_HEAD + "<workbook xmlns=\"" + OFFICE + "spreadsheetml/2006/main\" xmlns:r=\"" + OFFICE + "officeDocument/2006/relationships\"><sheets>" + sheets.map(function(sheet, index) { return ("<sheet name=\"" + xml_text(sheet.title.slice(0, 31)) + "\" sheetId=\"" + (index + 1) + "\" r:id=\"rId" + (index + 1) + "\"/>"); }).join("") + "</sheets></workbook>",
+		"xl/_rels/workbook.xml.rels": office_rels(sheets.map(function(unused, index) { return (["worksheet", "worksheets/sheet" + (index + 1) + ".xml"]); }).concat([["styles", "styles.xml"]])),
+
+		/* STYLES: 0 TEXT, 1 THE HEAD ROW, 2 A DATE */
+		"xl/styles.xml": XML_HEAD + "<styleSheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFBE3AE\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FFB98A1E\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment vertical=\"top\"/></xf><xf numFmtId=\"49\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"top\"/></xf></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+	};
+
+	sheets.forEach(
+		function(sheet, index)
+		{
+			const	cell = function(value, column, row, head)
+			{
+				const	place = letters(column) + row;
+
+				if (!value || value.text === "")
+					return ("");
+
+				if (value.date)
+					return ("<c r=\"" + place + "\" s=\"2\"><v>" + Math.round((Date.parse(value.date + "T00:00:00Z") - Date.UTC(1899, 11, 30)) / 86400000) + "</v></c>");
+
+				if (typeof(value.number) === "number")
+					return ("<c r=\"" + place + "\"><v>" + value.number + "</v></c>");
+
+				return ("<c r=\"" + place + "\"" + (head ? " s=\"1\"" : "") + " t=\"inlineStr\"><is><t xml:space=\"preserve\">" + xml_text(String(value.text).slice(0, 32000)) + "</t></is></c>");
+			};
+			const	last = letters(sheet.head.length - 1);
+
+			files["xl/worksheets/sheet" + (index + 1) + ".xml"] = XML_HEAD + "<worksheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><cols>" +
+				sheet.head.map(function(text, column) { return ("<col min=\"" + (column + 1) + "\" max=\"" + (column + 1) + "\" width=\"" + clamp(Math.max.apply(null, [text.length + 4].concat(sheet.rows.slice(0, 500).map(function(row) { return (row[column] ? String(row[column].text).length + 2 : 0); }))), 8, 60) + "\" customWidth=\"1\"/>"); }).join("") +
+				"</cols><sheetData>" + [sheet.head.map(function(text) { return ({text: text}); })].concat(sheet.rows).map(function(row, at) { return ("<row r=\"" + (at + 1) + "\">" + row.map(function(value, column) { return (cell(value, column, at + 1, at === 0)); }).join("") + "</row>"); }).join("") +
+				"</sheetData><autoFilter ref=\"A1:" + last + (sheet.rows.length + 1) + "\"/></worksheet>";
+		}
+	);
+	return (files);
+}
+
+/* ******************************** WORD ******************************** */
+
+function
+	export_docx(name, data)
+{
+	const	run = function(text, bold) { return (String(text).split(/\r?\n/).map(function(line, index) { return ("<w:r>" + (bold ? "<w:rPr><w:b/></w:rPr>" : "") + (index ? "<w:br/>" : "") + "<w:t xml:space=\"preserve\">" + xml_text(line) + "</w:t></w:r>"); }).join("")); };
+	const	line = function(text, style, fresh) { return ("<w:p><w:pPr><w:pStyle w:val=\"" + style + "\"/>" + (fresh ? "<w:pageBreakBefore/>" : "") + "</w:pPr>" + run(text) + "</w:p>"); };
+	const	WIDE = 9638; /* THE TEXT'S WIDTH ON A4, IN 1/20 POINTS */
+
+	const	table = function(one)
+	{
+		const	widths = one.head ? {2: [0.45, 0.55], 3: [0.24, 0.36, 0.4], 4: [0.34, 0.22, 0.22, 0.22]}[one.head.length] : [0.3, 0.7];
+		const	row = function(cells, head) { return ("<w:tr><w:trPr><w:cantSplit/>" + (head ? "<w:tblHeader/>" : "") + "</w:trPr>" + cells.map(function(text, index) { return ("<w:tc><w:tcPr><w:tcW w:w=\"" + Math.round(WIDE * widths[index]) + "\" w:type=\"dxa\"/>" + (head ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FBE3AE\"/>" : "") + "</w:tcPr><w:p><w:pPr><w:pStyle w:val=\"Cell\"/></w:pPr>" + run(text, head || (!one.head && index === 0)) + "</w:p></w:tc>"); }).join("") + "</w:tr>"); };
+
+		if (one.rows[0].length === 1)
+			return (line(one.rows[0][0], "Normal"));
+
+		return ("<w:tbl><w:tblPr><w:tblStyle w:val=\"Lines\"/><w:tblW w:w=\"" + WIDE + "\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>" + widths.map(function(part) { return ("<w:gridCol w:w=\"" + Math.round(WIDE * part) + "\"/>"); }).join("") + "</w:tblGrid>" + (one.head ? row(one.head, true) : "") + one.rows.map(function(cells) { return (row(cells, false)); }).join("") + "</w:tbl>");
+	};
+	/* A PICTURE IN THE TEXT, AT MOST limit WIDE AND 9 CM HIGH (WORD COUNTS IN EMU: 360000 A CM) */
+	const	media = {};
+	const	image = function(id, limit)
+	{
+		const	one = data.photos[id];
+
+		if (!one || !one.w || !one.h)
+			return ("");
+
+		if (!media[id])
+			media[id] = Object.keys(media).length + 1;
+
+		const	scale = Math.min(limit * 360000 / one.w, 9 * 360000 / one.h, 9525);
+		const	w = Math.round(one.w * scale);
+		const	h = Math.round(one.h * scale);
+		const	title = xml_text((app.doc.files[id] || {}).name || "");
+
+		image.count = (image.count || 0) + 1;
+		return ("<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"" + w + "\" cy=\"" + h + "\"/><wp:docPr id=\"" + image.count + "\" name=\"" + title + "\" descr=\"" + title + "\"/><a:graphic xmlns:a=\"" + OFFICE + "drawingml/2006/main\"><a:graphicData uri=\"" + OFFICE + "drawingml/2006/picture\"><pic:pic xmlns:pic=\"" + OFFICE + "drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"" + image.count + "\" name=\"" + title + "\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId" + (media[id] + 2) + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>");
+	};
+	const	part = function(one)
+	{
+		if (one.photos)
+		{
+			const	pictures = one.photos.map(function(id) { return (image(id, 8)); }).filter(Boolean);
+
+			/* TWO NEXT TO EACH OTHER */
+			return (pictures.length ? line(one.title, "Heading2") + pictures.map(function(picture, index) { return (index % 2 ? "" : "<w:p>" + picture + (pictures[index + 1] ? "<w:r><w:t xml:space=\"preserve\"> </w:t></w:r>" + pictures[index + 1] : "") + "</w:p>"); }).join("") : "");
+		}
+
+		if (one.log)
+			return (
+				line(one.title, "Heading2") +
+				one.log.map(
+					function(entry)
+					{
+						return (
+							line(date_text(entry.at) + "  " + (entry.title || ""), "Heading3") +
+							(entry.body || []).map(
+								function(piece)
+								{
+									const	picture = piece.p ? image(piece.p, 12) : "";
+
+									if (piece.p)
+										return (picture ? "<w:p>" + picture + "</w:p>" : "");
+
+									return (line(piece.t, "Normal"));
+								}
+							).join("")
+						);
+					}
+				).join("")
+			);
+
+		return (line(one.title, "Heading2") + table(one));
+	};
+	const	sections = (data.summary ? [{title: t(1513) + ": " + name, tables: data.summary}] : []).concat(data.sections.map(function(section) { return ({title: object_label(section.object), tables: export_tables(section)}); }));
+	const	content = sections.map(function(section, index) { return (line(section.title, "Heading1", index > 0) + section.tables.map(part).join("")); }).join("");
+	const	pictures = {};
+
+	Object.keys(media).forEach(function(id) { const binary = atob(data.photos[id].url.split(",")[1]); pictures["word/media/photo" + media[id] + ".jpg"] = Uint8Array.from(binary, function(letter) { return (letter.charCodeAt(0)); }); });
+
+	const	word = "xmlns:w=\"" + OFFICE + "wordprocessingml/2006/main\"";
+	const	style = function(id, title, more) { return ("<w:style w:type=\"paragraph\" w:styleId=\"" + id + "\"" + (id === "Normal" ? " w:default=\"1\"" : "") + "><w:name w:val=\"" + title + "\"/>" + (id === "Normal" ? "" : "<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/>") + "<w:qFormat/>" + more + "</w:style>"); };
+
+	return (Object.assign({
+		"[Content_Types].xml": office_types([["/word/document.xml", "wordprocessingml.document.main"], ["/word/styles.xml", "wordprocessingml.styles"], ["/word/footer1.xml", "wordprocessingml.footer"]]),
+		"_rels/.rels": office_rels([["officeDocument", "word/document.xml"]]),
+		"word/_rels/document.xml.rels": office_rels([["styles", "styles.xml"], ["footer", "footer1.xml"]].concat(Object.keys(media).map(function(id) { return (["image", "media/photo" + media[id] + ".jpg"]); }))),
+		"word/styles.xml": XML_HEAD + "<w:styles " + word + "><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:cs=\"Calibri\" w:eastAsia=\"Calibri\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"" + (app.lang === "tr" ? "tr-TR" : "en-GB") + "\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"120\"/></w:pPr></w:pPrDefault></w:docDefaults>" +
+			style("Normal", "Normal", "") +
+			style("Heading1", "heading 1", "<w:pPr><w:keepNext/><w:spacing w:before=\"0\" w:after=\"60\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"36\"/></w:rPr>") +
+			style("Heading2", "heading 2", "<w:pPr><w:keepNext/><w:spacing w:before=\"280\" w:after=\"100\"/><w:outlineLvl w:val=\"1\"/></w:pPr><w:rPr><w:b/><w:color w:val=\"9A6A00\"/><w:sz w:val=\"25\"/></w:rPr>") +
+			style("Heading3", "heading 3", "<w:pPr><w:keepNext/><w:spacing w:before=\"160\" w:after=\"60\"/><w:outlineLvl w:val=\"2\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"22\"/></w:rPr>") +
+			style("Cell", "Cell", "<w:pPr><w:spacing w:before=\"30\" w:after=\"30\"/></w:pPr><w:rPr><w:sz w:val=\"20\"/></w:rPr>") +
+			style("Footer", "footer", "<w:pPr><w:jc w:val=\"right\"/><w:spacing w:after=\"0\"/></w:pPr><w:rPr><w:color w:val=\"777777\"/><w:sz w:val=\"18\"/></w:rPr>") +
+			"<w:style w:type=\"table\" w:styleId=\"Lines\"><w:name w:val=\"Lines\"/><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:color=\"D9D9D9\"/><w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"D9D9D9\"/><w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"D9D9D9\"/></w:tblBorders><w:tblCellMar><w:left w:w=\"80\" w:type=\"dxa\"/><w:right w:w=\"80\" w:type=\"dxa\"/></w:tblCellMar></w:tblPr></w:style></w:styles>",
+		"word/footer1.xml": XML_HEAD + "<w:ftr " + word + "><w:p><w:pPr><w:pStyle w:val=\"Footer\"/></w:pPr>" + run(name + " · " + t(1472, date_text(now_text())) + " · ") + "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:ftr>",
+		"word/document.xml": XML_HEAD + "<w:document " + word + " xmlns:r=\"" + OFFICE + "officeDocument/2006/relationships\" xmlns:wp=\"" + OFFICE + "drawingml/2006/wordprocessingDrawing\"><w:body>" +
+			content +
+			"<w:p/><w:sectPr><w:footerReference w:type=\"default\" r:id=\"rId2\"/><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1134\" w:right=\"1134\" w:bottom=\"1134\" w:left=\"1134\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+	}, pictures));
 }
 
 /* ******************************* DRAWER ******************************* */
@@ -1925,7 +2814,11 @@ function
 		theme.addEventListener("change", function() { app.page.theme = theme.value; page_save(); look_apply(); });
 		box.appendChild(setting_row(t(1144), null, theme));
 		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
-		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); })));
+		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); settings_draw(); })));
+
+		/* ALL ANIMATIONS OFF: IT STANDS STILL ALREADY */
+		if (app.page.motion !== false)
+			box.appendChild(setting_row(t(1480), t(1481), switch_control(app.page.start_moving !== false, function(on) { app.page.start_moving = on; page_save(); look_apply(); })));
 
 		/* THE CURSOR: DRAWN BY THE APP (IT SWINGS AND TURNS WITH WHAT IT POINTS AT), OR WINDOWS' OWN */
 		box.appendChild(setting_row(t(1417), t(1418), switch_control(app.page.cursor_drawn !== false, function(on) { app.page.cursor_drawn = on; page_save(); look_apply(); settings_draw(); })));
@@ -1965,7 +2858,7 @@ function
 		const	file = group(t(1302));
 
 		box.appendChild(icon_row());
-		file.appendChild(setting_row(t(631), app.path || "", el("span")));
+		file.appendChild(setting_row(t(631), app.untitled ? t(1478) : app.path || "", el("span")));
 		file.appendChild(setting_row(t(632), t(633), el("span", "pill quiet", "10")));
 		file.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; page_save(); })));
 	}
@@ -2359,7 +3252,7 @@ function
 	type_search.addEventListener("input", types_draw);
 	DOM.GET.ID("type_new").addEventListener("click", function() { if (!app.readonly) type_editor_open(null, false); });
 	DOM.GET.ID("object_add").addEventListener("click", function() { if (!app.readonly) object_add(); });
-	DOM.GET.ID("object_csv").addEventListener("click", objects_csv);
+	DOM.GET.ID("object_export").addEventListener("click", function(event) { const place = event.currentTarget.getBoundingClientRect(); export_menu(place.left, place.bottom + 6, objects_found(), true); });
 	DOM.GET.ID("object_import").addEventListener("click", function() { if (!app.readonly) objects_import(); });
 	DOM.GET.ID("drawer_note").addEventListener("click", function() { if (!app.readonly) drawer_new_note(); });
 	DOM.GET.ID("drawer_file").addEventListener("click", function() { if (!app.readonly) drawer_add_file(null); });
