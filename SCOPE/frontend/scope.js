@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -54,7 +54,16 @@ const	lang_table = {
 		 17: "Remove",
 		 18: "Saving {0}...",
 		 19: "Browser preview: a made-up PC. Run QUANTUM_PLAN_SCOPE.exe for this PC.",
-		 20: "Programs"
+		 20: "Programs",
+		 21: "Ports, used or not",
+		 22: "Correct a number when it is wrong: a few BIOSes do not tell the truth.",
+		 23: "{0} ports",
+		 24: "from Windows",
+		 25: "from the BIOS",
+		 26: "from the graphics driver, check it",
+		 27: "not sure, check it",
+		 28: "not found, the usual number",
+		 29: "yours"
 	}, /* en */
 	"tr": {
 		  1: "Bu PC'de neler var",
@@ -76,7 +85,16 @@ const	lang_table = {
 		 17: "Kaldır",
 		 18: "{0} kaydediliyor...",
 		 19: "Tarayıcı önizlemesi: uydurma bir PC. Bu PC için QUANTUM_PLAN_SCOPE.exe'yi çalıştırın.",
-		 20: "Programlar"
+		 20: "Programlar",
+		 21: "Portlar, dolu veya boş",
+		 22: "Yanlış olan sayıyı düzeltin: bazı BIOS'lar doğruyu söylemez.",
+		 23: "{0} port",
+		 24: "Windows'tan",
+		 25: "BIOS'tan",
+		 26: "ekran kartı sürücüsünden, kontrol edin",
+		 27: "emin değil, kontrol edin",
+		 28: "bulunamadı, olağan sayı",
+		 29: "sizin yazdığınız"
 	} /* tr */
 };
 
@@ -135,7 +153,7 @@ function
 		{
 			if (command === "scope.scan")
 				return ({ok: true, data: {computer: "MUHASEBE-01", items: [
-					{type: "desktop_pc", name: "MUHASEBE-01", check: true, note: "ATLAS\\ayse", fields: {hostname: "MUHASEBE-01", ip: "192.168.1.20", ip_mode: "Static", mac: "A4-BB-6D-11-22-33", brand: "Dell Inc.", model: "OptiPlex 7090", serial: "7G2KQ53", os: "Microsoft Windows 11 Pro 64-bit (10.0.22631)"}, children: [
+					{type: "desktop_pc", name: "MUHASEBE-01", check: true, note: "ATLAS\\ayse", fields: {hostname: "MUHASEBE-01", ip: "192.168.1.20", ip_mode: "Static", mac: "A4-BB-6D-11-22-33", brand: "Dell Inc.", model: "OptiPlex 7090", serial: "7G2KQ53", os: "Microsoft Windows 11 Pro 64-bit (10.0.22631)"}, sockets: [{connector: "usb_a", count: 8, from: "windows"}, {connector: "usb_c", count: 1, from: "windows"}, {connector: "rj45", count: 1, from: "windows"}, {connector: "vga", count: 0, from: "bios"}, {connector: "hdmi", count: 1, from: "driver"}, {connector: "dp", count: 2, from: "bios"}, {connector: "dvi", count: 0, from: "bios"}, {connector: "serial", count: 0, from: "bios"}], children: [
 						{type: "cpu", name: "Intel Core i5-10500", fields: {brand: "Intel", model: "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz", cores: "6 / 12", speed: "3.10 GHz", socket: "LGA1200"}},
 						{type: "ram", name: "8 GB DDR4", fields: {capacity: "8 GB", kind: "DDR4", speed: "2666", brand: "Samsung", slot: "DIMM1"}},
 						{type: "ram", name: "8 GB DDR4", fields: {capacity: "8 GB", kind: "DDR4", speed: "2666", brand: "Samsung", slot: "DIMM2"}},
@@ -273,6 +291,119 @@ function
 	return ("<svg viewBox=\"" + type.view + "\">" + type.inner + "</svg>");
 }
 
+/* ******************************** PORTS ******************************* */
+
+/* QUANTUM PLAN'S CONNECTORS A PC CAN HAVE: ID, NAME, WHICH WAY (WHEN ITS TYPE DOES NOT SAY) */
+const	PORT_KINDS = [
+	["usb_a", "USB-A", "in"], ["usb_c", "USB-C", "in"], ["rj45", "Ethernet (RJ45)", "both"], ["hdmi", "HDMI", "out"], ["dp", "DisplayPort", "out"], ["vga", "VGA", "out"],
+	["dvi", "DVI", "out"], ["serial", {en: "Serial (RS-232)", tr: "Seri (RS-232)"}, "both"], ["jack", {en: "Audio (3.5 mm)", tr: "Ses (3.5 mm)"}, "both"], ["rj11", {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, "both"],
+	["c13", {en: "Power (C13 / C14)", tr: "Güç (C13 / C14)"}, "in"], ["dc", {en: "Power (DC barrel)", tr: "Güç (DC jak)"}, "in"]
+];
+const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, type: 28, hand: 29};
+
+/* THE PORTS ITS TYPE HAS OF ONE CONNECTOR: [{id, connector, dir, count}] */
+function
+	type_ports(item, connector)
+{
+	return ((type_of(item.type).meta.ports || []).filter(function(def) { return (def.connector === connector); }));
+}
+
+function
+	ports_sum(defs)
+{
+	return (defs.reduce(function(sum, def) { return (sum + Math.max(1, Number(def.count) || 1)); }, 0));
+}
+
+/*
+** item.sockets (SCAN.H): WHAT WAS FOUND. WHAT WAS NOT IS AS ITS TYPE HAS IT.
+** AFTER THIS item.ports IS EVERY KIND: [{connector, count, from}].
+*/
+function
+	ports_make(item)
+{
+	if (!Array.isArray(item.sockets))
+		return ;
+
+	item.ports = PORT_KINDS.map(
+		function(kind)
+		{
+			const	seen = item.sockets.find(function(one) { return (one.connector === kind[0]); });
+			const	usual = ports_sum(type_ports(item, kind[0]));
+
+			if (seen)
+				return ({connector: kind[0], count: Math.min(64, seen.count), from: seen.from});
+
+			return ({connector: kind[0], count: usual, from: usual ? "type" : ""});
+		}
+	);
+	delete item.sockets;
+}
+
+/*
+** THE SAME AS QUANTUM PLAN KEEPS THEM: ITS TYPE'S PORTS THAT ARE NOT THERE GO
+** INTO ports_off ("usb:5"), ONES IT HAS MORE OF BECOME ITS OWN (after: HOW MANY
+** COME BEFORE THEM, SO THEIR NUMBERS GO ON).
+*/
+function
+	ports_write(item)
+{
+	const	out = {ports: [], off: []};
+
+	(item.ports || []).forEach(
+		function(one)
+		{
+			const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
+			const	defs = type_ports(item, one.connector);
+			const	keys = [];
+
+			defs.forEach(function(def) { for (var n = 1; n <= Math.max(1, Number(def.count) || 1); n++) keys.push(def.id + ":" + n); });
+			out.off = out.off.concat(keys.slice(one.count));
+
+			if (one.count > keys.length)
+				out.ports.push({id: "scope_" + one.connector, connector: one.connector, dir: defs.length ? defs[0].dir : kind[2], count: one.count - keys.length, after: keys.length, label: defs.length ? defs[0].label : undefined});
+		}
+	);
+	return (out);
+}
+
+/* THE NUMBERS TO CHECK AND CHANGE, EACH WITH WHO SAID IT */
+function
+	ports_part(item)
+{
+	const	part = el("div", "stack");
+	const	grid = part.appendChild(el("div", "scope_ports"));
+
+	part.insertBefore(el("p", "muted", t(22)), grid);
+	item.ports.forEach(
+		function(one)
+		{
+			const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
+			const	row = grid.appendChild(el("label"));
+			const	text = row.appendChild(el("div"));
+			const	input = el("input", "input");
+			const	from = el("small", null, one.from ? t(PORT_FROM[one.from]) : "");
+
+			text.appendChild(el("span", null, local(kind[1])));
+			text.appendChild(from);
+			input.type = "number";
+			input.min = 0;
+			input.max = 64;
+			input.value = one.count;
+			input.addEventListener(
+				"input",
+				function()
+				{
+					one.count = Math.max(0, Math.min(64, Math.round(Number(input.value)) || 0));
+					one.from = "hand";
+					from.textContent = t(PORT_FROM.hand);
+				}
+			);
+			row.appendChild(input);
+		}
+	);
+	return (part);
+}
+
 /* ****************************** THE LIST ****************************** */
 
 /* WHAT ONE LINE SAYS UNDER THE NAME */
@@ -288,6 +419,9 @@ function
 
 	if (fields.ip)
 		parts.push(fields.ip);
+
+	if (item.ports)
+		parts.push(t(23, item.ports.reduce(function(sum, one) { return (sum + one.count); }, 0)));
 
 	if (item.children && item.children.length)
 		parts.push(t(15, item.children.length));
@@ -396,6 +530,12 @@ function
 	note.value = item.note || "";
 	note.addEventListener("input", function() { item.note = note.value; });
 	body.appendChild(note);
+
+	if (item.ports)
+	{
+		body.appendChild(el("div", "card_sub", t(21)));
+		body.appendChild(ports_part(item));
+	}
 
 	if (item.children && item.children.length)
 	{
@@ -547,6 +687,7 @@ function
 		add(one, parent_id)
 	{
 		const	id = new_id();
+		const	ports = ports_write(one);
 
 		(one.files || []).forEach(function(file) { files[file.id] = {name: file.name, size: file.size}; });
 		objects.push({
@@ -557,6 +698,8 @@ function
 			fields: one.fields || {},
 			icon: one.icon || undefined,
 			note: one.note || "",
+			ports: ports.ports.length ? ports.ports : undefined,
+			ports_off: ports.off.length ? ports.off : undefined,
 			files: (one.files || []).map(function(file) { return (file.id); }),
 			history: [{at: now, text: "Found by Scope on " + computer}]
 		});
@@ -654,6 +797,7 @@ async function
 	computer_box.textContent = computer;
 	found = answer.data.items || [];
 	found.forEach(icons_make);
+	found.forEach(ports_make);
 	list_draw();
 }
 

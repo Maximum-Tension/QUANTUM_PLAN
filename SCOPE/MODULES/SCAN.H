@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -20,7 +20,8 @@
 |*| FIELD NAMES OF QUANTUM PLAN'S TYPES (TYPES\):                            |*|
 |*|                                                                          |*|
 |*| - THE PC (desktop_pc OR laptop): ITS PROCESSOR, RAM STICKS, MAINBOARD,   |*|
-|*|   DISKS, GRAPHICS, NETWORK CARDS, PROGRAMS AND SHARED FOLDERS INSIDE IT. |*|
+|*|   DISKS, GRAPHICS, NETWORK CARDS, PROGRAMS AND SHARED FOLDERS INSIDE IT, |*|
+|*|   AND HOW MANY SOCKETS IT HAS, USED OR NOT (PORTS.H).                    |*|
 |*| - EVERY MONITOR (NOT A LAPTOP'S OWN SCREEN).                             |*|
 |*| - KEYBOARDS AND MICE; THE TWO ON ONE WIRELESS RECEIVER ARE ONE OBJECT    |*|
 |*|   (input_set).                                                           |*|
@@ -32,7 +33,8 @@
 |* :  v [THE ANSWER]                                                        : *|
 |* : 1|                                                                     : *|
 |* : 2| {computer, items: [{type, name, check, note, fields: {key: text},   : *|
-|* : 3|   children: [{type, name, fields}]}]}                               : *|
+|* : 3|   children: [{type, name, fields}],                                 : *|
+|* : 4|   sockets: [{connector, count, from}]}]}                            : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -52,6 +54,17 @@
  * static int					WMI_QUERY(
  * 	const WCHAR *, const WCHAR *, T_WMI_ROW, void *
  * );
+ */
+#include "PORTS.H"
+/******* "^^^^^^^"
+ * #define PORTS_VGA
+ * #define PORTS_HDMI
+ * #define PORTS_DP
+ * #define PORTS_DVI
+ * #define PORTS_KINDS
+ * struct S_PORTS;
+ * static const char	*G_PORTS_NAMES[PORTS_KINDS];
+ * static void			PORTS_FIND(const int *, S_PORTS *);
  */
 #include "../../MODULES/ANSWER.H"
 /******* "^^^^^^^^^^^^^^^^^^^^^^^"
@@ -1099,6 +1112,57 @@ static void
 	free(SEEN);
 }
 
+/*
+ * "sockets": [{connector, count, from}]: HOW MANY OF EACH THE PC HAS (0: IT HAS
+ * NONE; NOT THERE: NOT KNOWN). THE MONITORS WERE READ BEFORE THIS: A SOCKET ONE
+ * OF THEM IS IN IS THERE FOR SURE.
+ */
+static void
+	LOCALFUNCTION__SOCKETS(S_SCAN *SCAN)
+{
+	S_PORTS		PORTS;
+	int			IN_USE[PORTS_KINDS];
+	const char	*CONNECTION;
+	int			AT;
+
+	memset(IN_USE, 0, sizeof(IN_USE));
+
+	for (AT = 0; AT < SCAN->MONITOR_COUNT; AT++)
+	{
+		CONNECTION = SCAN->MONITORS[AT].CONNECTION;
+
+		if (strcmp(CONNECTION, "VGA") == 0)
+			IN_USE[PORTS_VGA]++;
+		else if (strcmp(CONNECTION, "DVI") == 0)
+			IN_USE[PORTS_DVI]++;
+		else if (strcmp(CONNECTION, "HDMI") == 0)
+			IN_USE[PORTS_HDMI]++;
+		else if (strcmp(CONNECTION, "DisplayPort") == 0)
+			IN_USE[PORTS_DP]++;
+	}
+
+	PORTS_FIND(IN_USE, &PORTS);
+	JSON_KEY(SCAN->JSON, "sockets");
+	JSON_ARRAY_BEGIN(SCAN->JSON);
+
+	for (AT = 0; AT < PORTS_KINDS; AT++)
+	{
+		if (PORTS.COUNT[AT] < 0)
+			continue ;
+
+		JSON_OBJECT_BEGIN(SCAN->JSON);
+		JSON_KEY(SCAN->JSON, "connector");
+		JSON_STRING(SCAN->JSON, G_PORTS_NAMES[AT]);
+		JSON_KEY(SCAN->JSON, "count");
+		JSON_INT(SCAN->JSON, PORTS.COUNT[AT]);
+		JSON_KEY(SCAN->JSON, "from");
+		JSON_STRING(SCAN->JSON, PORTS.FROM[AT]);
+		JSON_OBJECT_END(SCAN->JSON);
+	}
+
+	JSON_ARRAY_END(SCAN->JSON);
+}
+
 /* THE PC AS ONE ITEM, WITH EVERYTHING INSIDE IT */
 static void
 	LOCALFUNCTION__SCAN_PC(S_SCAN *SCAN)
@@ -1182,6 +1246,7 @@ static void
 	LOCALFUNCTION__FIELD_TEXT(JSON, "os", PC.OS);
 	LOCALFUNCTION__FIELD_TEXT(JSON, "windows_user", USER);
 	JSON_OBJECT_END(JSON);
+	LOCALFUNCTION__SOCKETS(SCAN);
 	JSON_OBJECT_END(JSON);
 	free(PC.NAME);
 	free(PC.BRAND);
@@ -1364,6 +1429,18 @@ static void
 		ONE->INTERNAL = 1; /* A LAPTOP'S OWN SCREEN */
 }
 
+/* THE MONITORS INTO SCAN; NOTHING IS WRITTEN YET (THE PC COMES FIRST) */
+static void
+	LOCALFUNCTION__READ_MONITORS(S_SCAN *SCAN)
+{
+	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorID",
+		&LOCALFUNCTION__MONITOR_ID, SCAN);
+	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorBasicDisplayParams",
+		&LOCALFUNCTION__MONITOR_SIZE, SCAN);
+	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorConnectionParams",
+		&LOCALFUNCTION__MONITOR_LINK, SCAN);
+}
+
 static void
 	LOCALFUNCTION__SCAN_MONITORS(S_SCAN *SCAN)
 {
@@ -1371,13 +1448,6 @@ static void
 	char			NAME[200];
 	char			TEXT[16];
 	int				AT;
-
-	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorID",
-		&LOCALFUNCTION__MONITOR_ID, SCAN);
-	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorBasicDisplayParams",
-		&LOCALFUNCTION__MONITOR_SIZE, SCAN);
-	WMI_QUERY(L"ROOT\\WMI", L"SELECT * FROM WmiMonitorConnectionParams",
-		&LOCALFUNCTION__MONITOR_LINK, SCAN);
 
 	for (AT = 0; AT < SCAN->MONITOR_COUNT; AT++)
 	{
@@ -1874,6 +1944,7 @@ static char *
 	JSON_WSTRING(&JSON, COMPUTER);
 	JSON_KEY(&JSON, "items");
 	JSON_ARRAY_BEGIN(&JSON);
+	LOCALFUNCTION__READ_MONITORS(SCAN);
 	LOCALFUNCTION__SCAN_PC(SCAN);
 	LOCALFUNCTION__SCAN_MONITORS(SCAN);
 	LOCALFUNCTION__SCAN_INPUTS(SCAN);

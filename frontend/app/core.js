@@ -575,7 +575,8 @@ function
 
 /*
 ** A TYPE LISTS ITS PORTS: [{id, connector, dir, count, label}], dir IS "in",
-** "out" OR "both". AN OBJECT MAY ADD ITS OWN (object.ports, THE SAME WAY).
+** "out" OR "both". AN OBJECT MAY ADD ITS OWN (object.ports, THE SAME WAY; after:
+** HOW MANY OF THE KIND COME BEFORE THEM, SO USB-A 7 FOLLOWS THE TYPE'S SIX).
 ** EACH ONE COUNTED APART HAS A KEY: "hdmi:1", "hdmi:2" ... A CABLE END
 ** REMEMBERS THE KEY IT IS PLUGGED INTO (link.from_port, link.to_port).
 */
@@ -591,7 +592,19 @@ function
 	const	type_ports = Array.isArray(type_of(object.type).meta.ports) ? type_of(object.type).meta.ports : [];
 	const	type_off = type_of(object.type).meta.ports_off;
 
-	type_ports.concat(own).forEach(
+	const	defs = type_ports.slice();
+
+	/* MORE OF A KIND THE TYPE HAS STAND NEXT TO THOSE, ANY OTHER AT THE END */
+	own.forEach(
+		function(def)
+		{
+			const	last = def && def.after ? defs.map(function(one) { return (one.connector); }).lastIndexOf(def.connector) : -1;
+
+			defs.splice(last < 0 ? defs.length : last + 1, 0, def);
+		}
+	);
+
+	defs.forEach(
 		function(def)
 		{
 			const	count = Math.max(1, Math.min(64, Number(def.count) || 1));
@@ -608,7 +621,7 @@ function
 				if (Array.isArray(type_off) && type_off.indexOf(def.id + ":" + n) >= 0)
 					continue ;
 
-				out.push({key: def.id + ":" + n, def: def, n: n, count: count, connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
+				out.push({key: def.id + ":" + n, def: def, n: n + (Number(def.after) || 0), count: count + (Number(def.after) || 0), connector: connector_id(def.connector), dir: def.dir || "both", own: own.indexOf(def) >= 0});
 			}
 		}
 	);

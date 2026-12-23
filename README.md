@@ -421,9 +421,12 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                             |
 | Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs      |
+| Its ports, **used or not** | USB from Windows (what a person can reach), network cards, and VGA, HDMI, DisplayPort, serial and audio from the BIOS |
 | Monitors                   | Maker, model, serial, resolution (1920 x 1080), year and cable, from the monitor itself (EDID); not a laptop's screen |
 | Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**             |
 | Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers  |
+
+**The ports are counted, not only the ones in use.** Each number says where it is from: Windows, the BIOS, or the graphics driver. **Check them before you save**: some BIOSes leave their list empty or wrong, and the driver knows which picture ports there are but not how many. Change a number and it is yours. In Quantum Plan the PC then has exactly those ports, instead of the usual ones of its type.
 
 **Programs come with their own icons** (the one Windows shows for them, 32 x 32); one without an icon has the program picture. Inside a PC its parts come first and its programs under their own heading.
 
@@ -458,6 +461,7 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |
 | `SCOPE/main.c`           | SCOPE's window and its calls                                         |
 | `SCOPE/MODULES/SCAN.H`   | What is in the PC: WMI, the registry, USB names                      |
+| `SCOPE/MODULES/PORTS.H`  | How many ports the PC has: USB hubs, BIOS (SMBIOS), graphics driver  |
 | `SCOPE/MODULES/WMI.H`    | Asking Windows (WMI) from C                                          |
 | `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |
 | `SCOPE/frontend/`        | SCOPE's page (it uses Quantum Plan's style.css)                      |

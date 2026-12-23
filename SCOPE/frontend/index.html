@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/22      |#-->
+<!--#|    Update | 2026/12/23      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en" class="scope">
@@ -155,6 +155,41 @@ html.scope body
 	color: var(--muted);
 	margin: auto;
 	text-align: center;
+}
+
+/* HOW MANY OF EACH PORT, TWO KINDS IN A LINE */
+.scope_ports
+{
+	gap: 8px 18px;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+}
+
+.scope_ports label
+{
+	gap: 12px;
+	display: flex;
+	align-items: center;
+}
+
+.scope_ports label > div
+{
+	flex: 1;
+	display: flex;
+	min-width: 0;
+	flex-direction: column;
+}
+
+.scope_ports small
+{
+	color: var(--muted);
+	min-height: 15px;
+}
+
+.scope_ports .input
+{
+	flex: none;
+	width: 72px;
 }
 
 .scope_fields
