@@ -453,7 +453,87 @@ function
 		},
 		"usb.keys": function()
 		{
-			return (ok({keys: plugged().map(function(key) { return (key.label); }), strange: 0}));
+			return (ok({keys: plugged().map(function(key) { return (key.label); }), list: plugged().map(function(key) { return ({id: key.id, label: key.label}); }), strange: 0}));
+		},
+		"vault.make": function()
+		{
+			mock.vault = {id: uid() + uid(), key: uid() + uid(), stick: null};
+			return (ok({id: mock.vault.id}));
+		},
+		"vault.slot": function(args)
+		{
+			const	key = plugged().find(function(one) { return (one.id === args.key); });
+			const	code = args.kind === "recovery" ? recovery_code() : undefined;
+			const	need = {kind: args.kind, vault: mock.vault ? mock.vault.id : "", key: mock.vault ? mock.vault.key : "", stick: args.key, password: args.password, code: code};
+
+			if (!mock.vault)
+				return (fail("locked", "The vault is locked"));
+
+			if ((args.kind === "usb" || args.kind === "both") && !key)
+				return (fail("missing", "That USB key is not plugged in"));
+
+			return (ok({id: args.key || uid(), kind: args.kind, label: key ? key.label : "", data: btoa(encodeURIComponent(JSON.stringify(need))), code: code}));
+		},
+		"vault.open": function(args)
+		{
+			const	slots = args.slots.map(function(slot) { return (JSON.parse(decodeURIComponent(atob(slot.data)))); }).filter(function(slot) { return (slot.vault === args.id); });
+			const	here = function(slot) { return (plugged().some(function(key) { return (key.id === slot.stick); })); };
+			const	found = slots.find(
+				function(slot)
+				{
+					return (
+						slot.kind === "open" ||
+						(slot.kind === "usb" && here(slot)) ||
+						(slot.kind === "both" && here(slot) && slot.password === args.password) ||
+						(slot.kind === "password" && slot.password === args.password) ||
+						(slot.kind === "recovery" && args.recovery && slot.code === args.recovery.toUpperCase())
+					);
+				}
+			);
+
+			if (found)
+			{
+				mock.vault = {id: args.id, key: found.key, stick: found.stick || null};
+				return (ok({by: found.kind}));
+			}
+
+			if (args.recovery)
+				return (fail("wrong", "The recovery code is wrong"));
+
+			if (!slots.some(function(slot) { return (slot.kind === "password"); }) && !slots.some(function(slot) { return (slot.stick && here(slot)); }))
+				return (fail("usb", "Its USB key is not plugged in"));
+
+			return (fail(args.password ? "wrong" : "password", "The password is wrong"));
+		},
+		"vault.lock": function()
+		{
+			mock.vault = null;
+			return (ok(true));
+		},
+		"vault.here": function()
+		{
+			return (ok(!mock.vault || !mock.vault.stick || plugged().some(function(key) { return (key.id === mock.vault.stick); })));
+		},
+		"vault.seal": function(args)
+		{
+			if (!mock.vault)
+				return (fail("locked", "The vault is locked"));
+
+			return (ok(args.items.map(function(item) { return ({id: item.id, data: btoa(encodeURIComponent(JSON.stringify([mock.vault.key, item.id, item.text])))}); })));
+		},
+		"vault.unseal": function(args)
+		{
+			if (!mock.vault)
+				return (fail("locked", "The vault is locked"));
+
+			return (ok(args.items.map(
+				function(item)
+				{
+					const	what = JSON.parse(decodeURIComponent(atob(item.data)));
+
+					return ({id: item.id, text: what[0] === mock.vault.key && what[1] === item.id ? what[2] : null});
+				}
+			)));
 		},
 		"usb.prepare": function(args)
 		{

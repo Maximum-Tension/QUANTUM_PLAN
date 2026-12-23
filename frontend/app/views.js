@@ -5258,3 +5258,1854 @@ async function
 	te_overlay_draw();
 	te_preview_draw();
 }
+
+/* ******************************* THE VAULT ****************************** */
+
+/*
+** PASSWORDS, OUTSIDE IPS, TAILSCALE, REMOTE ACCESS ... ENCRYPTED ON THEIR OWN
+** INSIDE THE PROJECT (VAULT.H): ALSO IN ONE THAT IS NOT PROTECTED, AND ALSO FOR
+** SOMEONE WHO HAS THE PROJECT OPEN.
+**
+** app.doc.vault = {id, minutes, hide, map, slots: [{id, kind, label, data}],
+** items: [{id, data}]}. AN ITEM IS ONE SEALED TEXT: "e:ID" IS AN ENTRY (JSON),
+** "f:OBJECT:FIELD" A DEVICE'S SECRET FIELD. SO SAVING, UNDO AND THE OTHERS'
+** CHANGES WORK LIKE FOR ANYTHING ELSE, AND NONE OF THEM EVER SEES A SECRET.
+** THE KEY STAYS IN THE EXE; WHAT WAS READ STAYS IN VAULT.values, ONLY WHILE IT
+** IS OPEN. EVERY NODE THAT SHOWS A SECRET HAS data-private: mirror_copy COVERS
+** IT FOR WHOEVER FOLLOWS US.
+*/
+const	VAULT = {
+	id: null, /* THE VAULT THAT IS OPEN (null: LOCKED) */
+	by: "",
+	values: {}, /* {ITEM: ITS TEXT} */
+	seen: {}, /* {ITEM: THE data THAT TEXT CAME FROM} */
+	entries: null, /* values, AS ENTRIES */
+	lines: null, /* {OBJECT: ITS LINES ON THE MAP} */
+	used: 0, /* WHEN THE MOUSE OR A KEY WAS LAST USED */
+	timer: 0,
+	stick: 0, /* WHEN ITS USB KEY WAS LAST LOOKED FOR */
+	work: Promise.resolve(), /* WHAT IS BEING WRITTEN */
+	edit: null, /* KEEPS THE ENTRY BEING EDITED, WHEN IT LOCKS BY ITSELF */
+	look: null, /* THE OPEN DIALOG LOOKS FOR USB KEYS AGAIN */
+	find: "",
+	kind: "",
+	drawn: ""
+};
+const	VAULT_MINUTES = [0, 1, 5, 10, 30, 60];
+
+/* EACH KIND OF ENTRY: ITS FIELDS, AND WHICH OF THEM STAND UNDER A DEVICE ON THE MAP */
+const	VAULT_KINDS = {
+	password: {icon: "key", name: 1534, group: 1566, map: ["user", "password"], fields: [["user", 1577], ["password", 1534, "password"], ["url", 1578, "url"], ["note", 1579, "area"]]},
+	static_ip: {icon: "web", name: 1574, group: 1567, map: ["ip"], fields: [["ip", 1580], ["mask", 1581], ["gateway", 1582], ["dns", 1583], ["provider", 1584], ["note", 1579, "area"]]},
+	tailscale: {icon: "mesh", name: 1568, group: 1568, map: ["ip"], fields: [["ip", 1585], ["machine", 1586], ["network", 1587], ["account", 1588], ["password", 1589, "password"], ["note", 1579, "area"]]},
+	remote: {icon: "inway", name: 1569, group: 1569, map: ["address", "user", "password"], fields: [["address", 1590], ["user", 1577], ["password", 1534, "password"], ["note", 1579, "area"]]},
+	wifi: {icon: "wifi", name: 1570, group: 1570, map: ["ssid", "password"], fields: [["ssid", 1591], ["password", 1534, "password"], ["note", 1579, "area"]]},
+	license: {icon: "file", name: 1575, group: 1571, map: ["key"], fields: [["key", 1592], ["until", 1593, "date"], ["note", 1579, "area"]]},
+	note: {icon: "text", name: 1576, group: 1572, map: ["note"], fields: [["note", 1579, "area"]]}
+};
+
+/* THE WAYS TO OPEN IT: WHICH SLOTS EACH ONE IS */
+const	VAULT_WAYS = {
+	usb: {icon: "usb", name: 1532, hint: 1533, stick: true},
+	password: {icon: "key", name: 1534, hint: 1535, password: true},
+	either: {icon: "shield", name: 1536, hint: 1537, stick: true, password: true},
+	both: {icon: "lock", name: 1538, hint: 1539, stick: true, password: true},
+	open: {icon: "unlock", name: 1540, hint: 1541}
+};
+
+/* THE PROJECT'S VAULT, OR null */
+function
+	vault_doc()
+{
+	return ((app.doc && !app.viewer && app.doc.vault) || null);
+}
+
+function
+	vault_is_open()
+{
+	const	vault = vault_doc();
+
+	return (!!vault && VAULT.id === vault.id);
+}
+
+/* WHICH OF VAULT_WAYS ITS SLOTS ARE */
+function
+	vault_way(vault)
+{
+	const	kinds = {};
+
+	vault.slots.forEach(function(slot) { kinds[slot.kind] = true; });
+
+	if (kinds.open)
+		return ("open");
+
+	if (kinds.both)
+		return ("both");
+
+	if (kinds.usb && kinds.password)
+		return ("either");
+
+	return (kinds.usb ? "usb" : "password");
+}
+
+/* THE LOCK IN THE DOCK: GREEN AND SHUT, OR RED AND OPEN */
+function
+	vault_icon()
+{
+	const	node = document.querySelector(".dock_button[data-view=\"vault\"]");
+	const	open = vault_is_open();
+	const	use = node.querySelector("use");
+	const	href = open ? "#i_unlock" : "#i_lock";
+
+	node.classList.toggle("vault_open", open);
+	node.title = t(23) + " · " + t(open ? 1528 : 1527);
+
+	if (use.getAttribute("href") !== href)
+		use.setAttribute("href", href);
+}
+
+/* ------------------------------ OPEN AND LOCK ---------------------------- */
+
+/* TRIES TO OPEN IT WITH args {password, recovery}. THE EXE'S ANSWER */
+async function
+	vault_open(args)
+{
+	const	vault = vault_doc();
+
+	if (!vault)
+		return ({ok: false, code: "args", error: t(900)});
+
+	const	answer = await call("vault.open", Object.assign({id: vault.id, slots: vault.slots}, args || {}));
+
+	if (!answer.ok)
+		return (answer);
+
+	/* THE PROJECT WENT WHILE IT WAS WORKING */
+	if (vault_doc() !== vault && (vault_doc() || {}).id !== vault.id)
+	{
+		call("vault.lock", {});
+		return ({ok: false, code: "args", error: t(900)});
+	}
+
+	VAULT.id = vault.id;
+	VAULT.by = answer.data.by;
+	VAULT.values = {};
+	VAULT.seen = {};
+	VAULT.entries = null;
+	VAULT.lines = null;
+	VAULT.used = Date.now();
+	VAULT.stick = Date.now();
+	clearInterval(VAULT.timer);
+	VAULT.timer = setInterval(vault_tick, 1000);
+	vault_private();
+	await vault_read();
+	await vault_take_in();
+	render_all();
+	return (answer);
+}
+
+/* WHAT WAS READ, AND THE KEY, ARE FORGOTTEN. NOTHING IS DRAWN */
+function
+	vault_forget()
+{
+	if (!VAULT.id)
+		return ;
+
+	VAULT.id = null;
+	VAULT.by = "";
+	VAULT.values = {};
+	VAULT.seen = {};
+	VAULT.entries = null;
+	VAULT.lines = null;
+	VAULT.edit = null;
+	VAULT.find = "";
+	clearInterval(VAULT.timer);
+	VAULT.timer = 0;
+	call("vault.lock", {});
+	send("win:private:0");
+}
+
+/* A FIELD OR AN ENTRY STILL BEING TYPED GOES INTO THE VAULT NOW */
+async function
+	vault_keep()
+{
+	const	active = document.activeElement;
+	const	edit = VAULT.edit;
+
+	if (active && active.closest && active.closest(".vault_field"))
+		active.blur();
+
+	VAULT.edit = null;
+
+	if (edit)
+		await edit();
+
+	await VAULT.work;
+}
+
+/*
+** LOCKS IT. WHAT IS STILL BEING TYPED (A FIELD, AN ENTRY) IS KEPT FIRST, AND A
+** DIALOG THAT SHOWS SECRETS CLOSES. note: WHAT IS SAID IN THE CORNER.
+*/
+async function
+	vault_lock(note)
+{
+	if (!VAULT.id)
+		return ;
+
+	await vault_keep();
+	vault_forget();
+
+	if (modal_is_open() && modal_layer.querySelector(".vault_modal, .vault_settings, .vault_way"))
+		modal_close();
+
+	if (app.doc)
+		render_all();
+
+	if (note)
+		toast(note);
+}
+
+/* EVERY SECOND WHILE IT IS OPEN: NOT USED FOR LONG ENOUGH, OR ITS USB KEY IS GONE */
+function
+	vault_tick()
+{
+	const	vault = vault_doc();
+	const	minutes = vault ? vault.minutes : 0;
+	const	left = minutes * 60 - (Date.now() - VAULT.used) / 1000;
+	const	node = DOM.GET.ID("vault_left");
+
+	if (minutes && left <= 0)
+	{
+		vault_lock(t(1623));
+		return ;
+	}
+
+	if (node)
+		node.textContent = vault_left_text();
+
+	if (Date.now() - VAULT.stick > 10000)
+		vault_stick_check();
+}
+
+function
+	vault_left_text()
+{
+	const	vault = vault_doc();
+	const	left = vault ? Math.ceil(vault.minutes * 60 - (Date.now() - VAULT.used) / 1000) : 0;
+
+	if (!vault || !vault.minutes)
+		return (t(1605));
+
+	if (left > 60)
+		return (t(1604, t(1615, Math.ceil(left / 60))));
+
+	return (t(1604, t(1636, Math.max(0, left))));
+}
+
+/* OPENED WITH A USB KEY THAT IS NOT THERE ANY MORE: IT LOCKS */
+async function
+	vault_stick_check()
+{
+	VAULT.stick = Date.now();
+
+	if (!VAULT.id || (VAULT.by !== "usb" && VAULT.by !== "both"))
+		return ;
+
+	const	answer = await call("vault.here", {});
+
+	if (answer.ok && answer.data === false)
+		vault_lock(t(1622));
+}
+
+/* WINDOWS SAYS A DEVICE CAME OR WENT (IT SAYS SO SEVERAL TIMES) */
+function
+	vault_devices()
+{
+	clearTimeout(vault_devices.timer);
+	vault_devices.timer = setTimeout(
+		function()
+		{
+			vault_stick_check();
+
+			if (VAULT.look)
+				VAULT.look();
+		},
+		500
+	);
+}
+
+/* OPEN AND ASKED FOR IT: THE WINDOW IS LEFT OUT OF EVERY SCREEN CAPTURE */
+function
+	vault_private()
+{
+	const	vault = vault_doc();
+
+	send("win:private:" + (vault_is_open() && vault.hide ? 1 : 0));
+}
+
+/* THE MOUSE OR A KEY WAS USED: THE CLOCK STARTS AGAIN */
+function
+	vault_used()
+{
+	if (VAULT.id)
+		VAULT.used = Date.now();
+}
+
+/* CTRL + L, AND THE DOCK'S RIGHT CLICK */
+function
+	vault_toggle()
+{
+	if (vault_is_open())
+		vault_lock();
+	else
+		vault_ask();
+}
+
+/* ------------------------------ ITS SECRETS ------------------------------ */
+
+/* BEFORE EVERYTHING IS DRAWN: WHAT CHANGED IN THE DOC (UNDO, THE OTHERS) IS READ */
+function
+	vault_check()
+{
+	if (VAULT.id && !vault_is_open())
+	{
+		vault_forget();
+
+		if (modal_is_open() && modal_layer.querySelector(".vault_modal, .vault_settings, .vault_way"))
+			modal_close();
+	}
+
+	if (VAULT.id)
+		vault_read().then(function(some) { if (some && app.doc) sync_redraw(); });
+
+	vault_icon();
+}
+
+/* READS THE ITEMS NOT READ YET. true: THERE WERE SOME */
+async function
+	vault_read()
+{
+	const	vault = vault_doc();
+	const	here = {};
+	var		gone = false;
+
+	vault.items.forEach(function(item) { here[item.id] = true; });
+	Object.keys(VAULT.values).forEach(
+		function(id)
+		{
+			if (here[id])
+				return ;
+
+			delete VAULT.values[id];
+			delete VAULT.seen[id];
+			gone = true;
+		}
+	);
+
+	if (gone)
+	{
+		VAULT.entries = null;
+		VAULT.lines = null;
+	}
+
+	const	list = vault.items.filter(function(item) { return (VAULT.seen[item.id] !== item.data); });
+
+	if (!list.length)
+		return (false);
+
+	/* NOT ASKED FOR TWICE WHILE IT IS READ */
+	list.forEach(function(item) { VAULT.seen[item.id] = item.data; });
+
+	const	answer = await call("vault.unseal", {items: list.map(function(item) { return ({id: item.id, data: item.data}); })});
+
+	if (!answer.ok || VAULT.id !== vault.id)
+		return (false);
+
+	answer.data.forEach(
+		function(one, index)
+		{
+			if (one.text !== null && VAULT.seen[one.id] === list[index].data)
+				VAULT.values[one.id] = one.text;
+		}
+	);
+	VAULT.entries = null;
+	VAULT.lines = null;
+	return (true);
+}
+
+/*
+** WRITES ONE SECRET ("" TAKES IT AWAY). ONE AFTER THE OTHER: LOCKING WAITS FOR
+** THEM. true: IT IS IN THE DOC.
+*/
+function
+	vault_set(id, text)
+{
+	const	work = VAULT.work.then(function() { return (vault_set_now(id, text)); });
+
+	VAULT.work = work.catch(function() {});
+	return (work);
+}
+
+async function
+	vault_set_now(id, text)
+{
+	var		data = null;
+
+	if (!vault_is_open() || app.readonly)
+		return (false);
+
+	if ((VAULT.values[id] || "") === text)
+		return (true);
+
+	if (text !== "")
+	{
+		const	answer = await call("vault.seal", {items: [{id: id, text: text}]});
+
+		if (!answer.ok || !vault_is_open())
+		{
+			toast_answer(answer);
+			return (false);
+		}
+
+		data = answer.data[0].data;
+	}
+
+	history_keep();
+	vault_put(id, data);
+
+	if (data === null)
+	{
+		delete VAULT.values[id];
+		delete VAULT.seen[id];
+	}
+	else
+	{
+		VAULT.values[id] = text;
+		VAULT.seen[id] = data;
+	}
+
+	VAULT.entries = null;
+	VAULT.lines = null;
+	mark_dirty();
+
+	/* SOMEONE TYPING IN THE NEXT FIELD IS NOT INTERRUPTED */
+	sync_redraw();
+	DOM.GET.ID("undo_button").disabled = false;
+	return (true);
+}
+
+/* ONE SEALED ITEM INTO THE DOC, IN ITS PLACE (null: IT GOES) */
+function
+	vault_put(id, data)
+{
+	const	vault = vault_doc();
+	const	at = vault.items.findIndex(function(item) { return (item.id === id); });
+
+	if (data === null)
+		vault.items = vault.items.filter(function(item) { return (item.id !== id); });
+	else if (at >= 0)
+		vault.items[at] = {id: id, data: data};
+	else
+		vault.items.push({id: id, data: data});
+}
+
+/*
+** A FIELD THAT WAS NOT SECRET WHEN IT WAS FILLED IN (ITS TYPE WAS CHANGED, OR
+** THE OBJECT CAME FROM A FILE) IS IN PLAIN TEXT: IT MOVES INTO THE VAULT, AND
+** UNDO STARTS AGAIN FROM HERE.
+*/
+async function
+	vault_take_in()
+{
+	const	list = [];
+
+	if (app.readonly)
+		return ;
+
+	Object.keys(app.doc.objects).forEach(
+		function(id)
+		{
+			const	object = app.doc.objects[id];
+
+			vault_fields(object).forEach(
+				function(field)
+				{
+					if (object.fields[field.key] && !VAULT.values["f:" + id + ":" + field.key])
+						list.push({id: "f:" + id + ":" + field.key, text: String(object.fields[field.key]), object: object, key: field.key});
+				}
+			);
+		}
+	);
+
+	if (!list.length)
+		return ;
+
+	const	answer = await call("vault.seal", {items: list.map(function(one) { return ({id: one.id, text: one.text}); })});
+
+	if (!answer.ok || !vault_is_open())
+		return ;
+
+	list.forEach(
+		function(one, index)
+		{
+			vault_put(one.id, answer.data[index].data);
+			VAULT.values[one.id] = one.text;
+			VAULT.seen[one.id] = answer.data[index].data;
+			delete one.object.fields[one.key];
+		}
+	);
+	VAULT.lines = null;
+
+	/* THE STEPS TO UNDO STILL HAVE THEM IN PLAIN TEXT */
+	app.undo = [];
+	app.redo = [];
+	mark_dirty();
+	toast(t(1637, list.length), "good");
+}
+
+/* THE SECRETS OF OBJECTS THAT ARE GONE FOR GOOD. ONLY WHEN A PROJECT OPENS: UNDO MAY BRING ONE BACK */
+function
+	vault_prune(doc)
+{
+	if (!doc.vault || app.readonly || app.guest)
+		return ;
+
+	doc.vault.items = doc.vault.items.filter(
+		function(item)
+		{
+			return (item.id.slice(0, 2) !== "f:" || !!doc.objects[item.id.split(":")[1]]);
+		}
+	);
+}
+
+/* UNDO AND REDO BRING BACK A SECRET, NEVER AN OLD WAY IN OR A DELETED VAULT */
+function
+	vault_history(doc)
+{
+	const	now = app.doc.vault;
+
+	if (now && doc.vault && now.id === doc.vault.id)
+		doc.vault = Object.assign({}, now, {items: doc.vault.items});
+	else if (now)
+		doc.vault = now;
+	else
+		delete doc.vault;
+}
+
+/* THE SECRET FIELDS OF AN OBJECT'S TYPE */
+function
+	vault_fields(object)
+{
+	return ((type_of(object.type).meta.fields || []).filter(function(field) { return (field.type === "secret"); }));
+}
+
+/* EVERY ENTRY, BY KIND AND NAME */
+function
+	vault_entries()
+{
+	const	order = Object.keys(VAULT_KINDS);
+
+	if (VAULT.entries)
+		return (VAULT.entries);
+
+	VAULT.entries = [];
+	Object.keys(VAULT.values).forEach(
+		function(id)
+		{
+			if (id.slice(0, 2) !== "e:")
+				return ;
+
+			try
+			{
+				const	entry = JSON.parse(VAULT.values[id]);
+
+				entry.id = id;
+				entry.kind = VAULT_KINDS[entry.kind] ? entry.kind : "note";
+				entry.fields = entry.fields || {};
+				VAULT.entries.push(entry);
+			}
+			catch (error) {}
+		}
+	);
+	VAULT.entries.sort(function(a, b) { return (order.indexOf(a.kind) - order.indexOf(b.kind) || String(a.name).localeCompare(String(b.name))); });
+	return (VAULT.entries);
+}
+
+/* WHAT STANDS UNDER AN OBJECT ON THE MAP WHILE THE VAULT IS OPEN */
+function
+	vault_lines(object)
+{
+	if (!object || !vault_is_open() || vault_doc().map === false)
+		return ([]);
+
+	if (!VAULT.lines)
+	{
+		VAULT.lines = {};
+		Object.keys(VAULT.values).forEach(
+			function(id)
+			{
+				const	part = id.split(":");
+				const	owner = part[0] === "f" ? object_of(part[1]) : null;
+				const	field = owner ? vault_fields(owner).find(function(one) { return (one.key === part.slice(2).join(":")); }) : null;
+
+				if (field)
+					vault_line_add(owner.id, VAULT.values[id]);
+			}
+		);
+		vault_entries().forEach(
+			function(entry)
+			{
+				const	values = VAULT_KINDS[entry.kind].map.map(function(key) { return (String(entry.fields[key] || "").split("\n")[0]); }).filter(Boolean);
+
+				if (entry.object && entry.map !== false && values.length)
+					vault_line_add(entry.object, values.join(" / "));
+			}
+		);
+	}
+
+	return (VAULT.lines[object.id] || []);
+}
+
+/* ONLY THE VALUES (THEIR NAMES ARE IN THE DEVICE'S PANEL). AT MOST FOUR, NONE ENDLESS, NONE TWICE */
+function
+	vault_line_add(id, text)
+{
+	const	list = VAULT.lines[id] = VAULT.lines[id] || [];
+
+	list.more = list.more || 0;
+	text = text.length > 34 ? text.slice(0, 33) + "\u2026" : text;
+
+	if (list.indexOf(text) >= 0)
+		return ;
+
+	if (list.length < 4 && !list.more)
+	{
+		list.push(text);
+		return ;
+	}
+
+	/* THE FOURTH SAYS HOW MANY MORE THERE ARE */
+	list.more += list.more ? 1 : 2;
+	list[3] = "+" + list.more;
+}
+
+async function
+	vault_copy(text)
+{
+	const	answer = await call("secret.copy", {text: text});
+
+	if (answer.ok)
+		toast(t(1598), "good");
+	else
+		toast_answer(answer);
+}
+
+/* A PASSWORD NOBODY GUESSES: 20 SYMBOLS, WITHOUT THE ONES THAT LOOK ALIKE */
+function
+	vault_password()
+{
+	const	symbols = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_.!+*=?@";
+	const	most = 256 - 256 % symbols.length;
+	const	bytes = new Uint8Array(64);
+	var		text = "";
+
+	while (text.length < 20)
+	{
+		crypto.getRandomValues(bytes);
+
+		for (var at = 0; at < bytes.length && text.length < 20; at++)
+			if (bytes[at] < most)
+				text += symbols[bytes[at] % symbols.length];
+	}
+
+	return (text);
+}
+
+/* ------------------------------ ITS DIALOGS ------------------------------ */
+
+/* WHAT OPENS IT, AS A SMALL FORM: IN ITS VIEW, AND IN THE DIALOG OF A LOCKED FIELD */
+function
+	vault_open_form(done)
+{
+	const	vault = vault_doc();
+	const	way = vault_way(vault);
+	const	needs = VAULT_WAYS[way];
+	const	body = el("div", "stack vault_form");
+	const	input = el("input", "input");
+	const	code = el("input", "input");
+	const	error = el("div", "form_error");
+	const	buttons = [];
+	var		busy = false;
+
+	async function
+		go(args, node)
+	{
+		if (busy)
+			return ;
+
+		const	label = node.querySelector("span");
+		const	text = label.textContent;
+
+		busy = true;
+		error.textContent = "";
+		label.textContent = t(1551);
+		buttons.forEach(function(one) { one.disabled = true; });
+
+		const	answer = await vault_open(args);
+
+		busy = false;
+		label.textContent = text;
+		buttons.forEach(function(one) { one.disabled = false; });
+
+		if (answer.ok)
+		{
+			input.value = "";
+			code.value = "";
+			done();
+			return ;
+		}
+
+		if (answer.code === "wrong")
+			error.textContent = t(args.recovery ? 1560 : 1559);
+		else if (answer.code === "usb")
+			error.textContent = t(1558);
+		else if (answer.code === "password")
+			error.textContent = t(way === "either" && !args.password ? 1558 : 1561);
+		else
+			error.textContent = answer.error;
+
+		if (args.recovery)
+			code.select();
+		else if (needs.password)
+			input.select();
+	}
+
+	function
+		line(field, kind, icon_name, text, args)
+	{
+		const	node = button("button " + kind, icon_name, t(text), function() { go(args(), node); });
+
+		buttons.push(node);
+
+		if (!field)
+		{
+			node.classList.add("tall");
+			body.appendChild(node);
+			return (node);
+		}
+
+		const	row = el("div", "vault_enter");
+
+		field.autocomplete = "off";
+		field.spellcheck = false;
+		field.addEventListener("keydown", function(event) { if (event.key === "Enter") go(args(), node); });
+		row.appendChild(field);
+		row.appendChild(node);
+		body.appendChild(row);
+		return (row);
+	}
+
+	input.type = "password";
+	input.placeholder = t(1534);
+	code.type = "password";
+	code.placeholder = t(1609);
+
+	if (way === "both")
+		body.appendChild(el("p", "muted", t(1556)));
+
+	if (needs.password)
+		line(input, "primary", "unlock", 1554, function() { return ({password: input.value}); });
+
+	if (way === "usb" || way === "either")
+		line(null, way === "usb" ? "primary" : "", "usb", 1555, function() { return ({}); });
+
+	if (way === "open")
+		line(null, "primary", "unlock", 1553, function() { return ({}); });
+
+	body.appendChild(error);
+
+	if (vault.slots.some(function(slot) { return (slot.kind === "recovery"); }))
+	{
+		const	link = button("link_button", null, t(1557), function() { row.hidden = false; link.hidden = true; code.focus(); });
+		const	row = line(code, "", "unlock", 1554, function() { return ({recovery: code.value}); });
+
+		row.hidden = true;
+		body.appendChild(link);
+	}
+
+	return (body);
+}
+
+/* A LOCKED FIELD WAS CLICKED, OR CTRL + L: OPEN IT WITHOUT LEAVING THE MAP */
+function
+	vault_ask()
+{
+	if (!app.doc || app.viewer)
+		return ;
+
+	if (!vault_doc())
+	{
+		if (!app.readonly)
+			vault_way_open(null);
+
+		return ;
+	}
+
+	if (vault_is_open())
+		return ;
+
+	modal_open({title: t(1553), body: vault_open_form(function() { modal_close(); }), class_name: "vault_ask"});
+}
+
+/*
+** HOW IT OPENS: FOR A NEW VAULT, AND TO CHANGE IT WHILE IT IS OPEN. A USB KEY
+** HAS TO BE PLUGGED IN TO BE ADDED; ONE ALREADY KNOWN STAYS WITHOUT IT (NOT WITH
+** "BOTH": ITS PASSWORD IS NEW). THE RECOVERY CODE OF AN OLD VAULT STAYS.
+*/
+async function
+	vault_way_open(start)
+{
+	const	vault = vault_doc();
+	const	keys = await call("usb.keys", {});
+	const	body = el("div", "stack");
+	const	ways = el("div", "stick_list");
+	const	sticks = el("div", "stack");
+	const	list = el("div", "stick_list");
+	const	words = el("div", "stack");
+	const	first = el("input", "input");
+	const	again = el("input", "input");
+	const	recovery = el("label", "check_row");
+	const	recovery_box = el("input");
+	const	recovery_text = el("div");
+	const	warning = el("p", "pill_note");
+	const	error = el("div", "form_error");
+	const	old = vault ? vault.slots.filter(function(slot) { return (slot.kind === "usb" || slot.kind === "both"); }) : [];
+	const	picked = {};
+	var		plugged = keys.ok ? keys.data.list || [] : [];
+	var		way = start || (vault ? vault_way(vault) : (plugged.length ? "usb" : "password"));
+	var		go = null;
+	var		busy = false;
+
+	if (!app.doc || app.readonly || (vault && !vault_is_open()))
+		return ;
+
+	old.forEach(function(slot) { picked[slot.id] = true; });
+
+	if (!old.length && plugged.length === 1)
+		picked[plugged[0].id] = true;
+
+	function
+		sticks_draw()
+	{
+		const	missing = old.filter(function(slot) { return (!plugged.some(function(key) { return (key.id === slot.id); })); });
+
+		list.innerHTML = "";
+		plugged.concat(missing).forEach(
+			function(key)
+			{
+				const	away = missing.indexOf(key) >= 0;
+				const	lost = away && (way === "both" || key.kind === "both");
+				const	row = button("stick_row" + (picked[key.id] && !lost ? " active" : ""), "usb", null, function() { picked[key.id] = !picked[key.id]; error.textContent = ""; sticks_draw(); });
+				const	text = el("div");
+
+				text.appendChild(el("b", null, key.label || "USB"));
+				text.appendChild(el("small", null, t(away ? (lost ? 1546 : 1545) : 1061)));
+				row.appendChild(text);
+				row.disabled = lost;
+				list.appendChild(row);
+			}
+		);
+
+		if (!list.children.length)
+			list.appendChild(el("p", "muted", t(1544)));
+	}
+
+	function
+		draw()
+	{
+		const	needs = VAULT_WAYS[way];
+
+		ways.querySelectorAll(".stick_row").forEach(function(row) { row.classList.toggle("active", row.dataset.way === way); });
+		sticks.hidden = !needs.stick;
+		words.hidden = !needs.password;
+		recovery.hidden = way === "open" || !!(vault && vault.slots.some(function(slot) { return (slot.kind === "recovery"); }));
+		warning.hidden = way !== "open" || app.protected;
+		error.textContent = "";
+		sticks_draw();
+	}
+
+	Object.keys(VAULT_WAYS).forEach(
+		function(name)
+		{
+			const	row = button("stick_row", VAULT_WAYS[name].icon, null, function() { way = name; draw(); });
+			const	text = el("div");
+
+			row.dataset.way = name;
+			text.appendChild(el("b", null, t(VAULT_WAYS[name].name)));
+			text.appendChild(el("small", null, t(VAULT_WAYS[name].hint)));
+			row.appendChild(text);
+			ways.appendChild(row);
+		}
+	);
+
+	const	make = button("button", "usb", t(1017), function() { const now = way; modal_close(); setTimeout(function() { usb_make(function() { vault_way_open(now); }); }, 0); });
+
+	sticks.appendChild(el("label", "muted", t(1543)));
+	sticks.appendChild(list);
+	sticks.appendChild(el("div", "row end")).appendChild(make);
+	first.type = "password";
+	again.type = "password";
+	first.placeholder = t(710);
+	again.placeholder = t(711);
+	words.appendChild(first);
+	words.appendChild(again);
+	recovery_box.type = "checkbox";
+	recovery_box.checked = true;
+	recovery_text.appendChild(el("b", null, t(1547)));
+	recovery_text.appendChild(el("small", null, t(1548)));
+	recovery.appendChild(recovery_box);
+	recovery.appendChild(recovery_text);
+	recovery.classList.add("tall");
+	warning.innerHTML = icon("info") + "<span>" + escape_html(t(1542)) + "</span>";
+
+	if (!vault)
+		body.appendChild(el("p", "muted", t(401)));
+
+	/* THE WAYS ON THE LEFT, WHAT THE PICKED ONE NEEDS ON THE RIGHT */
+	const	left = el("div", "stack");
+	const	right = el("div", "stack");
+	const	both = el("div", "vault_ways");
+
+	left.appendChild(el("label", "muted", t(1531)));
+	left.appendChild(ways);
+	words.insertBefore(el("label", "muted", t(1534)), words.firstChild);
+	[sticks, words, recovery, warning, error].forEach(function(node) { right.appendChild(node); });
+	both.appendChild(left);
+	both.appendChild(right);
+	body.appendChild(both);
+
+	async function
+		run()
+	{
+		const	needs = VAULT_WAYS[way];
+		const	chosen = plugged.concat(old.filter(function(slot) { return (!plugged.some(function(key) { return (key.id === slot.id); })); }))
+			.filter(function(key) { return (picked[key.id] && !(key.kind && (way === "both" || key.kind === "both"))); });
+
+		if (busy)
+			return ;
+
+		if (needs.stick && !chosen.length)
+		{
+			error.textContent = t(1549);
+			return ;
+		}
+
+		if (needs.password && first.value.length < 8)
+		{
+			error.textContent = t(715);
+			return ;
+		}
+
+		if (needs.password && first.value !== again.value)
+		{
+			error.textContent = t(716);
+			return ;
+		}
+
+		busy = true;
+		go.disabled = true;
+		go.querySelector("span").textContent = t(1551);
+
+		const	made = await vault_way_make(way, chosen, first.value, !recovery.hidden && recovery_box.checked);
+
+		busy = false;
+		go.disabled = false;
+		go.querySelector("span").textContent = t(vault ? 731 : 1550);
+
+		if (!made.ok)
+		{
+			error.textContent = made.error;
+			return ;
+		}
+
+		first.value = "";
+		again.value = "";
+		modal_close();
+
+		if (made.code)
+			await recovery_show(made.code, t(1628));
+
+		toast(t(vault ? 1633 : 1632), "good");
+	}
+
+	draw();
+
+	const	box = modal_open({
+		title: t(vault ? 1607 : 1530),
+		body: body,
+		class_name: "vault_way",
+		on_close: function() { VAULT.look = null; },
+		buttons: [
+			{text: t(901), run: function() { modal_close(); }},
+			{text: t(vault ? 731 : 1550), kind: "primary", run: run}
+		]
+	});
+
+	go = box.querySelector(".modal_foot .button:last-child");
+	again.addEventListener("keydown", function(event) { if (event.key === "Enter") run(); });
+
+	/* A STICK IS PLUGGED IN OR PULLED OUT WHILE THIS IS OPEN */
+	VAULT.look = async function()
+	{
+		const	now = await call("usb.keys", {});
+
+		if (!now.ok || !VAULT.look)
+			return ;
+
+		plugged = now.data.list || [];
+		sticks_draw();
+	};
+}
+
+/* THE WAYS IN ARE MADE (AND THE VAULT, WHEN THERE IS NONE). {ok, error, code: A NEW RECOVERY CODE} */
+async function
+	vault_way_make(way, keys, password, recovery)
+{
+	const	vault = vault_doc();
+	const	slots = [];
+	const	wanted = [];
+	var		id = vault ? vault.id : null;
+	var		code = null;
+
+	if (!vault)
+	{
+		const	made = await call("vault.make", {});
+
+		if (!made.ok)
+			return (made);
+
+		id = made.data.id;
+	}
+
+	if (way === "open")
+		wanted.push({kind: "open"});
+
+	if (way === "password" || way === "either")
+		wanted.push({kind: "password", password: password});
+
+	if (way !== "open" && way !== "password")
+		keys.forEach(
+			function(key)
+			{
+				const	old = vault && way !== "both" ? vault.slots.find(function(slot) { return (slot.kind === "usb" && slot.id === key.id); }) : null;
+
+				if (old)
+					slots.push(old);
+				else if (way === "both")
+					wanted.push({kind: "both", key: key.id, password: password});
+				else
+					wanted.push({kind: "usb", key: key.id});
+			}
+		);
+
+	if (recovery)
+		wanted.push({kind: "recovery"});
+	else if (vault && way !== "open")
+		vault.slots.forEach(function(slot) { if (slot.kind === "recovery") slots.push(slot); });
+
+	for (const one of wanted)
+	{
+		const	made = await call("vault.slot", one);
+
+		if (!made.ok)
+		{
+			if (!vault)
+				call("vault.lock", {});
+
+			return (made);
+		}
+
+		code = made.data.code || code;
+		slots.push({id: made.data.id, kind: made.data.kind, label: made.data.label, data: made.data.data});
+	}
+
+	/* THE PROJECT WENT, OR SOMEONE ELSE MADE ONE, WHILE IT WAS WORKING */
+	if (!app.doc || (vault_doc() || {}).id !== (vault || {}).id)
+		return ({ok: false, error: t(900)});
+
+	/* THE NEW WAY OPENS IT ONCE BEFORE THE OLD ONE GOES */
+	const	tried = await call("vault.open", {id: id, slots: slots, password: password});
+
+	if (!tried.ok)
+	{
+		if (!vault)
+			call("vault.lock", {});
+
+		return (tried);
+	}
+
+	change(
+		function()
+		{
+			if (vault_doc())
+				vault_doc().slots = slots;
+			else
+				app.doc.vault = {id: id, minutes: 10, hide: false, map: true, slots: slots, items: []};
+		},
+		false
+	);
+
+	if (vault)
+	{
+		VAULT.by = tried.data.by;
+		render_all();
+		return ({ok: true, code: code});
+	}
+
+	const	opened = await vault_open({password: password});
+
+	return ({ok: opened.ok, error: opened.error, code: code});
+}
+
+/* THE VAULT'S OWN SETTINGS */
+function
+	vault_settings()
+{
+	const	vault = vault_doc();
+	const	body = el("div", "stack");
+	const	minutes = el("select", "input");
+	const	way = vault_way(vault);
+	const	names = vault.slots.filter(function(slot) { return (slot.kind === "usb" || slot.kind === "both"); }).map(function(slot) { return (slot.label || "USB"); });
+	const	has = vault.slots.some(function(slot) { return (slot.kind === "recovery"); });
+
+	function
+		set(key, value)
+	{
+		if (vault_doc())
+			change(function() { vault_doc()[key] = value; }, false);
+	}
+
+	VAULT_MINUTES.forEach(function(one) { minutes.appendChild(el("option", null, one ? t(1615, one) : t(1614))).value = one; });
+	minutes.value = String(vault.minutes);
+	minutes.addEventListener("change", function() { set("minutes", Number(minutes.value)); });
+	body.appendChild(setting_row(t(1607), t(VAULT_WAYS[way].name) + (names.length ? " (" + names.join(", ") + ")" : ""), button("button", "key", t(1608), function() { modal_close(); vault_way_open(null); })));
+
+	if (way !== "open")
+		body.appendChild(setting_row(t(1609), t(has ? 1610 : 1611), button("button", "file", t(1612), vault_recovery_new)));
+
+	body.appendChild(setting_row(t(1613), null, minutes));
+	body.appendChild(setting_row(t(1616), t(1617), switch_control(vault.map !== false, function(on) { VAULT.lines = null; set("map", on); })));
+	body.appendChild(setting_row(t(1618), t(1619), switch_control(!!vault.hide, function(on) { set("hide", on); vault_private(); })));
+	body.appendChild(setting_row(t(1620), t(1621), button("button danger", "trash", t(136), vault_delete)));
+	modal_open({title: t(1606), body: body, class_name: "vault_settings", buttons: [{text: t(902), kind: "primary", run: function() { modal_close(); }}]});
+}
+
+/* ANOTHER RECOVERY CODE: THE OLD ONE OPENS NOTHING ANY MORE */
+async function
+	vault_recovery_new()
+{
+	const	made = await call("vault.slot", {kind: "recovery"});
+
+	if (!made.ok || !vault_is_open())
+	{
+		toast_answer(made);
+		return ;
+	}
+
+	change(
+		function()
+		{
+			vault_doc().slots = vault_doc().slots.filter(function(slot) { return (slot.kind !== "recovery"); })
+				.concat([{id: made.data.id, kind: "recovery", label: "", data: made.data.data}]);
+		},
+		false
+	);
+	await recovery_show(made.data.code, t(1628));
+}
+
+async function
+	vault_delete()
+{
+	const	go = await ask(t(1620), t(1621), [{text: t(901), value: false}, {text: t(1620), value: true, kind: "danger"}]);
+
+	if (!go || !vault_doc())
+		return ;
+
+	vault_forget();
+	change(function() { delete app.doc.vault; }, false);
+}
+
+/* A NEW ENTRY (entry null), OR ONE CHANGED. object: THE DEVICE A NEW ONE BELONGS TO */
+function
+	vault_entry_edit(entry, object, kind)
+{
+	const	body = el("div", "stack vault_editor");
+	const	kinds = el("div", "chips");
+	const	name = el("input", "input");
+	const	box = el("div", "fields");
+	const	owner = el("select", "input");
+	const	error = el("div", "form_error");
+	const	id = entry ? entry.id : "e:" + uid();
+	const	draft = {kind: entry ? entry.kind : (kind || "password"), fields: entry ? Object.assign({}, entry.fields) : {}, map: !entry || entry.map !== false};
+	const	shown = switch_control(draft.map, function(on) { draft.map = on; });
+	const	shown_row = el("div", "vault_shown");
+	const	buttons = [];
+
+	if (!vault_is_open())
+		return ;
+
+	function
+		text()
+	{
+		const	now = {kind: draft.kind, name: name.value.trim(), fields: {}, created: (entry && entry.created) || now_text(), modified: now_text()};
+
+		VAULT_KINDS[draft.kind].fields.forEach(function(field) { if (String(draft.fields[field[0]] || "").trim()) now.fields[field[0]] = String(draft.fields[field[0]]).trim(); });
+
+		if (owner.value)
+			now.object = owner.value;
+
+		if (!draft.map)
+			now.map = false;
+
+		return (now);
+	}
+
+	/* CHANGED AT ALL: AN ENTRY ONLY LOOKED AT IS NOT WRITTEN AGAIN */
+	function
+		same(now)
+	{
+		const	was = entry || {fields: {}};
+
+		return (
+			now.kind === (was.kind || now.kind) &&
+			now.name === (was.name || "") &&
+			(now.object || "") === (was.object || (entry ? "" : object || "")) &&
+			(now.map !== false) === (was.map !== false) &&
+			JSON.stringify(Object.keys(now.fields).sort().map(function(key) { return ([key, now.fields[key]]); })) ===
+				JSON.stringify(Object.keys(was.fields).sort().map(function(key) { return ([key, was.fields[key]]); }))
+		);
+	}
+
+	async function
+		keep()
+	{
+		const	now = text();
+
+		if (same(now) || app.readonly)
+			return (true);
+
+		return (await vault_set(id, JSON.stringify(now)));
+	}
+
+	function
+		fields_draw()
+	{
+		kinds.querySelectorAll(".chip").forEach(function(chip) { chip.classList.toggle("active", chip.dataset.kind === draft.kind); });
+		box.innerHTML = "";
+		VAULT_KINDS[draft.kind].fields.forEach(
+			function(field)
+			{
+				const	input = el(field[2] === "area" ? "textarea" : "input", "input" + (field[2] === "area" ? " wide" : " mono"));
+				const	label = el("label", field[2] === "area" ? "wide" : null, t(field[1]));
+
+				if (field[2] !== "area")
+					input.type = field[2] === "date" ? "date" : "text";
+
+				input.value = draft.fields[field[0]] || "";
+				input.dataset.field = field[0];
+				input.spellcheck = false;
+				input.autocomplete = "off";
+				input.disabled = app.readonly;
+				input.addEventListener("input", function() { draft.fields[field[0]] = input.value; error.textContent = ""; });
+				box.appendChild(label);
+
+				if (field[2] !== "password")
+				{
+					box.appendChild(input);
+					return ;
+				}
+
+				/* A PASSWORD CAN BE MADE HERE */
+				const	row = el("div", "vault_enter");
+				const	dice = button("icon_button", "dice", null, function() { input.value = vault_password(); draft.fields[field[0]] = input.value; });
+
+				dice.title = t(1597);
+				dice.disabled = app.readonly;
+				row.appendChild(input);
+				row.appendChild(dice);
+				box.appendChild(row);
+			}
+		);
+	}
+
+	Object.keys(VAULT_KINDS).forEach(
+		function(one)
+		{
+			const	chip = button("chip", null, t(VAULT_KINDS[one].name), function() { draft.kind = one; fields_draw(); });
+
+			chip.dataset.kind = one;
+			chip.disabled = app.readonly;
+			kinds.appendChild(chip);
+		}
+	);
+	name.value = entry ? entry.name || "" : "";
+	name.disabled = app.readonly;
+	owner.appendChild(el("option", null, "\u2014")).value = "";
+	Object.keys(app.doc.objects)
+		.map(function(one) { return (app.doc.objects[one]); })
+		.sort(function(a, b) { return (object_label(a).localeCompare(object_label(b))); })
+		.forEach(function(one) { owner.appendChild(el("option", null, object_label(one))).value = one.id; });
+	owner.value = (entry ? entry.object : object) || "";
+	owner.disabled = app.readonly;
+	owner.addEventListener("change", function() { shown_row.hidden = !owner.value; });
+	shown.disabled = app.readonly;
+	shown_row.hidden = !owner.value;
+	shown_row.appendChild(el("span", null, t(1596)));
+	shown_row.appendChild(shown);
+	[kinds, el("label", "muted", t(1594)), name, box, el("label", "muted", t(1595)), owner, shown_row, error].forEach(function(node) { body.appendChild(node); });
+	body.setAttribute("data-private", "cover");
+	fields_draw();
+
+	if (entry && !app.readonly)
+		buttons.push({text: t(136), icon: "trash", kind: "danger left", run: function() { modal_close(); vault_entry_delete(entry); }});
+
+	buttons.push({text: t(901), run: function() { modal_close(); }});
+
+	if (!app.readonly)
+		buttons.push({
+			text: t(731),
+			kind: "primary",
+			run: async function()
+			{
+				const	now = text();
+
+				if (!now.name)
+				{
+					error.textContent = t(1601);
+					name.focus();
+					return ;
+				}
+
+				if (await keep())
+				{
+					VAULT.edit = null;
+					modal_close();
+				}
+			}
+		});
+
+	modal_open({title: t(entry ? 1599 : 1563), body: body, class_name: "vault_modal", on_close: function() { VAULT.edit = null; }, buttons: buttons});
+	VAULT.edit = keep;
+	setTimeout(function() { name.focus(); }, 30);
+}
+
+async function
+	vault_entry_delete(entry)
+{
+	const	go = await ask(t(1600), t(1638), [{text: t(901), value: false}, {text: t(136), value: true, kind: "danger"}]);
+
+	if (go)
+		vault_set(entry.id, "");
+}
+
+/* ------------------------------- ITS VIEW -------------------------------- */
+
+/* THE VAULT'S PAGE: NONE YET, LOCKED (WHAT OPENS IT), OR OPEN (ITS LIST) */
+function
+	vault_draw()
+{
+	const	box = DOM.GET.ID("vault_body");
+	const	vault = vault_doc();
+	const	open = vault_is_open();
+	const	state = [open, vault ? vault.slots.map(function(slot) { return (slot.id); }).join() : "", app.lang, app.readonly, vault ? vault.items.length > 0 : 0].join("|");
+
+	/* NOT DRAWN AGAIN UNDER SOMEONE TYPING THE PASSWORD OR A SEARCH */
+	if (VAULT.drawn !== state || !box.firstChild)
+	{
+		VAULT.drawn = state;
+		box.innerHTML = "";
+		box.className = "panel wide_panel" + (open ? "" : " center_panel");
+
+		if (open)
+			vault_open_draw(box);
+		else
+			vault_shut_draw(box, vault);
+	}
+
+	if (open)
+		vault_list_draw();
+
+	vault_mist_update();
+}
+
+function
+	vault_shut_draw(box, vault)
+{
+	const	node = el("div", "vault_card");
+
+	node.insertAdjacentHTML("beforeend", "<div class=\"vault_seal\">" + icon("lock") + "</div>");
+	node.appendChild(el("h2", null, t(vault ? 1527 : 400)));
+
+	if (!vault)
+	{
+		node.appendChild(el("p", null, t(401)));
+
+		if (!app.readonly)
+			node.appendChild(button("button primary tall", "shield", t(1530), function() { vault_way_open(null); }));
+	}
+	else
+	{
+		node.appendChild(el("p", "muted", vault.items.length ? t(1630, vault.items.length) : t(1639)));
+		node.appendChild(vault_open_form(function() {}));
+	}
+
+	box.appendChild(node);
+}
+
+/* ITS HEAD: STAYS WHILE THE LIST UNDER IT CHANGES */
+function
+	vault_open_draw(box)
+{
+	const	head = el("div", "wide_head vault_head");
+	const	search = el("div", "search_box big");
+	const	input = el("input");
+	const	left = el("span", "pill warn", vault_left_text());
+	const	settings = button("icon_button", "settings", null, vault_settings);
+
+	head.insertAdjacentHTML("beforeend", "<span class=\"vault_seal open\">" + icon("unlock") + "</span>");
+	head.appendChild(el("h2", null, t(400)));
+	search.innerHTML = icon("search");
+	input.type = "text";
+	input.placeholder = t(1564);
+	input.value = VAULT.find;
+	input.spellcheck = false;
+	input.setAttribute("data-private", "");
+	input.addEventListener("input", function() { VAULT.find = input.value; vault_list_draw(); });
+	search.appendChild(input);
+	left.id = "vault_left";
+	head.appendChild(search);
+	head.appendChild(left);
+
+	if (!app.readonly)
+	{
+		settings.title = t(1606);
+		head.appendChild(settings);
+	}
+
+	head.appendChild(button("button danger", "lock", t(1562), function() { vault_lock(); }));
+
+	if (!app.readonly)
+		head.appendChild(button("button primary", "plus", t(1563), function() { vault_entry_edit(null, null, VAULT.kind); }));
+
+	box.appendChild(head);
+	box.appendChild(el("div", "chips")).id = "vault_kinds";
+
+	const	list = el("div", "vault_list");
+
+	list.id = "vault_list";
+	list.setAttribute("data-private", "cover");
+	box.appendChild(list);
+}
+
+/* WHAT IS IN IT: THE ENTRIES BY KIND, THEN THE DEVICES WITH THEIR SECRET FIELDS */
+function
+	vault_list_draw()
+{
+	const	list = DOM.GET.ID("vault_list");
+	const	kinds = DOM.GET.ID("vault_kinds");
+	const	query = VAULT.find.trim().toLocaleLowerCase();
+	const	groups = {};
+	const	devices = {};
+	const	scroll = list.scrollTop;
+	var		all = 0;
+
+	vault_entries().forEach(function(entry) { (groups[entry.kind] = groups[entry.kind] || []).push(entry); });
+	Object.keys(VAULT.values).forEach(
+		function(id)
+		{
+			const	owner = id.slice(0, 2) === "f:" ? object_of(id.split(":")[1]) : null;
+
+			if (owner && vault_fields(owner).some(function(field) { return ("f:" + owner.id + ":" + field.key === id); }))
+				devices[owner.id] = owner;
+		}
+	);
+
+	if (Object.keys(devices).length)
+		groups.fields = Object.keys(devices).map(function(id) { return (devices[id]); }).sort(function(a, b) { return (object_label(a).localeCompare(object_label(b))); });
+
+	if (VAULT.kind && !groups[VAULT.kind])
+		VAULT.kind = "";
+
+	/* WHICH KINDS THERE ARE, AND HOW MANY */
+	kinds.innerHTML = "";
+	Object.keys(groups).forEach(function(kind) { all += groups[kind].length; });
+
+	if (Object.keys(groups).length > 1)
+		[""].concat(Object.keys(VAULT_KINDS), ["fields"]).forEach(
+			function(kind)
+			{
+				if (kind && !groups[kind])
+					return ;
+
+				kinds.appendChild(button("chip" + (VAULT.kind === kind ? " active" : ""), null, t(kind ? (kind === "fields" ? 1573 : VAULT_KINDS[kind].group) : 1565) + " " + (kind ? groups[kind].length : all), function() { VAULT.kind = kind; vault_list_draw(); }));
+			}
+		);
+
+	list.innerHTML = "";
+
+	function
+		found(texts)
+	{
+		return (!query || texts.join("\n").toLocaleLowerCase().indexOf(query) >= 0);
+	}
+
+	const	grid = el("div", "vault_grid");
+
+	Object.keys(VAULT_KINDS).concat(["fields"]).forEach(
+		function(kind)
+		{
+			if (!groups[kind] || (VAULT.kind && VAULT.kind !== kind))
+				return ;
+
+			groups[kind].forEach(
+				function(one)
+				{
+					const	owner = kind === "fields" ? one : object_of(one.object);
+					const	texts = kind === "fields" ? vault_fields(one).map(function(field) { return (VAULT.values["f:" + one.id + ":" + field.key] || ""); }) : Object.keys(one.fields).map(function(key) { return (one.fields[key]); }).concat([one.name]);
+
+					if (found(texts.concat([owner ? object_label(owner) : ""])))
+						grid.appendChild(kind === "fields" ? vault_device_card(one) : vault_entry_card(one));
+				}
+			);
+		}
+	);
+	list.appendChild(grid.children.length ? grid : el("p", "muted vault_empty", t(all ? 1603 : 1602)));
+
+	list.scrollTop = scroll;
+}
+
+/* A NAME AND ITS VALUE: A CLICK ON THE VALUE COPIES IT */
+function
+	vault_row(label, value, kind)
+{
+	const	row = el("div", "vault_row" + (kind === "area" ? " area" : ""));
+	const	text = button("vault_value", null, null, function() { vault_copy(value); });
+
+	text.textContent = value;
+	text.title = t(1024);
+	row.appendChild(el("small", null, label));
+	row.appendChild(text);
+
+	if (kind === "url")
+	{
+		const	open = button("icon_button small", "web", null, function() { call("launch.url", {url: /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : "https://" + value}).then(function(answer) { if (!answer.ok) toast_answer(answer); }); });
+
+		open.title = t(1108);
+		row.appendChild(open);
+	}
+
+	if (kind === "date")
+	{
+		const	days = days_until(value);
+
+		if (days !== null && days <= 60)
+			row.appendChild(el("span", "pill warn", days < 0 ? t(821) : t(822, days)));
+	}
+
+	row.appendChild(button("icon_button small", "copy", null, function() { vault_copy(value); })).title = t(1024);
+	return (row);
+}
+
+/* THE ROWS OF AN ENTRY: ITS FIELDS THAT HAVE SOMETHING IN THEM */
+function
+	vault_entry_rows(entry, box)
+{
+	VAULT_KINDS[entry.kind].fields.forEach(
+		function(field)
+		{
+			if (entry.fields[field[0]])
+				box.appendChild(vault_row(t(field[1]), entry.fields[field[0]], field[2]));
+		}
+	);
+}
+
+function
+	vault_entry_card(entry)
+{
+	const	node = el("div", "vault_item");
+	const	head = el("div", "vault_item_head");
+	const	names = el("div");
+	const	owner = object_of(entry.object);
+
+	head.innerHTML = icon(VAULT_KINDS[entry.kind].icon);
+	const	where = el("small", null, t(VAULT_KINDS[entry.kind].name));
+
+	names.appendChild(el("b", null, entry.name || t(VAULT_KINDS[entry.kind].name)));
+
+	if (owner)
+	{
+		where.appendChild(document.createTextNode(" \u00B7 "));
+		where.appendChild(button("link_button", null, object_label(owner), function() { object_window(owner.id); }));
+	}
+
+	names.appendChild(where);
+	head.appendChild(names);
+	head.appendChild(button("icon_button small", app.readonly ? "eye" : "edit", null, function() { vault_entry_edit(entry); })).title = t(1599);
+	node.appendChild(head);
+	vault_entry_rows(entry, node);
+	node.addEventListener("dblclick", function(event) { if (!event.target.closest("button")) vault_entry_edit(entry); });
+	node.addEventListener(
+		"contextmenu",
+		function(event)
+		{
+			const	items = [{label: t(1599), icon: "edit", run: function() { vault_entry_edit(entry); }}];
+
+			event.preventDefault();
+
+			if (owner && object_maps(owner.id).length)
+				items.push({label: t(227), icon: "map", run: function() { show_on_map(owner.id); }});
+
+			if (app.readonly)
+				items.shift();
+			else
+				items.push("-", {label: t(136), icon: "trash", danger: true, run: function() { vault_entry_delete(entry); }});
+
+			if (items.length)
+				menu_open(event.clientX, event.clientY, items);
+		}
+	);
+	return (node);
+}
+
+/* A DEVICE AND ITS SECRET FIELDS */
+function
+	vault_device_card(object)
+{
+	const	node = el("div", "vault_item");
+	const	head = el("div", "vault_item_head");
+	const	names = el("div");
+
+	head.innerHTML = object_icon(object);
+	names.appendChild(el("b", null, object_label(object)));
+	names.appendChild(el("small", null, object_sub(object) || local(type_of(object.type).meta.name)));
+	head.appendChild(names);
+	head.appendChild(button("icon_button small", "open", null, function() { object_window(object.id); })).title = t(800);
+	node.appendChild(head);
+	vault_fields(object).forEach(
+		function(field)
+		{
+			const	value = VAULT.values["f:" + object.id + ":" + field.key];
+
+			if (value)
+				node.appendChild(vault_row(local(field.label) || field.key, value));
+		}
+	);
+	return (node);
+}
+
+/* ------------------------------ ITS SMOKE -------------------------------- */
+
+/*
+** BEHIND THE LOCKED VAULT: SLOW SMOKE IN THE START'S COLORS. SOFT NOISE IN FIVE
+** SIZES (m) IS BENT BY ITSELF TWICE (DOMAIN WARPING), AND THE CORNERS GO DARK.
+** THE LOOK CAME FROM "MERCURIAL" BY HAKAN YORGANCI (CODEPEN); THIS CODE IS OURS.
+** IT IS SO SOFT THAT A THIRD OF THE PIXELS IS ENOUGH. IT RUNS ONLY WHILE THE
+** LOCKED VAULT IS LOOKED AT, ABOUT 30 FRAMES A SECOND; WITH THE START'S SETTING
+** OFF IT IS ONE PICTURE, AND WHEN THE VAULT OPENS WEBGL IS LET GO.
+*/
+const	VAULT_SMOKE =
+	"precision highp float;uniform vec2 r;uniform float t;uniform vec3 back,line,line_end,second;" +
+	"float h(vec2 p){p=fract(p*vec2(.3183,.3679));p+=dot(p,p.yx+19.19);return fract(p.x*p.y*95.7);}" +
+	"float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);" +
+	" return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}" +
+	"float m(vec2 p){float v=0.,a=.54;for(int i=0;i<5;i++){v+=a*n(p);p=mat2(.8,.6,-.6,.8)*p*2.03+7.7;a*=.46;}return v;}" +
+	"void main(){" +
+	" vec2 u=gl_FragCoord.xy/r-.5;vec2 p=u*vec2(r.x/r.y,1.)*1.9+4.;float s=t*.1;" +
+	" vec2 a=vec2(m(p+vec2(0.,s*.3)),m(p+vec2(5.2,1.3-s*.25)));" +
+	" vec2 b=vec2(m(p+1.25*a+vec2(1.6,8.4)+s),m(p+1.25*a+vec2(7.9,3.1)-s*.8));" +
+	" float f=m(p+1.5*b);" +
+	" float g=f*f*f*1.3+f*f*.35+f*.1;" +
+	" float k=1.-smoothstep(.1,.72,length(u*vec2(1.,1.05)));" +
+	" vec3 c=mix(line_end,line,smoothstep(.3,.8,b.x));" +
+	" c=mix(c,second,smoothstep(.35,.75,length(a)-.2)*.5);" +
+	" gl_FragColor=vec4(back+(c-back)*min(g*k*1.15,1.),1.);" +
+	"}";
+const	VAULT_MIST = {canvas: null, one: null, failed: false, frame: 0, last: 0, begin: 0};
+
+function
+	vault_mist_draw(seconds)
+{
+	const	canvas = VAULT_MIST.canvas;
+
+	shader_paint(VAULT_MIST.one, seconds, Math.max(1, Math.round(canvas.clientWidth * 0.35)), Math.max(1, Math.round(canvas.clientHeight * 0.35)));
+}
+
+function
+	vault_mist_loop(now)
+{
+	VAULT_MIST.frame = 0;
+
+	if (!VAULT_MIST.one || app.view !== "vault" || start_bg_is_still())
+		return ;
+
+	if (!document.hidden && now - VAULT_MIST.last >= 32)
+	{
+		VAULT_MIST.last = now;
+		vault_mist_draw((now - VAULT_MIST.begin) / 1000);
+	}
+
+	VAULT_MIST.frame = requestAnimationFrame(vault_mist_loop);
+}
+
+/* STARTS, STOPS OR REDRAWS IT, AS THE VAULT AND THE SETTINGS SAY */
+function
+	vault_mist_update()
+{
+	const	box = DOM.GET.ID("vault_body");
+	const	wanted = !!app.doc && app.view === "vault" && !vault_is_open();
+
+	cancelAnimationFrame(VAULT_MIST.frame);
+	VAULT_MIST.frame = 0;
+
+	if (!wanted)
+	{
+		/* ONLY LOOKED AWAY FOR A MOMENT: IT WAITS */
+		if (VAULT_MIST.one && (!app.doc || vault_is_open()))
+		{
+			shader_lose(VAULT_MIST.one);
+			VAULT_MIST.one = null;
+			VAULT_MIST.canvas.remove();
+			VAULT_MIST.canvas = null;
+		}
+
+		return ;
+	}
+
+	if (VAULT_MIST.failed)
+		return ;
+
+	if (!VAULT_MIST.one)
+	{
+		VAULT_MIST.canvas = el("canvas", "start_bg vault_mist");
+		VAULT_MIST.canvas.setAttribute("aria-hidden", "true");
+		VAULT_MIST.one = shader_open(VAULT_MIST.canvas, VAULT_SMOKE);
+		VAULT_MIST.begin = performance.now() - 40000;
+
+		if (!VAULT_MIST.one)
+		{
+			VAULT_MIST.failed = true;
+			return ;
+		}
+	}
+
+	if (VAULT_MIST.canvas.parentNode !== box)
+		box.insertBefore(VAULT_MIST.canvas, box.firstChild);
+
+	if (start_bg_is_still())
+		vault_mist_draw(40);
+	else
+		VAULT_MIST.frame = requestAnimationFrame(vault_mist_loop);
+}
+
+/* -------------------------- IN A DEVICE'S PANEL -------------------------- */
+
+/* A SECRET FIELD: A SHUT LOCK, OR ITS VALUE WHILE THE VAULT IS OPEN */
+function
+	vault_field(object, field)
+{
+	const	id = "f:" + object.id + ":" + field.key;
+	const	vault = vault_doc();
+	const	has = (!!vault && vault.items.some(function(item) { return (item.id === id); })) || !!object.fields[field.key];
+
+	if (!vault_is_open())
+	{
+		const	shut = button("field_secret" + (has ? " has" : ""), "lock", t(has || app.viewer ? 813 : 1626), vault_ask);
+
+		shut.title = t(vault ? 1627 : 1530);
+		shut.disabled = !!app.viewer || (!vault && app.readonly);
+		return (shut);
+	}
+
+	const	box = el("div", "vault_field");
+	const	input = el("input", "input mono");
+
+	input.type = "text";
+	input.value = VAULT.values[id] || "";
+	input.spellcheck = false;
+	input.autocomplete = "off";
+	input.disabled = app.readonly;
+	input.setAttribute("data-private", "");
+	input.addEventListener("change", function() { vault_set(id, input.value.trim()); });
+	box.appendChild(input);
+
+	if (VAULT.values[id])
+		box.appendChild(button("icon_button small", "copy", null, function() { vault_copy(input.value.trim()); })).title = t(1024);
+
+	return (box);
+}
+
+/* THE VAULT'S ENTRIES THAT BELONG TO A DEVICE. ONLY WHILE IT IS OPEN */
+function
+	vault_object_card(object)
+{
+	if (!vault_is_open())
+		return (null);
+
+	const	box = card(t(1629), "plain vault_object");
+	const	list = el("div", "stack");
+
+	vault_entries().forEach(
+		function(entry)
+		{
+			if (entry.object !== object.id)
+				return ;
+
+			const	node = el("div", "vault_item inside");
+			const	head = el("div", "vault_item_head");
+			const	names = el("div");
+
+			head.innerHTML = icon(VAULT_KINDS[entry.kind].icon);
+			names.appendChild(el("b", null, entry.name || t(VAULT_KINDS[entry.kind].name)));
+			head.appendChild(names);
+			head.appendChild(button("icon_button small", app.readonly ? "eye" : "edit", null, function() { vault_entry_edit(entry); })).title = t(1599);
+			node.appendChild(head);
+			vault_entry_rows(entry, node);
+			list.appendChild(node);
+		}
+	);
+
+	if (!list.children.length && app.readonly)
+		return (null);
+
+	if (!list.children.length)
+		list.appendChild(el("p", "muted", t(1640)));
+
+	list.setAttribute("data-private", "");
+	box.appendChild(list);
+
+	if (!app.readonly)
+		box.appendChild(el("div", "row end")).appendChild(button("button", "plus", t(1563), function() { vault_entry_edit(null, object.id); }));
+
+	return (box);
+}
+
+/* THE KEYS, THE DOCK AND WHAT WINDOWS SAYS */
+function
+	vault_start()
+{
+	const	node = document.querySelector(".dock_button[data-view=\"vault\"]");
+
+	["pointermove", "pointerdown", "keydown", "wheel"].forEach(function(name) { document.addEventListener(name, vault_used, {capture: true, passive: true}); });
+	listen("devices", vault_devices);
+	node.addEventListener(
+		"contextmenu",
+		function(event)
+		{
+			event.preventDefault();
+
+			if (vault_doc())
+				menu_open(event.clientX, event.clientY - 60, [{label: t(vault_is_open() ? 1562 : 1553), icon: vault_is_open() ? "lock" : "unlock", keys: "Ctrl L", run: vault_toggle}]);
+		}
+	);
+}

@@ -48,6 +48,7 @@ function
 		return ;
 	}
 
+	vault_check();
 	editor_selection_clean();
 	maps_draw();
 
@@ -64,6 +65,8 @@ function
 		drawer_draw();
 	else if (app.view === "types")
 		types_draw();
+	else if (app.view === "vault")
+		vault_draw();
 
 	settings_draw();
 
@@ -301,6 +304,17 @@ function
 			tool_set("move");
 		else if (ed.selection.length || ed.link)
 			select([], false);
+
+		return ;
+	}
+
+	/* CTRL + L: THE VAULT, LOCKED AT ONCE OR OPENED (ALSO WHILE TYPING IN IT) */
+	if (ctrl && !event.shiftKey && key === "l" && app.doc)
+	{
+		event.preventDefault();
+
+		if (vault_is_open() || !modal_is_open() || modal_layer.querySelector(".object_modal"))
+			vault_toggle();
 
 		return ;
 	}
@@ -674,6 +688,7 @@ async function
 	DOM.GET.ID("app_settings").addEventListener("click", function() { settings_open("app"); });
 	DOM.GET.ID("save_button").addEventListener("click", project_save);
 	DOM.GET.ID("lock_button").addEventListener("click", project_logout);
+	vault_start();
 	search_start();
 	rails_start();
 

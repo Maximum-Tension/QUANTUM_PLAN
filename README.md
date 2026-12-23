@@ -15,6 +15,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 * **The project file is a PNG.** `NAME.qplan.png` shows the project's own icon in Explorer; the project is inside it.
 * **Protected when you say so.** A password, your USB keys and a recovery code: **any one of them opens it**, and a USB key plugged in opens it without asking anything.
 * **Everyone edits, one saves.** Keep it on the server's SMB share and work on it together, live ([how](#working-together)). A hidden `.lock` file next to it says who writes the file.
+* **A vault for the secrets.** Passwords, outside IPs, Tailscale and licenses, encrypted on their own: opened with your USB key, a password, either or both ([how](#the-vault)).
 * **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, printers) and saves each one as an object file to drop on Quantum Plan.
 * **Double click connects.** INWAY, Remote Desktop, the firewall's page or the shared folders, from the object itself.
 * **One exe.** The page and the types are compiled in. It updates itself from the GitHub releases when it starts.
@@ -38,6 +39,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
   - [Drawer](#drawer)
   - [Locking](#locking)
   - [Protection](#protection)
+  - [The Vault](#the-vault)
   - [The Icon](#the-icon)
   - [Appearance](#appearance)
 - [The Project File](#the-project-file)
@@ -94,7 +96,7 @@ To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_V
 
 **Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom, the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
 
-The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving start screen** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
+The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving backgrounds** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
 
 Start it, **New project**, and you are in the workspace. **The first save (`CTRL` + `S`) asks where it goes and under which name** (`NAME.qplan.png`). Until then it is among Windows' temporary files on this PC, so photos and files already work; closing it without saving deletes it. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
 
@@ -135,6 +137,7 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | `ESC`                                 | Back to Move, then select nothing                                            |
 | `CTRL` + `G`, `CTRL` + `SHIFT` + `G`  | Group lines and texts, or pack objects; undo it                              |
 | `CTRL` + `SHIFT` + `L`                | Lock or unlock what is selected                                              |
+| **`CTRL` + `L`**                      | Lock the vault at once, or open it                                           |
 | `ENTER` on a frame                    | Edit its shape (`ENTER` or `ESC` when done)                                  |
 
 Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected. **A line has two ends instead**: drag one, and it snaps like the line tool (`SHIFT`: 8 directions, `CTRL`: free). **Drawing or resizing a frame snaps** its corner and edges to the other items' edges and middles (`CTRL`: free, `SHIFT` while drawing: a square).
@@ -209,7 +212,7 @@ Every object has **Photos**: pictures of the device itself. **A photo is made sm
 
 * **Live cursors.** Every one's cursor moves on the map with **its PC's name** beside it, in its own colour, and what it has selected is outlined in that colour.
 * **Shared edits.** A change shows on every PC in about a second, a drag while it is still moving. Two people can edit the same device: each field is on its own, and when both change the same field the last one wins, the same way on every PC. `CTRL` + `Z` takes back only your own steps.
-* **See what they see.** Click a PC's name in the title bar and its whole window is in yours: the map where they are, their open panels, windows and menus, what they are typing and where their mouse is. `ESC` brings you back, at the place they were looking at. They are told when someone looks, and the one looking has an eye on its name. Passwords and the recovery code are never sent.
+* **See what they see.** Click a PC's name in the title bar and its whole window is in yours: the map where they are, their open panels, windows and menus, what they are typing and where their mouse is. `ESC` brings you back, at the place they were looking at. They are told when someone looks, and the one looking has an eye on its name. Passwords, recovery codes and what is in an open vault are never sent.
 * **One saves for all.** The one who opened it first has the lock and writes the file. `CTRL` + `S` works on every PC: it asks that one to save. When it leaves, it saves first and the next one takes over by itself.
 * **The connection is lost.** A bar says so and work goes on. When the share is back, both sides' changes are put together.
 * **Nothing is lost.** Changes nobody saved yet wait in the hidden folder, even after a crash, and come back when the project is opened again.
@@ -297,6 +300,45 @@ Splitting without erasing is not possible on most sticks: Windows can shrink onl
 
 A hidden partition is out of sight, not a safe: anyone with the stick and Disk Management can copy the key. Keep the sticks like keys.
 
+## The Vault
+
+**The lock in the dock.** **Green and shut: nobody can read what is in it**, not even someone who has the project open. **Red and open: you can.** It has its own encryption, so it is safe in a project that is not protected too.
+
+**Set up the vault** asks what opens it. **The vault's settings** (the gear in it) change that later:
+
+| Way                  | What it needs                                                   |
+| -------------------- | --------------------------------------------------------------- |
+| USB key only         | Your USB key plugged in. **Pulled out, the vault locks**        |
+| Password             | A password, typed each time                                     |
+| USB key or password  | Either one                                                      |
+| USB key and password | Both together: one without the other opens nothing              |
+| Directly             | Nothing, one click. Only the project's own password protects it |
+
+A **recovery code** is shown once when it is made. **Without one, a lost USB key or a forgotten password means what is inside is gone.**
+
+| Entry         | What it holds                                    |
+| ------------- | ------------------------------------------------ |
+| Password      | User name, password, web address                 |
+| Static IP     | An **outside** IP: mask, gateway, DNS, provider  |
+| Tailscale     | Its IP, machine name, tailnet, account, auth key |
+| Remote access | Address or ID, user name, password               |
+| Wi-Fi         | Network name, password                           |
+| License       | The key, and until when it is valid              |
+| Note          | Any text                                         |
+
+**An entry can belong to a device.** Then it is in that device's panel and window too, and under it on the map. **The secret fields of the devices** (an admin login, a Wi-Fi password, a license key) are in the vault as well: shut, the field is a green lock, and a click on it opens the vault without leaving the map.
+
+**A click on a value copies it.** It stays out of Windows' clipboard history and leaves the clipboard after 30 seconds. The dice next to a password box makes a strong one.
+
+* **It locks by itself** when nobody uses the app for 10 minutes (1 to 60, or never), with **`WIN` + `L`**, when the project closes, and when the USB key that opened it is pulled out. An entry being written is kept first.
+* **Someone who follows you never sees it.** In the place of the list there is a lock, a field is a row of dots, and the lines on the map are not there.
+* **It stays out of every export**, object files, the search and the project's picture.
+* **Hide the window from screen captures** (off at first) leaves the window out of screenshots, recordings and INWAY while the vault is open. **Leave it off when you work on that PC through INWAY**: you would not see the window either.
+* **Everyone in the project opens it for himself.** Changes reach the others like any other, still encrypted.
+* **`CTRL` + `Z` brings back a secret**, never an old way in, and never a deleted vault.
+
+> **While it is open, whoever sits at the PC can read it.** `CTRL` + `L` before you stand up.
+
 ## The Icon
 
 **Project settings > This project > Icon**: pick any picture and **crop it before it is used**: drag it under the square frame, zoom with the wheel or the slider (zoom out for room around a logo), turn it by 90 degrees, and pick what is behind it (nothing, white or dark). The previews show it as Explorer and the recent list will; **Use this icon** makes it 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
@@ -304,7 +346,7 @@ A hidden partition is out of sight, not a safe: anyone with the stick and Disk M
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Moving start screen** (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
 ---
 
 # The Project File
@@ -316,6 +358,8 @@ The project is in PNG chunks of its own, which every picture viewer skips:
 * **`qpHd`** the head: the magic, the version, whether it is protected, and the project's random id.
 * **`qpKy`** only when protected: the project key, locked once for each way in (PBKDF2-SHA256, 600 000 rounds for a password or the recovery code, then AES-256-GCM).
 * **`qpSc`** one per part: the data (the maps and every object, as JSON) and every file put in it. Not protected, a part is kept as it is. Protected, **each one is encrypted on its own with AES-256-GCM** with the project key, with its own nonce, and checked together with the head and its own id: a part copied into another project does not open.
+
+**The vault is inside the data**, already encrypted: a random key of its own, locked once for each way in as in `qpKy` (a USB key together with a password is one of them), and every secret on its own with AES-256-GCM, checked together with the vault's id and its own. The key stays in the exe and never reaches the page.
 
 Saving writes the data again and **copies the files as they are**, so a 500 MB driver is never encrypted twice. Turning protection on or off is the one time every part is written again. A file nobody uses any more is dropped at the next save. A file added goes in at once, where `IEND` was.
 
@@ -353,7 +397,7 @@ The built-in ones are in `TYPES\`. **Catalog** in the dock shows them all by cat
 </svg>
 ```
 
-* **Field types:** `text`, `ip`, `mac`, `number`, `date`, `select` (with `options`), `textarea`, `person`, `object` and `secret` (in the vault). A date with `"expiry": true` shows up under **Ending soon**.
+* **Field types:** `text`, `ip`, `mac`, `number`, `date`, `select` (with `options`), `textarea`, `person`, `object` and `secret` (in [the vault](#the-vault)). A date with `"expiry": true` shows up under **Ending soon**.
 * **`children`** are the type ids that can go inside it. **`placeable: false`** keeps a part (a RAM stick) off the maps.
 * **Draw with `currentColor`**, so the picture follows the theme. `style="fill: var(--qp_accent, #F5B731)"` is the amber.
 * **What goes into the page is cleaned first**: no scripts, no event attributes, no `<style>`, no links out of the file.
@@ -436,7 +480,7 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 
 # What Comes Next
 
-* **The vault**: every `secret` field of the project in one list, and **force connect** with the INWAY code. The window leaves screen captures (INWAY too) while a password is on it, and a copied password stays out of clipboard history (`MODULES\CLIPBOARD.H` is already in).
+* **Force connect** with the INWAY code kept in the vault.
 * **NAS**: the project on the NAS, as on the SMB share.
 * **More types from photos of the real setups.**
 
@@ -449,6 +493,7 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `main.c`                 | The window, the bindings, Explorer drop, Win+L, the updater at start |
 | `MODULES/COMMANDS.H`     | The list of commands the page can call                               |
 | `MODULES/PROJECT.H`      | The project file: PNG chunks, protection, key slots, lock, backups   |
+| `MODULES/VAULT.H`        | The vault: its key, the ways in, sealing and opening each secret     |
 | `MODULES/USBKEY.H`       | USB keys: finding them, making one with DiskPart                     |
 | `MODULES/CRYPTO.H`       | BCrypt: PBKDF2-SHA256 key, AES-256-GCM, random bytes                 |
 | `MODULES/LAUNCH.H`       | Commands (INWAY too), Remote Desktop, web pages, shared folders      |
@@ -481,14 +526,13 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 
 # Licenses
 
-**QUANTUM_PLAN is MIT licensed.** The parts it carries keep their own licenses:
+**QUANTUM_PLAN is MIT licensed** (see [`LICENSE`](LICENSE)). The parts it carries keep their own licenses:
 
 | Part                         | Where                                      | License                                              |
 | ---------------------------- | ------------------------------------------ | ---------------------------------------------------- |
 | webview-c                    | `WEBVIEW/`                                 | MIT (`WEBVIEW/LICENSE`)                              |
 | MemoryModule (Joachim Bauch) | `WEBVIEW/MemoryModule.c`, `MEMORYMODULE.H` | MPL 2.0                                              |
 | WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
-| Auto updater (Teoman Deniz)  | `MODULES/updater.c`, `UPDATER.H`           | GPL-3.0, as written in its files                     |
 
 > **`QUANTUM_PLAN.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
 >

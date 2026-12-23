@@ -394,6 +394,24 @@ function
 	sub.setAttribute("y", item.h + (name ? 30 : 16));
 	sub.setAttribute("font-size", 10.5);
 	sub.textContent = object ? object_sub(object) : "";
+
+	/* THE VAULT IS OPEN: ITS SECRETS UNDER THEM (mirror_copy LEAVES THEM OUT) */
+	const	secrets = vault_lines(object);
+	const	under = item.h + 16 + (label.textContent ? 14 : 0) + (sub.textContent ? 14 : 0);
+
+	while (group.children.length > 4 + secrets.length)
+		group.lastChild.remove();
+
+	secrets.forEach(
+		function(line, index)
+		{
+			const	node = group.children[4 + index] || group.appendChild(svg("text", {class: "vault_text", "text-anchor": "middle", "font-size": 10.5}));
+
+			node.setAttribute("x", item.w / 2);
+			node.setAttribute("y", under + index * 13);
+			node.textContent = line;
+		}
+	);
 }
 
 /*
@@ -577,12 +595,12 @@ function
 	return (object.name || (object.fields && object.fields.hostname) || "");
 }
 
-/* HOW FAR ITS NAME AND IP LINE REACH UNDER AN OBJECT: NOTHING WITHOUT THEM */
+/* HOW FAR ITS NAME, IP LINE AND OPEN SECRETS REACH UNDER AN OBJECT: NOTHING WITHOUT THEM */
 function
 	label_room(item)
 {
 	const	object = item.kind === "object" ? object_of(item.object) : null;
-	const	lines = object ? (object_map_name(object) ? 1 : 0) + (object_sub(object) ? 1 : 0) : 0;
+	const	lines = object ? (object_map_name(object) ? 1 : 0) + (object_sub(object) ? 1 : 0) + vault_lines(object).length : 0;
 
 	return (lines ? LABEL_ROOM + (lines - 1) * 12 : 0);
 }

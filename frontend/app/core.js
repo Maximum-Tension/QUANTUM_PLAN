@@ -1745,6 +1745,7 @@ function
 
 	/* ONLY OUR OWN STEP GOES BACK: WHAT THE OTHERS DID SINCE IS PUT ON AGAIN */
 	SYNC.remote.slice(state.remote || 0).forEach(function(op) { sync_put(state.doc, op); });
+	vault_history(state.doc);
 
 	app.doc = state.doc;
 	app.map_id = state.map;

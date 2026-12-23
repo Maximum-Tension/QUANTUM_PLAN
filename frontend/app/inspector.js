@@ -371,11 +371,7 @@ function
 	}
 
 	if (field.type === "secret")
-	{
-		input = el("div", "field_secret");
-		input.innerHTML = icon("lock") + "<span>" + escape_html(t(813)) + "</span>";
-		return (input);
-	}
+		return (vault_field(object, field));
 
 	if (field.type === "select")
 	{
@@ -2403,7 +2399,7 @@ function
 
 			fields.appendChild(fields_grid(object));
 			inspector_box.appendChild(fields);
-			[photos_card(object), totals_card([object], t(1507), false), children_card(object, object_window), actions_card(object), links_card(item), ports_card(object), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
+			[vault_object_card(object), photos_card(object), totals_card([object], t(1507), false), children_card(object, object_window), actions_card(object), links_card(item), ports_card(object), notes_card(object), files_card(object), history_card(object), position_card(item)].forEach(
 				function(node)
 				{
 					if (node)
@@ -3564,6 +3560,7 @@ function
 	fields.appendChild(fields_grid(object));
 	right.appendChild(fields);
 	[
+		vault_object_card(object),
 		photos_card(object),
 		totals_card([object], t(1507), false),
 		children_card(object, function(child_id) { object_window_show(stack.concat([child_id])); }),

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -727,16 +727,29 @@ static char *
 	JSON_ARRAY_END(&JSON);
 	return (ANSWER_OK_JSON(&JSON));
 }
+
+/* A KEY'S ID AS TEXT: USBKEY_ID * 2 + 1 BYTES */
+static void
+	LOCALFUNCTION__USBKEY_HEX(const unsigned char *ID, char *TEXT)
+{
+	int	INDEX;
+
+	for (INDEX = 0; INDEX < USBKEY_ID; INDEX++)
+		snprintf(TEXT + INDEX * 2, 3, "%02x", ID[INDEX]);
+}
+
 /*
- * usb.keys: THE KEYS PLUGGED IN, {keys: [NAME, ...], strange: N}, SO THE PAGE
- * CAN SAY WHY NONE OF THEM OPENED A PROJECT. STRANGE: KEY FILES THAT WERE
- * NOT MADE FOR THE STICK THEY ARE ON.
+ * usb.keys: THE KEYS PLUGGED IN, {keys: [NAME, ...], list: [{id, label}],
+ * strange: N}, SO THE PAGE CAN SAY WHY NONE OF THEM OPENED A PROJECT, AND OFFER
+ * THEM FOR THE VAULT. STRANGE: KEY FILES THAT WERE NOT MADE FOR THE STICK THEY
+ * ARE ON.
  */
 static char *
 	USBKEY_KEYS(wv_value *ARGS)
 {
 	S_USBKEY		LIST[USBKEY_MAX];
 	S_USBKEY_FOUND	FOUND;
+	char			ID[USBKEY_ID * 2 + 1];
 	S_JSON			JSON;
 	int				INDEX;
 
@@ -753,6 +766,21 @@ static char *
 
 	for (INDEX = 0; INDEX < FOUND.COUNT; INDEX++)
 		JSON_STRING(&JSON, LIST[INDEX].LABEL);
+
+	JSON_ARRAY_END(&JSON);
+	JSON_KEY(&JSON, "list");
+	JSON_ARRAY_BEGIN(&JSON);
+
+	for (INDEX = 0; INDEX < FOUND.COUNT; INDEX++)
+	{
+		LOCALFUNCTION__USBKEY_HEX(LIST[INDEX].ID, ID);
+		JSON_OBJECT_BEGIN(&JSON);
+		JSON_KEY(&JSON, "id");
+		JSON_STRING(&JSON, ID);
+		JSON_KEY(&JSON, "label");
+		JSON_STRING(&JSON, LIST[INDEX].LABEL);
+		JSON_OBJECT_END(&JSON);
+	}
 
 	JSON_ARRAY_END(&JSON);
 	JSON_KEY(&JSON, "strange");
@@ -1009,12 +1037,9 @@ static char *
 	LOCALFUNCTION__USBKEY_ANSWER(S_USBKEY *KEY, const char *LABEL)
 {
 	char	ID_TEXT[USBKEY_ID * 2 + 1];
-	int		INDEX;
 	S_JSON	JSON;
 
-	for (INDEX = 0; INDEX < USBKEY_ID; INDEX++)
-		snprintf(ID_TEXT + INDEX * 2, 3, "%02x", KEY->ID[INDEX]);
-
+	LOCALFUNCTION__USBKEY_HEX(KEY->ID, ID_TEXT);
 	CRYPTO_WIPE(KEY, sizeof(*KEY));
 	JSON_INIT(&JSON);
 	JSON_OBJECT_BEGIN(&JSON);

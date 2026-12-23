@@ -67,15 +67,11 @@ function
 	return (canvas);
 }
 
-/* SETS WEBGL UP ONCE; false WHEN THERE IS NONE */
+/* ONE SHADER OVER A WHOLE CANVAS: {gl, program}, null WHEN THERE IS NO WEBGL */
 function
-	start_bg_init()
+	shader_open(canvas, shader)
 {
-	const	canvas = DOM.GET.ID("start_bg") || start_bg_canvas();
 	var		gl = null;
-
-	if (start_bg.gl || start_bg.failed)
-		return (!!start_bg.gl);
 
 	try
 	{
@@ -94,14 +90,10 @@ function
 	}
 
 	const	vertex = gl ? part(gl.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}") : null;
-	const	fragment = gl ? part(gl.FRAGMENT_SHADER, START_SHADER) : null;
+	const	fragment = gl ? part(gl.FRAGMENT_SHADER, shader) : null;
 
 	if (!vertex || !fragment)
-	{
-		start_bg.failed = true;
-		canvas.hidden = true;
-		return (false);
-	}
+		return (null);
 
 	const	program = gl.createProgram();
 
@@ -115,21 +107,15 @@ function
 	gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 	gl.enableVertexAttribArray(gl.getAttribLocation(program, "a"));
 	gl.vertexAttribPointer(gl.getAttribLocation(program, "a"), 2, gl.FLOAT, false, 0, 0);
-	start_bg.gl = gl;
-	start_bg.program = program;
-	start_bg.begin = performance.now();
-	return (true);
+	return ({gl: gl, program: program});
 }
 
-/* ONE PICTURE, AT seconds */
+/* ONE PICTURE OF IT, AT seconds, w X h PIXELS, IN THE THEME'S COLORS */
 function
-	start_bg_draw(seconds, size)
+	shader_paint(one, seconds, w, h)
 {
-	const	gl = start_bg.gl;
+	const	gl = one.gl;
 	const	canvas = gl.canvas;
-	const	scale = (window.devicePixelRatio || 1) * 0.75;
-	const	w = size ? size.w : Math.max(1, Math.round(canvas.clientWidth * scale));
-	const	h = size ? size.h : Math.max(1, Math.round(canvas.clientHeight * scale));
 	const	colors = START_COLORS[html.dataset.theme === "light" ? "light" : "dark"];
 
 	if (canvas.width !== w || canvas.height !== h)
@@ -139,17 +125,66 @@ function
 		gl.viewport(0, 0, w, h);
 	}
 
-	gl.uniform2f(gl.getUniformLocation(start_bg.program, "r"), w, h);
-	gl.uniform1f(gl.getUniformLocation(start_bg.program, "t"), seconds);
+	gl.uniform2f(gl.getUniformLocation(one.program, "r"), w, h);
+	gl.uniform1f(gl.getUniformLocation(one.program, "t"), seconds);
 	Object.keys(colors).forEach(
 		function(name)
 		{
 			const	color = parseInt(colors[name].slice(1), 16);
 
-			gl.uniform3f(gl.getUniformLocation(start_bg.program, name), (color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255);
+			gl.uniform3f(gl.getUniformLocation(one.program, name), (color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255);
 		}
 	);
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+/* THE GRAPHICS CARD HAS NOTHING LEFT TO DO WITH IT */
+function
+	shader_lose(one)
+{
+	const	lose = one.gl.getExtension("WEBGL_lose_context");
+
+	if (lose)
+		lose.loseContext();
+}
+
+/* SETS WEBGL UP ONCE; false WHEN THERE IS NONE */
+function
+	start_bg_init()
+{
+	const	canvas = DOM.GET.ID("start_bg") || start_bg_canvas();
+
+	if (start_bg.gl || start_bg.failed)
+		return (!!start_bg.gl);
+
+	const	one = shader_open(canvas, START_SHADER);
+
+	if (!one)
+	{
+		start_bg.failed = true;
+		canvas.hidden = true;
+		return (false);
+	}
+
+	start_bg.gl = one.gl;
+	start_bg.program = one.program;
+	start_bg.begin = performance.now();
+	return (true);
+}
+
+/* ONE PICTURE, AT seconds */
+function
+	start_bg_draw(seconds, size)
+{
+	const	canvas = start_bg.gl.canvas;
+	const	scale = (window.devicePixelRatio || 1) * 0.75;
+
+	shader_paint(
+		start_bg,
+		seconds,
+		size ? size.w : Math.max(1, Math.round(canvas.clientWidth * scale)),
+		size ? size.h : Math.max(1, Math.round(canvas.clientHeight * scale))
+	);
 }
 
 function
@@ -198,11 +233,7 @@ function
 
 	if (start_bg.gl)
 	{
-		const	lose = start_bg.gl.getExtension("WEBGL_lose_context");
-
-		if (lose)
-			lose.loseContext();
-
+		shader_lose(start_bg);
 		start_bg.gl = null;
 	}
 
@@ -229,6 +260,7 @@ function
 		cancelAnimationFrame(start_bg.frame);
 
 	start_bg.frame = 0;
+	vault_mist_update();
 
 	if (start_box.hidden || start_box.classList.contains("leaving"))
 		return ;
@@ -691,6 +723,8 @@ function
 	app.undo = [];
 	app.redo = [];
 	app.map_id = doc.maps[0].id;
+	vault_forget();
+	vault_prune(doc);
 	sync_begin();
 	ed.cams = {};
 	ed.selection = [];
@@ -2383,7 +2417,8 @@ async function
 ** ITSELF (NOT A PICTURE): THE OTHER SIDE DRAWS IT WITH THE SAME STYLE, SHARP AT
 ** ANY SIZE, WITH EVERY PANEL, MENU, WINDOW AND WHAT IS BEING TYPED. IT IS CUT IN
 ** PARTS AND ONLY THE PARTS THAT CHANGED ARE WRITTEN AGAIN. PASSWORDS AND THE
-** RECOVERY CODE NEVER GO OUT.
+** RECOVERY CODE NEVER GO OUT, AND NOTHING OF AN OPEN VAULT: WHAT HAS data-private
+** IS A ROW OF DOTS THERE (OR, WITH "cover", A LOCK THAT SAYS SO).
 */
 const	MIRROR = {
 	observer: null,
@@ -2393,7 +2428,7 @@ const	MIRROR = {
 	scrolled: new Set()
 };
 const	MIRROR_PARTS = ["map_list", "layer_list", "library_list", "inspector", "object_table", "drawer_list", "type_grid", "modal_layer", "search_drop", "menu"];
-const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, .print_page, #start, #toasts";
+const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, .print_page, #start, #toasts, .vault_text, .vault_mist";
 
 /* DOES ANYONE FOLLOW US */
 function
@@ -2533,6 +2568,12 @@ function
 	if (part)
 	{
 		copy.setAttribute("data-part", part);
+		return (copy);
+	}
+
+	if (node.getAttribute("data-private") === "cover")
+	{
+		copy.innerHTML = "<div class=\"vault_cover\">" + icon("lock") + "<p>" + escape_html(t(1624)) + "</p></div>";
 		return (copy);
 	}
 
@@ -3056,6 +3097,7 @@ async function
 		return (true);
 
 	log_draft_commit();
+	await vault_keep();
 	sync_flush();
 
 	/* OTHERS ARE HERE: THEY HAVE OUR CHANGES. THE ONE WHO SAVES SAVES BEFORE IT GOES */
@@ -3099,6 +3141,7 @@ async function
 	project_close()
 {
 	modal_open.waiting = null;
+	vault_forget();
 	search_clear();
 
 	/* THE PROJECT'S SETTINGS GO WITH IT (THE APP'S TOO: THE START COMES BACK) */
@@ -3128,6 +3171,9 @@ async function
 async function
 	project_lock()
 {
+	/* THE VAULT FIRST, ALSO IN A PROJECT THAT STAYS OPEN: WHAT WAS BEING TYPED IS KEPT IN IT */
+	await vault_lock();
+
 	/* ONE WITHOUT A PLACE CANNOT BE SAVED WITHOUT ASKING, AND IS NOT PROTECTED: IT STAYS */
 	if (!app.doc || app.untitled)
 		return ;
@@ -3422,16 +3468,16 @@ function
 	));
 }
 
-/* THE RECOVERY CODE, SHOWN ONCE */
+/* THE RECOVERY CODE, SHOWN ONCE. text: WHAT IT OPENS (THE PROJECT, WHEN NOT GIVEN) */
 function
-	recovery_show(code)
+	recovery_show(code, text)
 {
 	return (new Promise(
 		function(resolve)
 		{
 			const	body = el("div", "stack");
 
-			body.appendChild(el("p", "muted", t(1023)));
+			body.appendChild(el("p", "muted", text || t(1023)));
 			body.appendChild(el("div", "recovery_code", code)).setAttribute("data-private", "");
 			modal_open({
 				title: t(1022),
@@ -3589,9 +3635,10 @@ async function
 ** MAKES A USB STICK A KEY: PICK THE STICK AND SAY WHOSE IT IS. WHAT IS ON IT
 ** STAYS (ONE HIDDEN FILE IS ADDED), OR IT IS ERASED AND SPLIT: ONLY THEN
 ** "ERASE" IS TYPED AND WINDOWS ASKS (UAC). THE EXE CHECKS IT IS THE SAME STICK.
+** done: THE VAULT WANTED IT, SO IT GOES ON THERE AND THE PROJECT'S KEYS STAY.
 */
 async function
-	usb_make()
+	usb_make(done)
 {
 	const	answer = await call("usb.list", {});
 	const	body = el("div", "stack");
@@ -3720,6 +3767,13 @@ async function
 					}
 
 					/* ALREADY A KEY: THIS PROJECT ONLY HAS TO KNOW IT */
+					if (!erase && picked.key && typeof(done) === "function")
+					{
+						modal_close();
+						done();
+						return ;
+					}
+
 					if (!erase && picked.key)
 					{
 						if (!app.protected || app.guest || app.readonly)
@@ -3756,6 +3810,12 @@ async function
 					}
 
 					modal_close();
+
+					if (typeof(done) === "function")
+					{
+						done();
+						return ;
+					}
 
 					/* MADE IN A PROTECTED PROJECT: IT OPENS THIS ONE AT ONCE (THE PROOF IS ASKED) */
 					if (app.doc && app.protected && !app.guest && !app.readonly)

@@ -33,6 +33,7 @@
 	    --blue_dim: rgba(13, 153, 255, 0.14);
 	       --guide: #F24822; /* SNAP GUIDES */
 	      --danger: #FF5C5C;
+	 --danger_text: #FF9A9A; /* TEXT ON A RED TINT */
 	        --good: #4CD486;
 	      --canvas: #1A1B1E;
 	      --radius: 22px;
@@ -495,7 +496,7 @@ html.preview body
 
 .button.danger
 {
-	       color: #FF9A9A;
+	       color: var(--danger_text);
 	  background: rgba(255, 92, 92, 0.16);
 	border-color: transparent;
 }
@@ -533,7 +534,7 @@ html.preview body
 
 .pill.warn
 {
-	     color: #FF9A9A;
+	     color: var(--danger_text);
 	background: rgba(255, 92, 92, 0.16);
 }
 
@@ -1941,11 +1942,41 @@ svg.plug
 
 .field_secret
 {
-	        gap: 6px;
-	      color: var(--faint);
-	    display: flex;
-	  font-size: 12px;
-	align-items: center;
+	          gap: 6px;
+	        color: var(--faint);
+	       height: 32px;
+	       border: 1px solid transparent;
+	       cursor: pointer;
+	      display: flex;
+	      padding: 0 10px;
+	    font-size: 12px;
+	   background: var(--field);
+	   text-align: left;
+	  align-items: center;
+	border-radius: 10px;
+}
+
+.field_secret:hover
+{
+	border-color: var(--line_hi);
+}
+
+.field_secret:disabled
+{
+	cursor: default;
+}
+
+.field_secret .icon
+{
+	  flex: none;
+	 width: 14px;
+	 color: var(--good);
+	height: 14px;
+}
+
+.field_secret.has
+{
+	color: var(--text_soft);
 }
 
 .timeline
@@ -2418,21 +2449,477 @@ svg.plug
 	flex-wrap: wrap;
 }
 
-.vault_card
+/* THE VAULT. LOCKED: A CARD OVER SMOKE (vault_mist_draw) */
+#vault_body
 {
-	  max-width: 460px;
-	 text-align: center;
-	line-height: 1.55;
+	position: relative;
 }
 
-.vault_icon
+.vault_mist
 {
-	         fill: none;
-	        width: 64px;
-	       height: 64px;
-	       stroke: var(--accent);
-	 stroke-width: 1.4;
+	      opacity: .9;
+	border-radius: inherit;
+}
+
+.vault_card
+{
+	             gap: 12px;
+	           width: 420px;
+	          border: 1px solid var(--line_hi);
+	         display: flex;
+	         padding: 30px;
+	         --faint: var(--muted);
+	        position: relative;
+	       max-width: 100%;
+	      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+	      text-align: center;
+	     line-height: 1.55;
+	   border-radius: 26px;
+	  flex-direction: column;
+	 backdrop-filter: blur(30px);
+	background-color: #17171C75;
+}
+
+html[data-theme="light"] .vault_card
+{
+	      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+	background-color: #FFFFFF75;
+}
+
+.vault_card p
+{
+	margin: 0;
+}
+
+.vault_card h2
+{
+	margin: 0;
+}
+
+/* THE LOCK: GREEN AND SHUT, RED AND OPEN. THE SAME IN THE DOCK */
+.vault_seal
+{
+	         flex: none;
+	        width: 72px;
+	        color: var(--good);
+	       height: 72px;
+	       margin: 0 auto 4px auto;
+	      display: grid;
+	   background: color-mix(in srgb, var(--good) 14%, transparent);
+	  place-items: center;
+	border-radius: 50%;
+}
+
+.vault_seal .icon
+{
+	 width: 32px;
+	height: 32px;
+}
+
+.vault_seal.open
+{
+	     width: 34px;
+	     color: var(--danger);
+	    height: 34px;
+	    margin: 0;
+	background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
+.vault_seal.open .icon
+{
+	 width: 18px;
+	height: 18px;
+}
+
+.dock_button[data-view="vault"]
+{
+	color: var(--good);
+}
+
+.dock_button[data-view="vault"].active
+{
+	     color: var(--good);
+	background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+
+.dock_button[data-view="vault"].vault_open
+{
+	     color: var(--danger);
+	background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+
+.button.tall
+{
+	         height: 38px;
+	justify-content: center;
+}
+
+.vault_form
+{
+	gap: 10px;
+}
+
+.vault_form .link_button
+{
+	    border: 0;
+	    cursor: pointer;
+	background: none;
+}
+
+.vault_form .form_error
+{
+	text-align: center;
+}
+
+/* SETTING IT UP: THE WAYS, AND WHAT THE PICKED ONE NEEDS */
+.modal.vault_way
+{
+	width: 800px;
+}
+
+.vault_ways
+{
+	                  gap: 24px;
+	              display: grid;
+	          align-items: start;
+	grid-template-columns: 1fr 1fr;
+}
+
+.vault_ways .stack
+{
+	min-width: 0;
+}
+
+.vault_ways .stack > .stack
+{
 	margin-bottom: 10px;
+}
+
+.vault_ways .stack[hidden]
+{
+	display: none;
+}
+
+/* A BOX AND ITS BUTTON ON ONE LINE */
+.vault_enter
+{
+	        gap: 8px;
+	    display: flex;
+	align-items: center;
+}
+
+.vault_enter[hidden]
+{
+	display: none;
+}
+
+.vault_enter .input
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.input.mono
+{
+	font-family: Consolas, "Cascadia Mono", monospace;
+}
+
+/* OPEN: ITS HEAD, THE KINDS, THE LIST */
+.vault_head .search_box
+{
+	        flex: 1;
+	   max-width: 420px;
+	margin-right: auto;
+}
+
+.vault_head .pill
+{
+	flex: none;
+}
+
+.vault_list
+{
+	      flex: 1;
+	    margin: 0 -22px;
+	   padding: 0 22px 90px 22px;
+	  overflow: auto;
+	min-height: 0;
+}
+
+.vault_empty
+{
+	   padding: 40px 0;
+	text-align: center;
+}
+
+/* CARDS OF EVERY HEIGHT, ONE UNDER THE OTHER IN EACH COLUMN */
+.vault_grid
+{
+	   columns: 330px;
+	column-gap: 12px;
+}
+
+.vault_grid .vault_item
+{
+	 break-inside: avoid;
+	margin-bottom: 12px;
+}
+
+.vault_item
+{
+	           gap: 8px;
+	        border: 1px solid var(--line);
+	       display: flex;
+	       padding: 14px;
+	     min-width: 0;
+	    background: rgba(var(--ink), 0.03);
+	 border-radius: 18px;
+	flex-direction: column;
+}
+
+.vault_item:hover
+{
+	border-color: var(--line_hi);
+}
+
+.vault_item.inside
+{
+	      padding: 10px 12px;
+	border-radius: 14px;
+}
+
+.vault_item_head
+{
+	        gap: 10px;
+	    display: flex;
+	align-items: center;
+}
+
+.vault_item_head > svg
+{
+	  flex: none;
+	 width: 20px;
+	 color: var(--accent);
+	height: 20px;
+}
+
+.vault_item_head > div
+{
+	          flex: 1;
+	       display: flex;
+	     min-width: 0;
+	   align-items: flex-start;
+	flex-direction: column;
+}
+
+.vault_item_head b
+{
+	     overflow: hidden;
+	    max-width: 100%;
+	  font-weight: 600;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.vault_item_head small
+{
+	        color: var(--muted);
+	     overflow: hidden;
+	    max-width: 100%;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.vault_item_head .link_button
+{
+	       border: 0;
+	       cursor: pointer;
+	      display: inline;
+	      padding: 0;
+	     overflow: hidden;
+	    max-width: 100%;
+	    font-size: 12px;
+	   background: none;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.vault_row
+{
+	        gap: 6px;
+	    display: flex;
+	 min-height: 26px;
+	align-items: center;
+}
+
+.vault_row small
+{
+	     flex: none;
+	    width: 98px;
+	    color: var(--muted);
+	font-size: 12px;
+}
+
+.vault_value
+{
+	         flex: 1;
+	        color: var(--text);
+	       border: 0;
+	       cursor: pointer;
+	      padding: 3px 6px;
+	     overflow: hidden;
+	    min-width: 0;
+	    font-size: 13px;
+	   background: transparent;
+	   text-align: left;
+	  font-family: Consolas, "Cascadia Mono", monospace;
+	  user-select: text;
+	border-radius: 8px;
+	overflow-wrap: anywhere;
+}
+
+.vault_value:hover
+{
+	background: rgba(var(--ink), 0.07);
+}
+
+.vault_row.area
+{
+	flex-wrap: wrap;
+}
+
+.vault_row.area small
+{
+	 flex: 1;
+	order: 0;
+}
+
+.vault_row.area .vault_value
+{
+	       flex: 1 0 100%;
+	      order: 2;
+	font-family: inherit;
+	white-space: pre-wrap;
+}
+
+/* AN ENTRY BEING WRITTEN */
+.vault_editor .chips
+{
+	margin-bottom: 4px;
+}
+
+.vault_editor textarea.input
+{
+	min-height: 76px;
+}
+
+.vault_shown
+{
+	            gap: 14px;
+	        display: flex;
+	    align-items: center;
+	justify-content: space-between;
+}
+
+.vault_shown[hidden]
+{
+	display: none;
+}
+
+.modal_foot .button.left
+{
+	margin-right: auto;
+}
+
+.check_row.tall
+{
+	align-items: flex-start;
+}
+
+.check_row.tall div
+{
+	       display: flex;
+	flex-direction: column;
+}
+
+.check_row.tall small
+{
+	color: var(--muted);
+}
+
+.pill_note
+{
+	          gap: 10px;
+	        color: var(--text);
+	       margin: 0;
+	      display: flex;
+	      padding: 10px 12px;
+	    font-size: 13px;
+	   background: rgba(255, 92, 92, 0.14);
+	  align-items: flex-start;
+	  line-height: 1.45;
+	border-radius: 12px;
+}
+
+.pill_note[hidden]
+{
+	display: none;
+}
+
+.pill_note .icon
+{
+	  flex: none;
+	 width: 18px;
+	 color: var(--danger);
+	height: 18px;
+}
+
+/* IN A DEVICE'S PANEL: ITS SECRET FIELD, OPEN */
+.vault_field
+{
+	        gap: 4px;
+	    display: flex;
+	  min-width: 0;
+	align-items: center;
+}
+
+.vault_field .input
+{
+	        flex: 1;
+	   min-width: 0;
+	border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+/* UNDER A DEVICE ON THE MAP */
+.item .vault_text
+{
+	       fill: #FF8A8A;
+	font-family: Consolas, "Cascadia Mono", monospace;
+}
+
+html[data-theme="light"] .item .vault_text
+{
+	fill: #C22F2F;
+}
+
+/* WHAT SOMEONE WHO FOLLOWS US SEES IN THE PLACE OF AN OPEN VAULT */
+.vault_cover
+{
+	            gap: 12px;
+	          color: var(--muted);
+	        display: flex;
+	     min-height: 180px;
+	     text-align: center;
+	    align-items: center;
+	 flex-direction: column;
+	justify-content: center;
+}
+
+.vault_cover .icon
+{
+	 width: 30px;
+	 color: var(--good);
+	height: 30px;
 }
 
 /* THE CATALOG: GROUPS BY CATEGORY, EACH A GRID OF CARDS (A DECK'S CARDS STAND OUT A LITTLE: NO SIDEWAYS SCROLL) */
@@ -2956,7 +3443,7 @@ html[data-theme="light"] .start_card
 
 .menu_item.danger
 {
-	color: #FF9A9A;
+	color: var(--danger_text);
 }
 
 .menu_line
@@ -3330,13 +3817,14 @@ html[data-theme="light"] .start_card
 {
 	         color: var(--accent_text);
 	       padding: 16px;
-	     font-size: 20px;
+	     font-size: 18px;
 	    text-align: center;
 	    background: var(--accent_dim);
 	   font-family: Consolas, "Cascadia Mono", monospace;
+	   white-space: nowrap;
 	   user-select: all;
 	 border-radius: 12px;
-	letter-spacing: 2px;
+	letter-spacing: 1px;
 }
 
 /* THE USB STICKS TO PICK FROM */
@@ -3484,12 +3972,14 @@ html[data-theme="light"]
 	        --pop: rgba(252, 252, 253, 0.98);
 	       --chip: #FFFFFF;
 	       --text: #1B1B1F;
+	       --good: #1B8F4E;
 	       --icon: #3A3D45;
 	      --frame: rgba(246, 246, 248, 0.80);
 	      --panel: rgba(255, 255, 255, 0.86);
 	      --muted: #5E5E66;
 	      --faint: #9A9AA3;
 	      --solid: #F3F3F5;
+	     --danger: #D03434;
 	     --canvas: #EEF0F3;
 	   --panel_hi: rgba(255, 255, 255, 0.96);
 	  --plug_fill: #FFFFFF;
@@ -3497,6 +3987,7 @@ html[data-theme="light"]
 	 --accent_dim: rgba(245, 183, 49, 0.22);
 	 color-scheme: light;
 	--accent_text: #8A5A00;
+	--danger_text: #B32626;
 }
 
 /* GLASS OFF (SETTINGS) OR NOT POSSIBLE: A SOLID WINDOW */

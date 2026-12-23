@@ -71,6 +71,16 @@
 /******* "^^^^^^^^^^"
  * static int	SETTINGS_PAGE_SET(const char *);
  */
+#include "VAULT.H"
+/******* "^^^^^^^"
+ * static char	*VAULT_MAKE(wv_value *);
+ * static char	*VAULT_SLOT(wv_value *);
+ * static char	*VAULT_OPEN(wv_value *);
+ * static char	*VAULT_LOCK(wv_value *);
+ * static char	*VAULT_HERE(wv_value *);
+ * static char	*VAULT_SEAL(wv_value *);
+ * static char	*VAULT_UNSEAL(wv_value *);
+ */
 #include "SESSION.H"
 /******* "^^^^^^^^^"
  * static char	*SESSION_JOIN(wv_value *);
@@ -161,6 +171,13 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{"launch.folder", &LAUNCH_FOLDER},
 	{"launch.command", &LAUNCH_COMMAND},
 	{"secret.copy", &CLIPBOARD_SECRET},
+	{"vault.make", &VAULT_MAKE},
+	{"vault.slot", &VAULT_SLOT},
+	{"vault.open", &VAULT_OPEN},
+	{"vault.lock", &VAULT_LOCK},
+	{"vault.here", &VAULT_HERE},
+	{"vault.seal", &VAULT_SEAL},
+	{"vault.unseal", &VAULT_UNSEAL},
 	{"disk.write_text", &DISK_WRITE_TEXT},
 	{"disk.write_base64", &DISK_WRITE_BASE64},
 	{"disk.read_text", &DISK_READ_TEXT},
