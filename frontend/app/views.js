@@ -1432,8 +1432,63 @@ function
 }
 
 /*
-** A SECTION AS PARTS: [{title, head (OR null), rows}], [{title, log}] OR
-** [{title, photos}]. FOR PDF, WORD AND TEXT.
+** EACH KIND OF TABLE HAS ITS OWN COLOUR, SO THE PROGRAMS ARE NOT TAKEN FOR THE
+** HARDWARE: head BEHIND THE FIRST ROW, row BEHIND THE OTHERS, title THE HEADING.
+** PDF GETS THE SAME ONES FROM STYLE.CSS (.print_page .programs ...).
+*/
+const	EXPORT_TINTS = {
+	hardware: {head: "FBE3AE", row: null, title: "9A6A00"},
+	programs: {head: "CFE2FA", row: "F6FAFF", title: "1F5F9E"},
+	other: {head: "E6E7EB", row: null, title: "9A6A00"}
+};
+
+/* WHICH ICON A PROGRAM SHOWS: ITS OWN, OR ITS TYPE'S */
+function
+	export_icon_key(object)
+{
+	return ("icon:" + (icon_data(object.icon) ? object.icon : "type:" + object.type));
+}
+
+/* THE ICONS OF EVERY PROGRAM IN THE REPORT AS PNG, EACH ONE ONCE: {KEY: {url, w, h}} */
+async function
+	export_icons(data)
+{
+	const	out = {};
+
+	for (const object of data.program)
+	{
+		const	key = export_icon_key(object);
+		const	picture = new Image();
+		const	art = object_art(object);
+
+		if (out[key])
+			continue ;
+
+		if (icon_data(object.icon))
+			picture.src = "data:image/png;base64," + icon_data(object.icon);
+		else
+			picture.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"64\" height=\"64\" viewBox=\"" + art.view + "\" style=\"color: #3A3D45; --qp_accent: #D98E00\">" + art.inner + "</svg>");
+
+		try
+		{
+			await picture.decode();
+
+			const	canvas = document.createElement("canvas");
+
+			canvas.width = picture.naturalWidth || 64;
+			canvas.height = picture.naturalHeight || 64;
+			canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, canvas.height);
+			out[key] = {url: canvas.toDataURL("image/png"), w: canvas.width, h: canvas.height};
+		}
+		catch (error) {}
+	}
+
+	return (out);
+}
+
+/*
+** A SECTION AS PARTS: [{title, head (OR null), rows, kind, icons}], [{title,
+** log}] OR [{title, photos}]. FOR PDF, WORD AND TEXT.
 */
 function
 	export_tables(section)
@@ -1449,16 +1504,22 @@ function
 	export_fields(object).forEach(function(field) { facts.push([field.label, field.value.text]); });
 	out.push({title: t(1470), head: null, rows: facts});
 
+	/* ITS OWN PHOTOS AND ITS PARTS' (A PART HAS NO SECTION OF ITS OWN) */
+	const	photos = unique_list([object].concat(section.parts).reduce(function(list, one) { return (list.concat(variant_list(one, "photos"))); }, []));
+
+	if (photos.length)
+		out.push({title: t(1506), photos: photos});
+
 	const	totals = object_children(object.id).length ? totals_rows(totals_of([object]), true) : [];
 
 	if (totals.length)
-		out.push({title: t(1507), head: null, rows: totals.map(function(row) { return ([row.label, row.value + (row.detail ? " (" + row.detail + ")" : "")]); })});
+		out.push({title: t(1507), kind: "sum", head: null, rows: totals.map(function(row) { return ([row.label, row.value + (row.detail ? " (" + row.detail + ")" : "")]); })});
 
 	if (section.parts.length)
-		out.push({title: t(1455), head: [t(1460), t(1459), t(1470)], rows: section.parts.map(function(one) { return ([local(type_of(one.type).meta.name), object_label(one), rest(one, object_label(one))]); })});
+		out.push({title: t(1455), kind: "hardware", head: [t(1460), t(1459), t(1470)], rows: section.parts.map(function(one) { return ([local(type_of(one.type).meta.name), object_label(one), rest(one, object_label(one))]); })});
 
 	if (section.programs.length)
-		out.push({title: t(1456), head: [t(1459), t(1470)], rows: section.programs.map(function(one) { return ([object_label(one), rest(one, object_label(one))]); })});
+		out.push({title: t(1456), kind: "programs", icons: section.programs.map(export_icon_key), head: [t(1459), t(1470)], rows: section.programs.map(function(one) { return ([object_label(one), rest(one, object_label(one))]); })});
 
 	if (section.cables.length)
 		out.push({title: t(1458), head: [t(1464), t(1466), t(1468)], rows: section.cables.map(function(one) { return ([one.from + (one.from_port ? " (" + one.from_port + ")" : ""), one.to + (one.to_port ? " (" + one.to_port + ")" : ""), one.plug + (one.label ? ", " + one.label : "")]); })});
@@ -1471,12 +1532,6 @@ function
 
 	if ((object.log || []).length)
 		out.push({title: t(1482), log: log_sorted(object)});
-
-	/* ITS OWN PHOTOS AND ITS PARTS' (A PART HAS NO SECTION OF ITS OWN) */
-	const	photos = unique_list([object].concat(section.parts).reduce(function(list, one) { return (list.concat(variant_list(one, "photos"))); }, []));
-
-	if (photos.length)
-		out.push({title: t(1506), photos: photos});
 
 	if ((object.history || []).length)
 		out.push({title: t(1471), head: null, rows: object.history.slice(-20).reverse().map(function(entry) { return ([date_text(entry.at) + " " + time_text(entry.at), history_text(entry)]); })});
@@ -1508,6 +1563,7 @@ async function
 
 	data.summary = export_summary(data);
 	data.photos = kind === "pdf" || kind === "docx" ? await export_photos(data) : {};
+	data.icons = kind === "pdf" || kind === "docx" ? await export_icons(data) : {};
 
 	if (kind === "txt")
 		answer = await call("disk.write_text", {path: path, text: "\ufeff" + export_text(name, data)});
@@ -1680,9 +1736,9 @@ async function
 						return ;
 					}
 
-					const	node = el("table", table.head ? "lines" : table.rows[0].length === 1 ? "note" : "facts");
+					const	node = el("table", table.head ? "lines " + (table.kind || "other") : table.rows[0].length === 1 ? "note" : "facts " + (table.kind || ""));
 
-					box.appendChild(el("h2", null, table.title));
+					box.appendChild(el("h2", table.kind || null, table.title));
 
 					if (table.head)
 					{
@@ -1693,7 +1749,35 @@ async function
 
 					const	rows = node.appendChild(el("tbody"));
 
-					table.rows.forEach(function(cells) { const row = rows.appendChild(el("tr")); cells.forEach(function(cell) { row.appendChild(el("td", null, cell)); }); });
+					table.rows.forEach(
+						function(cells, at)
+						{
+							const	row = rows.appendChild(el("tr"));
+
+							cells.forEach(
+								function(cell, column)
+								{
+									const	place = row.appendChild(el("td", null, table.icons && !column ? null : cell));
+
+									if (!table.icons || column)
+										return ;
+
+									/* A PROGRAM: ITS ICON AT THE LEFT OF ITS NAME */
+									const	line = place.appendChild(el("div", "print_program"));
+									const	image = line.appendChild(el("img"));
+
+									image.alt = "";
+
+									if (data.icons[table.icons[at]])
+										image.src = data.icons[table.icons[at]].url;
+									else
+										image.style.visibility = "hidden";
+
+									line.appendChild(el("span", null, cell));
+								}
+							);
+						}
+					);
 					box.appendChild(node);
 				}
 			);
@@ -1801,7 +1885,7 @@ function
 function
 	office_types(list)
 {
-	return (XML_HEAD + "<Types xmlns=\"" + OFFICE + "package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>" + list.map(function(one) { return ("<Override PartName=\"" + one[0] + "\" ContentType=\"application/vnd.openxmlformats-officedocument." + one[1] + "+xml\"/>"); }).join("") + "</Types>");
+	return (XML_HEAD + "<Types xmlns=\"" + OFFICE + "package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/><Default Extension=\"png\" ContentType=\"image/png\"/>" + list.map(function(one) { return ("<Override PartName=\"" + one[0] + "\" ContentType=\"application/vnd.openxmlformats-officedocument." + one[1] + "+xml\"/>"); }).join("") + "</Types>");
 }
 
 /* ******************************* EXCEL ******************************** */
@@ -1855,10 +1939,10 @@ function
 		sheets.push(export_sheet(t(1454), data.device, [name, type, where, [t(1515), number("ram")], [t(1516), number("disk")]]));
 
 	if (data.part.length)
-		sheets.push(export_sheet(t(1455), data.part, [owner, type, name]));
+		sheets.push(Object.assign(export_sheet(t(1455), data.part, [owner, type, name]), {kind: "hardware"}));
 
 	if (data.program.length)
-		sheets.push(export_sheet(t(1456), data.program, [owner, name, type]));
+		sheets.push(Object.assign(export_sheet(t(1456), data.program, [owner, name, type]), {kind: "programs"}));
 
 	if (data.person.length)
 		sheets.push(export_sheet(t(1457), data.person, [name, where]));
@@ -1895,8 +1979,8 @@ function
 		"xl/workbook.xml": XML_HEAD + "<workbook xmlns=\"" + OFFICE + "spreadsheetml/2006/main\" xmlns:r=\"" + OFFICE + "officeDocument/2006/relationships\"><sheets>" + sheets.map(function(sheet, index) { return ("<sheet name=\"" + xml_text(sheet.title.slice(0, 31)) + "\" sheetId=\"" + (index + 1) + "\" r:id=\"rId" + (index + 1) + "\"/>"); }).join("") + "</sheets></workbook>",
 		"xl/_rels/workbook.xml.rels": office_rels(sheets.map(function(unused, index) { return (["worksheet", "worksheets/sheet" + (index + 1) + ".xml"]); }).concat([["styles", "styles.xml"]])),
 
-		/* STYLES: 0 TEXT, 1 THE HEAD ROW, 2 A DATE */
-		"xl/styles.xml": XML_HEAD + "<styleSheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFBE3AE\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FFB98A1E\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"3\"><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment vertical=\"top\"/></xf><xf numFmtId=\"49\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"top\"/></xf></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+		/* STYLES: 0 TEXT, 1 THE HEAD ROW, 2 A DATE, 3 THE HEAD ROW OF THE PROGRAMS */
+		"xl/styles.xml": XML_HEAD + "<styleSheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\"><fonts count=\"2\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font><font><b/><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"4\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFFBE3AE\"/></patternFill></fill><fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFCFE2FA\"/></patternFill></fill></fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style=\"thin\"><color rgb=\"FFB98A1E\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"4\"><xf numFmtId=\"49\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment vertical=\"top\"/></xf><xf numFmtId=\"49\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"top\"/></xf><xf numFmtId=\"49\" fontId=\"1\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
 	};
 
 	sheets.forEach(
@@ -1915,11 +1999,11 @@ function
 				if (typeof(value.number) === "number")
 					return ("<c r=\"" + place + "\"><v>" + value.number + "</v></c>");
 
-				return ("<c r=\"" + place + "\"" + (head ? " s=\"1\"" : "") + " t=\"inlineStr\"><is><t xml:space=\"preserve\">" + xml_text(String(value.text).slice(0, 32000)) + "</t></is></c>");
+				return ("<c r=\"" + place + "\"" + (head ? " s=\"" + (sheet.kind === "programs" ? 3 : 1) + "\"" : "") + " t=\"inlineStr\"><is><t xml:space=\"preserve\">" + xml_text(String(value.text).slice(0, 32000)) + "</t></is></c>");
 			};
 			const	last = letters(sheet.head.length - 1);
 
-			files["xl/worksheets/sheet" + (index + 1) + ".xml"] = XML_HEAD + "<worksheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><cols>" +
+			files["xl/worksheets/sheet" + (index + 1) + ".xml"] = XML_HEAD + "<worksheet xmlns=\"" + OFFICE + "spreadsheetml/2006/main\">" + (sheet.kind ? "<sheetPr><tabColor rgb=\"FF" + (sheet.kind === "programs" ? "4A90D9" : "F5B731") + "\"/></sheetPr>" : "") + "<sheetViews><sheetView workbookViewId=\"0\"><pane ySplit=\"1\" topLeftCell=\"A2\" activePane=\"bottomLeft\" state=\"frozen\"/></sheetView></sheetViews><cols>" +
 				sheet.head.map(function(text, column) { return ("<col min=\"" + (column + 1) + "\" max=\"" + (column + 1) + "\" width=\"" + clamp(Math.max.apply(null, [text.length + 4].concat(sheet.rows.slice(0, 500).map(function(row) { return (row[column] ? String(row[column].text).length + 2 : 0); }))), 8, 60) + "\" customWidth=\"1\"/>"); }).join("") +
 				"</cols><sheetData>" + [sheet.head.map(function(text) { return ({text: text}); })].concat(sheet.rows).map(function(row, at) { return ("<row r=\"" + (at + 1) + "\">" + row.map(function(value, column) { return (cell(value, column, at + 1, at === 0)); }).join("") + "</row>"); }).join("") +
 				"</sheetData><autoFilter ref=\"A1:" + last + (sheet.rows.length + 1) + "\"/></worksheet>";
@@ -1934,24 +2018,25 @@ function
 	export_docx(name, data)
 {
 	const	run = function(text, bold) { return (String(text).split(/\r?\n/).map(function(line, index) { return ("<w:r>" + (bold ? "<w:rPr><w:b/></w:rPr>" : "") + (index ? "<w:br/>" : "") + "<w:t xml:space=\"preserve\">" + xml_text(line) + "</w:t></w:r>"); }).join("")); };
-	const	line = function(text, style, fresh) { return ("<w:p><w:pPr><w:pStyle w:val=\"" + style + "\"/>" + (fresh ? "<w:pageBreakBefore/>" : "") + "</w:pPr>" + run(text) + "</w:p>"); };
+	const	line = function(text, style, fresh, color) { return ("<w:p><w:pPr><w:pStyle w:val=\"" + style + "\"/>" + (fresh ? "<w:pageBreakBefore/>" : "") + "</w:pPr>" + (color ? run(text).replace(/<w:r>/g, "<w:r><w:rPr><w:color w:val=\"" + color + "\"/></w:rPr>") : run(text)) + "</w:p>"); };
 	const	WIDE = 9638; /* THE TEXT'S WIDTH ON A4, IN 1/20 POINTS */
 
 	const	table = function(one)
 	{
 		const	widths = one.head ? {2: [0.45, 0.55], 3: [0.24, 0.36, 0.4], 4: [0.34, 0.22, 0.22, 0.22]}[one.head.length] : [0.3, 0.7];
-		const	row = function(cells, head) { return ("<w:tr><w:trPr><w:cantSplit/>" + (head ? "<w:tblHeader/>" : "") + "</w:trPr>" + cells.map(function(text, index) { return ("<w:tc><w:tcPr><w:tcW w:w=\"" + Math.round(WIDE * widths[index]) + "\" w:type=\"dxa\"/>" + (head ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"FBE3AE\"/>" : "") + "</w:tcPr><w:p><w:pPr><w:pStyle w:val=\"Cell\"/></w:pPr>" + run(text, head || (!one.head && index === 0)) + "</w:p></w:tc>"); }).join("") + "</w:tr>"); };
+		const	tint = EXPORT_TINTS[one.kind] || EXPORT_TINTS.other;
+		const	row = function(cells, head, at) { return ("<w:tr><w:trPr><w:cantSplit/>" + (head ? "<w:tblHeader/>" : "") + "</w:trPr>" + cells.map(function(text, index) { return ("<w:tc><w:tcPr><w:tcW w:w=\"" + Math.round(WIDE * widths[index]) + "\" w:type=\"dxa\"/>" + ((head || tint.row) && one.head ? "<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"" + (head ? tint.head : tint.row) + "\"/>" : "") + (one.icons ? "<w:vAlign w:val=\"center\"/>" : "") + "</w:tcPr><w:p><w:pPr><w:pStyle w:val=\"Cell\"/>" + (head || (one.kind === "sum" && at < one.rows.length - 1) ? "<w:keepNext/>" : "") + (one.icons && !index && !head ? "<w:ind w:left=\"340\" w:hanging=\"340\"/>" : "") + "</w:pPr>" + (one.icons && !index && !head ? image(one.icons[at], 0.42) + "<w:r><w:tab/></w:r>" : "") + run(text, head || (!one.head && index === 0)) + "</w:p></w:tc>"); }).join("") + "</w:tr>"); };
 
 		if (one.rows[0].length === 1)
 			return (line(one.rows[0][0], "Normal"));
 
-		return ("<w:tbl><w:tblPr><w:tblStyle w:val=\"Lines\"/><w:tblW w:w=\"" + WIDE + "\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>" + widths.map(function(part) { return ("<w:gridCol w:w=\"" + Math.round(WIDE * part) + "\"/>"); }).join("") + "</w:tblGrid>" + (one.head ? row(one.head, true) : "") + one.rows.map(function(cells) { return (row(cells, false)); }).join("") + "</w:tbl>");
+		return ("<w:tbl><w:tblPr><w:tblStyle w:val=\"Lines\"/><w:tblW w:w=\"" + WIDE + "\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>" + widths.map(function(part) { return ("<w:gridCol w:w=\"" + Math.round(WIDE * part) + "\"/>"); }).join("") + "</w:tblGrid>" + (one.head ? row(one.head, true) : "") + one.rows.map(function(cells, at) { return (row(cells, false, at)); }).join("") + "</w:tbl>");
 	};
-	/* A PICTURE IN THE TEXT, AT MOST limit WIDE AND 9 CM HIGH (WORD COUNTS IN EMU: 360000 A CM) */
+	/* A PICTURE IN THE TEXT (A PHOTO, OR A PROGRAM'S ICON), AT MOST limit WIDE AND 9 CM HIGH (WORD COUNTS IN EMU: 360000 A CM) */
 	const	media = {};
 	const	image = function(id, limit)
 	{
-		const	one = data.photos[id];
+		const	one = data.photos[id] || data.icons[id];
 
 		if (!one || !one.w || !one.h)
 			return ("");
@@ -1965,7 +2050,7 @@ function
 		const	title = xml_text((app.doc.files[id] || {}).name || "");
 
 		image.count = (image.count || 0) + 1;
-		return ("<w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"" + w + "\" cy=\"" + h + "\"/><wp:docPr id=\"" + image.count + "\" name=\"" + title + "\" descr=\"" + title + "\"/><a:graphic xmlns:a=\"" + OFFICE + "drawingml/2006/main\"><a:graphicData uri=\"" + OFFICE + "drawingml/2006/picture\"><pic:pic xmlns:pic=\"" + OFFICE + "drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"" + image.count + "\" name=\"" + title + "\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId" + (media[id] + 2) + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>");
+		return ("<w:r>" + (data.icons[id] ? "<w:rPr><w:position w:val=\"-4\"/></w:rPr>" : "") + "<w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"" + w + "\" cy=\"" + h + "\"/><wp:docPr id=\"" + image.count + "\" name=\"" + title + "\" descr=\"" + title + "\"/><a:graphic xmlns:a=\"" + OFFICE + "drawingml/2006/main\"><a:graphicData uri=\"" + OFFICE + "drawingml/2006/picture\"><pic:pic xmlns:pic=\"" + OFFICE + "drawingml/2006/picture\"><pic:nvPicPr><pic:cNvPr id=\"" + image.count + "\" name=\"" + title + "\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rId" + (media[id] + 2) + "\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>");
 	};
 	const	part = function(one)
 	{
@@ -2001,13 +2086,14 @@ function
 				).join("")
 			);
 
-		return (line(one.title, "Heading2") + table(one));
+		return (line(one.title, "Heading2", false, one.kind === "programs" ? EXPORT_TINTS.programs.title : null) + table(one));
 	};
+	const	media_name = function(id) { return ("media/" + (data.photos[id] ? "photo" + media[id] + ".jpg" : "icon" + media[id] + ".png")); };
 	const	sections = (data.summary ? [{title: t(1513) + ": " + name, tables: data.summary}] : []).concat(data.sections.map(function(section) { return ({title: object_label(section.object), tables: export_tables(section)}); }));
 	const	content = sections.map(function(section, index) { return (line(section.title, "Heading1", index > 0) + section.tables.map(part).join("")); }).join("");
 	const	pictures = {};
 
-	Object.keys(media).forEach(function(id) { const binary = atob(data.photos[id].url.split(",")[1]); pictures["word/media/photo" + media[id] + ".jpg"] = Uint8Array.from(binary, function(letter) { return (letter.charCodeAt(0)); }); });
+	Object.keys(media).forEach(function(id) { const binary = atob((data.photos[id] || data.icons[id]).url.split(",")[1]); pictures["word/" + media_name(id)] = Uint8Array.from(binary, function(letter) { return (letter.charCodeAt(0)); }); });
 
 	const	word = "xmlns:w=\"" + OFFICE + "wordprocessingml/2006/main\"";
 	const	style = function(id, title, more) { return ("<w:style w:type=\"paragraph\" w:styleId=\"" + id + "\"" + (id === "Normal" ? " w:default=\"1\"" : "") + "><w:name w:val=\"" + title + "\"/>" + (id === "Normal" ? "" : "<w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/>") + "<w:qFormat/>" + more + "</w:style>"); };
@@ -2015,7 +2101,7 @@ function
 	return (Object.assign({
 		"[Content_Types].xml": office_types([["/word/document.xml", "wordprocessingml.document.main"], ["/word/styles.xml", "wordprocessingml.styles"], ["/word/footer1.xml", "wordprocessingml.footer"]]),
 		"_rels/.rels": office_rels([["officeDocument", "word/document.xml"]]),
-		"word/_rels/document.xml.rels": office_rels([["styles", "styles.xml"], ["footer", "footer1.xml"]].concat(Object.keys(media).map(function(id) { return (["image", "media/photo" + media[id] + ".jpg"]); }))),
+		"word/_rels/document.xml.rels": office_rels([["styles", "styles.xml"], ["footer", "footer1.xml"]].concat(Object.keys(media).map(function(id) { return (["image", media_name(id)]); }))),
 		"word/styles.xml": XML_HEAD + "<w:styles " + word + "><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\" w:cs=\"Calibri\" w:eastAsia=\"Calibri\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/><w:lang w:val=\"" + (app.lang === "tr" ? "tr-TR" : "en-GB") + "\"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"120\"/></w:pPr></w:pPrDefault></w:docDefaults>" +
 			style("Normal", "Normal", "") +
 			style("Heading1", "heading 1", "<w:pPr><w:keepNext/><w:spacing w:before=\"0\" w:after=\"60\"/><w:outlineLvl w:val=\"0\"/></w:pPr><w:rPr><w:b/><w:sz w:val=\"36\"/></w:rPr>") +

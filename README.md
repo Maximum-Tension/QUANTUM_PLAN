@@ -228,11 +228,11 @@ In a **protected** project everything in that folder is encrypted with the proje
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | Quantum Plan object, .png | To bring it into another project, or to open on its own (below)                                                          |
 | Excel, .xlsx              | A sheet each for the summary, devices, hardware, programs, people, maintenance, service log and cables, ready to filter  |
-| PDF, .pdf                 | A page (or more) for each device: details, hardware and its total, programs, cables, notes, service log, photos, history |
+| PDF, .pdf                 | A page (or more) for each device: details, photos, hardware and its total, programs, cables, notes, service log, history |
 | Word, .docx               | The same, to edit                                                                                                        |
 | Text, .txt                | The same, plain (photos by their names)                                                                                  |
 
-**Office is not needed to make them.** They are not encrypted, so **secret fields are never in them**. **PDF and Word have the photos**, those in the service log between its text. More than one device: a **Summary** comes first, with the RAM and disks of all of them; in Excel each device's RAM and disks are numbers (GB), so they can be added up and sorted.
+**Office is not needed to make them.** They are not encrypted, so **secret fields are never in them**. **PDF and Word have the photos**, those in the service log between its text. **Programs are in a blue table with their icons**, hardware in an amber one. More than one device: a **Summary** comes first, with the RAM and disks of all of them; in Excel each device's RAM and disks are numbers (GB), so they can be added up and sorted.
 
 A **Quantum Plan object** is `NAME.png`, a picture of its icon with the object inside it, **with everything in it** (a PC with its RAM), its files (a printer's driver) and its photos. More than one go into a folder you pick.
 

@@ -5719,11 +5719,67 @@ html[data-viewer="1"] .object_modal .modal_head > .icon_button:last-child
 		vertical-align: top;
 	}
 
+	/* EACH KIND OF TABLE HAS ITS OWN COLOUR (EXPORT_TINTS IN VIEWS.JS SAYS THE SAME TO WORD) */
 	.print_page th
 	{
-		                background: #FBE3AE;
+		                background: #E6E7EB;
 		        print-color-adjust: exact;
 		-webkit-print-color-adjust: exact;
+	}
+
+	.print_page .hardware th
+	{
+		background: #FBE3AE;
+	}
+
+	.print_page .hardware th:first-child
+	{
+		width: 20%;
+	}
+
+	.print_page .hardware th:nth-child(2)
+	{
+		width: 34%;
+	}
+
+	/* THE TOTALS STAY ON ONE PAGE */
+	.print_page table.sum
+	{
+		break-inside: avoid;
+	}
+
+	.print_page h2.programs
+	{
+		color: #1F5F9E;
+	}
+
+	.print_page .programs th
+	{
+		background: #CFE2FA;
+	}
+
+	.print_page .programs td
+	{
+		                background: #F6FAFF;
+		            vertical-align: middle;
+		        print-color-adjust: exact;
+		       border-bottom-color: #D5E3F3;
+		-webkit-print-color-adjust: exact;
+	}
+
+	.print_page .print_program
+	{
+		        gap: 7pt;
+		    display: flex;
+		align-items: center;
+	}
+
+	.print_page .print_program img
+	{
+		      flex: none;
+		     width: 13pt;
+		    height: 13pt;
+		object-fit: contain;
 	}
 
 	.print_page .facts td:first-child
