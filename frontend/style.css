@@ -5388,6 +5388,7 @@ html[data-viewer="1"] .title_bar ~ *:not(.start):not(.toasts)
 html[data-viewer="1"] .modal_layer
 {
 	                    top: calc(var(--edge) + 46px);
+	          grid-template: 100% / 100%; /* ITS WINDOW IS AS HIGH AS THE APP, SO ITS CONTENT SCROLLS */
 	 border-top-left-radius: 0;
 	border-top-right-radius: 0;
 }
