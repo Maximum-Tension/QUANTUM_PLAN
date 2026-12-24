@@ -445,14 +445,15 @@ function
 	if (ctrl && key === "0")
 	{
 		event.preventDefault();
-		zoom_center(1 / ed.cam.z);
+		zoom_full();
 		return ;
 	}
 
+	/* TWICE AS NEAR, OR HALF, AS IN VISUAL UNIVERSE */
 	if (ctrl && (key === "=" || key === "+" || key === "-"))
 	{
 		event.preventDefault();
-		zoom_center(key === "-" ? 1 / 1.25 : 1.25);
+		zoom_center(key === "-" ? 0.5 : 2);
 		return ;
 	}
 

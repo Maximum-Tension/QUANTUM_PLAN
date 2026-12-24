@@ -803,7 +803,8 @@ const	lang_table = {
 		1637: "{0} secret fields were in plain text: they are in the vault now.",
 		1638: "Undo brings it back until the project is closed.",
 		1639: "Nothing in it yet",
-		1640: "Nothing of this device yet."
+		1640: "Nothing of this device yet.",
+		1641: "Clear"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1586,6 +1587,7 @@ const	lang_table = {
 		1637: "{0} gizli alan düz metindi: artık kasada.",
 		1638: "Proje kapanana kadar geri al ile döner.",
 		1639: "Henüz boş",
-		1640: "Bu cihaza ait bir şey yok."
+		1640: "Bu cihaza ait bir şey yok.",
+		1641: "Temizle"
 	} /* tr */
 };

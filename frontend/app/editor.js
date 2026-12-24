@@ -27,13 +27,13 @@
 const	viewport = DOM.GET.ID("viewport");
 const	world_svg = DOM.GET.ID("world");
 const	camera_g = DOM.GET.ID("camera");
+const	camera_layer = DOM.GET.ID("camera_layer");
 const	layer_rooms = DOM.GET.ID("layer_rooms");
 const	layer_draws = document.createElementNS("http://www.w3.org/2000/svg", "g"); /* LINES AND PENCIL, OVER THE FRAMES */
 const	layer_links = DOM.GET.ID("layer_links");
 const	layer_items = DOM.GET.ID("layer_items");
 const	overlay_svg = DOM.GET.ID("overlay");
-const	grid_pattern = DOM.GET.ID("grid_dots");
-const	grid_rect = DOM.GET.ID("grid");
+const	grid_layer = DOM.GET.ID("grid");
 const	zoom_value = DOM.GET.ID("zoom_value");
 const	empty_hint = DOM.GET.ID("empty_hint");
 const	SVG_NS = "http://www.w3.org/2000/svg";
@@ -150,33 +150,248 @@ function
 
 /* ******************************* CAMERA ******************************* */
 
+/*
+** HOW IT MOVES, WITH VISUAL UNIVERSE'S NUMBERS (visual_universe/script.js:
+** workspace_pan_glide, workspace_zoom_glide): THE WHEEL AND THE KEYS SET A GOAL,
+** AND EVERY FRAME GOES A PART OF THE WAY THAT IS LEFT.
+*/
+const	GLIDE = {
+	pan: 0.25, /* OF THE WAY LEFT, EACH FRAME */
+	zoom: 0.22,
+	hold: 180, /* ms: TURNS OF THE WHEEL THIS CLOSE ADD UP */
+	scroll: 0.4, /* OF THE WHEEL'S PIXELS */
+	speed: 0.002, /* HOW MUCH A PIXEL OF THE WHEEL ZOOMS */
+	goal: null,
+	frame: 0,
+	last: 0
+};
+const	ZOOM_MIN = 0.05;
+const	ZOOM_MAX = 8;
+
+/*
+** SHOWS ed.cam. THE MAP IS ONE LAYER (.camera_layer) AND THIS ONLY MOVES IT:
+** NOTHING ON IT IS DRAWN AGAIN, HOWEVER FULL THE MAP IS. WHOLE PIXELS OF THE
+** SCREEN, SO TEXTS AND THIN LINES STAY SHARP. WHAT DID NOT CHANGE IS NOT WRITTEN:
+** ONE WRITE ELSEWHERE AND THE WHOLE PAGE IS PAINTED IN THAT FRAME.
+*/
 function
 	camera_apply()
 {
+	const	dpr = window.devicePixelRatio || 1;
 	const	z = ed.cam.z;
+	const	percent = Math.round(z * 100) + "%";
+	const	cell = 24 * z;
 
-	camera_g.setAttribute("transform", "translate(" + ed.cam.x + " " + ed.cam.y + ") scale(" + z + ")");
-	grid_pattern.setAttribute("patternTransform", "translate(" + ed.cam.x + " " + ed.cam.y + ") scale(" + z + ")");
-	grid_rect.style.display = z < 0.35 ? "none" : "";
-	zoom_value.textContent = Math.round(z * 100) + "%";
+	ed.cam.x = Math.round(ed.cam.x * dpr) / dpr;
+	ed.cam.y = Math.round(ed.cam.y * dpr) / dpr;
+
+	/* important: ITS ANIMATION THAT NEVER RUNS HOLDS THE TRANSFORM OTHERWISE */
+	camera_layer.style.setProperty("transform", "translate(" + ed.cam.x + "px, " + ed.cam.y + "px) scale(" + z + ")", "important");
+
+	/* THE DOTS START 200 PIXELS OUTSIDE (style.css) AND MOVE LESS THAN ONE CELL */
+	if (GLIDE.grid !== z)
+	{
+		GLIDE.grid = z;
+		grid_layer.hidden = z < 0.35;
+		grid_layer.style.setProperty("--dot", z + "px");
+		grid_layer.style.backgroundSize = cell + "px " + cell + "px";
+	}
+
+	grid_layer.style.setProperty("transform", "translate(" + ((ed.cam.x + 200) % cell + cell) % cell + "px, " + ((ed.cam.y + 200) % cell + cell) % cell + "px)", "important");
+
+	if (zoom_value.textContent !== percent)
+		zoom_value.textContent = percent;
+
 	ed.cams[app.map_id] = {x: ed.cam.x, y: ed.cam.y, z: z};
-	overlay_draw();
+	overlay_follow();
 
 	/* THE OTHERS' CURSORS STAY ON THEIR SPOT OF THE MAP */
 	session_draw();
 	session_cursor_send();
 }
 
+/*
+** GLIDES TO A GOAL: "pan" (x, y: WHERE THE CAMERA ENDS), "zoom" (z, AND THE SPOT
+** at OF THE SCREEN THAT KEEPS world UNDER IT) OR "place" (x, y, z AT ONCE). ONE AT
+** A TIME, A NEW ONE TAKES OVER ON THE WAY. "ANIMATIONS" OFF: IT IS THERE AT ONCE.
+*/
+function
+	camera_glide(goal)
+{
+	const	old = GLIDE.goal;
+
+	goal.time = Date.now();
+
+	/* WHERE IT REALLY IS: ed.cam IS ROUNDED TO WHOLE PIXELS */
+	goal.now = old && camera_untouched(old) ? old.now : {x: ed.cam.x, y: ed.cam.y, z: ed.cam.z};
+	goal.shown = {x: ed.cam.x, y: ed.cam.y, z: ed.cam.z};
+	goal.from = Object.assign({}, goal.now);
+	goal.left = 1;
+	GLIDE.goal = goal;
+
+	if (app.page.motion === false)
+	{
+		cancelAnimationFrame(GLIDE.frame);
+		GLIDE.frame = 0;
+		goal.left = 0;
+		camera_step_to(goal, 1);
+		camera_glide_end();
+		return ;
+	}
+
+	if (!GLIDE.frame)
+	{
+		GLIDE.last = performance.now();
+		GLIDE.frame = requestAnimationFrame(camera_step);
+	}
+}
+
+/* NOTHING ELSE MOVED THE CAMERA SINCE THE LAST STEP */
+function
+	camera_untouched(goal)
+{
+	return (goal.shown.x === ed.cam.x && goal.shown.y === ed.cam.y && goal.shown.z === ed.cam.z);
+}
+
+function
+	camera_step(now)
+{
+	const	goal = GLIDE.goal;
+
+	/*
+	** ONE STEP A FRAME, AS IN VISUAL UNIVERSE. A FRAME THAT CAME LATE TAKES THE
+	** STEPS IT MISSED, SO A SLOW PC IS NOT SLOWER TO GET THERE.
+	*/
+	const	steps = clamp(Math.round((now - GLIDE.last) / 16.7), 1, 6);
+
+	GLIDE.frame = 0;
+	GLIDE.last = now;
+
+	/* SOMETHING ELSE MOVED IT (A DRAG OF THE VIEW, ANOTHER MAP): THAT WINS */
+	if (!goal || !camera_untouched(goal))
+	{
+		GLIDE.goal = null;
+		return ;
+	}
+
+	if (camera_step_to(goal, steps))
+	{
+		camera_glide_end();
+		return ;
+	}
+
+	GLIDE.frame = requestAnimationFrame(camera_step);
+}
+
+/* THE NEXT PLACE ON THE WAY TO goal. true: IT IS THERE */
+function
+	camera_step_to(goal, steps)
+{
+	const	now = goal.now;
+	const	pan = goal.left ? 1 - Math.pow(1 - GLIDE.pan, steps) : 1;
+	const	zoom = goal.left ? 1 - Math.pow(1 - GLIDE.zoom, steps) : 1;
+	var		there = false;
+
+	if (goal.kind === "pan")
+	{
+		there = Math.abs(goal.x - now.x) < 0.05 && Math.abs(goal.y - now.y) < 0.05;
+		now.x += (goal.x - now.x) * (there ? 1 : pan);
+		now.y += (goal.y - now.y) * (there ? 1 : pan);
+	}
+	else if (goal.kind === "zoom")
+	{
+		const	gap = Math.log(goal.z / now.z);
+
+		/* THE WHEEL WITHOUT CTRL ON THE WAY: THE SPOT IT ZOOMS AT GLIDES TOO */
+		goal.at.x += goal.move.x * pan;
+		goal.at.y += goal.move.y * pan;
+		goal.move.x -= goal.move.x * pan;
+		goal.move.y -= goal.move.y * pan;
+		there = Math.abs(gap) < 0.0005 && Math.abs(goal.move.x) < 0.05 && Math.abs(goal.move.y) < 0.05;
+		now.z = Math.abs(gap) < 0.0005 ? goal.z : now.z * Math.exp(gap * zoom);
+		now.x = goal.at.x - goal.world.x * now.z;
+		now.y = goal.at.y - goal.world.y * now.z;
+	}
+	else
+	{
+		/* STRAIGHT THERE: THE PLACE GOES WITH THE ZOOM, SO THE MAP DOES NOT SWING */
+		const	from = goal.from;
+		const	far = Math.max(Math.abs(goal.x - from.x), Math.abs(goal.y - from.y), 1);
+
+		goal.left *= 1 - zoom;
+		there = goal.left * far < 0.05 && goal.left * Math.abs(Math.log(goal.z / from.z)) < 0.0005;
+
+		if (there)
+			goal.left = 0;
+
+		now.z = goal.left ? goal.z * Math.exp(Math.log(from.z / goal.z) * goal.left) : goal.z;
+
+		const	part = Math.abs(goal.z - from.z) > from.z * 0.001 ? (now.z - from.z) / (goal.z - from.z) : 1 - goal.left;
+
+		now.x = from.x + (goal.x - from.x) * part;
+		now.y = from.y + (goal.y - from.y) * part;
+	}
+
+	ed.cam.x = now.x;
+	ed.cam.y = now.y;
+	ed.cam.z = now.z;
+	camera_apply();
+	goal.shown = {x: ed.cam.x, y: ed.cam.y, z: ed.cam.z};
+
+	/* SOMETHING IS BEING DRAGGED: IT STAYS UNDER THE MOUSE WHILE THE MAP MOVES */
+	if (ed.gesture && ed.gesture.kind !== "pan" && ed.pointer)
+		on_pointer_move(ed.pointer);
+
+	return (there);
+}
+
+function
+	camera_glide_end()
+{
+	GLIDE.goal = null;
+	overlay_draw();
+
+	/* WHAT IS UNDER THE MOUSE NOW, FOR US AND FOR THE OTHERS */
+	if (!ed.gesture && ed.pointer)
+	{
+		on_pointer_move(ed.pointer);
+		session_mouse(ed.pointer);
+	}
+}
+
+/* THE WHEEL: dx, dy PIXELS OF THE SCREEN FURTHER */
+function
+	camera_pan(dx, dy)
+{
+	const	goal = GLIDE.goal;
+	const	held = goal && goal.kind === "pan" && camera_untouched(goal) && goal.time + GLIDE.hold > Date.now();
+	const	from = held ? goal : ed.cam;
+
+	if (goal && goal.kind === "zoom" && GLIDE.frame && camera_untouched(goal))
+	{
+		goal.move.x -= dx;
+		goal.move.y -= dy;
+		return ;
+	}
+
+	camera_glide({kind: "pan", x: from.x - dx, y: from.y - dy});
+}
+
 /* ZOOMS BY FACTOR, KEEPING THE SCREEN POINT WHERE IT IS */
 function
 	zoom_at(point, factor)
 {
-	const	before = to_world(point);
+	const	goal = GLIDE.goal;
+	const	held = goal && goal.kind === "zoom" && camera_untouched(goal) && goal.time + GLIDE.hold > Date.now();
+	const	now = goal && camera_untouched(goal) ? goal.now : ed.cam;
 
-	ed.cam.z = clamp(ed.cam.z * factor, 0.05, 8);
-	ed.cam.x = point.x - before.x * ed.cam.z;
-	ed.cam.y = point.y - before.y * ed.cam.z;
-	camera_apply();
+	camera_glide({
+		kind: "zoom",
+		z: clamp(Math.round((held ? goal.z : ed.cam.z) * factor * 1e6) / 1e6, ZOOM_MIN, ZOOM_MAX),
+		at: {x: point.x, y: point.y},
+		world: {x: (point.x - now.x) / now.z, y: (point.y - now.y) / now.z},
+		move: {x: 0, y: 0}
+	});
 }
 
 function
@@ -185,37 +400,52 @@ function
 	zoom_at({x: viewport.clientWidth / 2, y: viewport.clientHeight / 2}, factor);
 }
 
-/* THE WHOLE BOX ON THE SCREEN, WITH A MARGIN; NOTHING: THE MIDDLE AT 100% */
+/* 100%, AROUND THE MIDDLE (ALSO IN THE MIDDLE OF A ZOOM) */
 function
-	zoom_to(box)
+	zoom_full()
+{
+	GLIDE.goal = null;
+	zoom_center(1 / ed.cam.z);
+}
+
+/* THE WHOLE BOX ON THE SCREEN, WITH A MARGIN; NOTHING: THE MIDDLE AT 100%. at_once: WITHOUT GLIDING */
+function
+	zoom_to(box, at_once)
 {
 	const	margin = 80;
 	const	width = viewport.clientWidth;
 	const	height = viewport.clientHeight;
 
-	if (!box || box.w <= 0 || box.h <= 0)
+	const	goal = {kind: "place", x: width / 2, y: height / 2, z: 1};
+
+	if (box && box.w > 0 && box.h > 0)
 	{
-		ed.cam = {x: width / 2, y: height / 2, z: 1};
-		camera_apply();
+		goal.z = clamp(
+			Math.min((width - margin * 2) / box.w, (height - margin * 2) / box.h),
+			ZOOM_MIN,
+			2
+		);
+		goal.x = width / 2 - (box.x + box.w / 2) * goal.z;
+		goal.y = height / 2 - (box.y + box.h / 2) * goal.z;
+	}
+
+	if (at_once !== true)
+	{
+		camera_glide(goal);
 		return ;
 	}
 
-	ed.cam.z = clamp(
-		Math.min((width - margin * 2) / box.w, (height - margin * 2) / box.h),
-		0.05,
-		2
-	);
-	ed.cam.x = width / 2 - (box.x + box.w / 2) * ed.cam.z;
-	ed.cam.y = height / 2 - (box.y + box.h / 2) * ed.cam.z;
+	GLIDE.goal = null;
+	ed.cam = {x: goal.x, y: goal.y, z: goal.z};
 	camera_apply();
 }
 
 function
-	zoom_fit()
+	zoom_fit(at_once)
 {
 	const	map = current_map();
 
-	zoom_to(map ? bounds_of(map.items) : null);
+	zoom_to(map ? bounds_of(map.items) : null, at_once);
 }
 
 function
@@ -231,13 +461,15 @@ function
 function
 	camera_for_map()
 {
+	GLIDE.goal = null;
+
 	if (ed.cams[app.map_id])
 	{
 		ed.cam = Object.assign({}, ed.cams[app.map_id]);
 		camera_apply();
 	}
 	else
-		zoom_fit();
+		zoom_fit(true);
 }
 
 /* ****************************** DRAWING ******************************* */
@@ -1293,12 +1525,42 @@ function
 	return (null);
 }
 
+/*
+** THE CAMERA MOVED: WHAT IS SELECTED GOES ALONG. THE SAME ZOOM: THE FRAMES DRAWN
+** LAST TIME ONLY MOVE WITH IT (overlay_draw PUTS THEM RIGHT AGAIN), ELSE THEY ARE
+** DRAWN AGAIN.
+*/
+function
+	overlay_follow()
+{
+	const	at = ed.overlay_at;
+
+	if (!at || at.z !== ed.cam.z || at.map !== app.map_id || (ed.gesture && ed.gesture.kind !== "pan"))
+	{
+		overlay_draw();
+		return ;
+	}
+
+	if (!overlay_svg.firstChild)
+		return ;
+
+	ed.overlay_moved = true;
+	overlay_svg.style.setProperty("transform", "translate(" + (ed.cam.x - at.x) + "px, " + (ed.cam.y - at.y) + "px)", "important");
+}
+
 function
 	overlay_draw()
 {
 	const	gesture = ed.gesture;
 
-	overlay_svg.innerHTML = "";
+	if (overlay_svg.firstChild)
+		overlay_svg.innerHTML = "";
+
+	if (ed.overlay_moved)
+		overlay_svg.style.removeProperty("transform");
+
+	ed.overlay_moved = false;
+	ed.overlay_at = {x: ed.cam.x, y: ed.cam.y, z: ed.cam.z, map: app.map_id};
 
 	if (ed.hover && ed.selection.indexOf(ed.hover) < 0 && !gesture)
 	{
@@ -3270,6 +3532,7 @@ function
 	if (event.button === 1 || (event.button === 0 && (ed.space || ed.tool === "hand")))
 	{
 		event.preventDefault();
+		GLIDE.goal = null;
 		ed.gesture = {kind: "pan", start: point, cam: Object.assign({}, ed.cam)};
 		viewport.classList.add("grabbing");
 		viewport.setPointerCapture(event.pointerId);
@@ -3559,6 +3822,7 @@ function
 	const	gesture = ed.gesture;
 
 	ed.mouse_world = world;
+	ed.pointer = event;
 
 	/* THE LINE TOOL SHOWS WHERE A LINE WOULD START (WHAT IT SNAPS ONTO) */
 	if (!gesture && ed.tool === "line")
@@ -4237,21 +4501,20 @@ function
 {
 	event.preventDefault();
 
-	if (event.ctrlKey || event.metaKey)
-	{
-		zoom_at(screen_point(event), Math.exp(-event.deltaY * 0.0025));
+	if (ed.gesture && ed.gesture.kind === "pan")
 		return ;
-	}
 
-	if (event.shiftKey && !event.deltaX)
-		ed.cam.x -= event.deltaY;
+	/* deltaMode: IN LINES, OR IN PAGES */
+	const	unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? viewport.clientHeight : 1);
+	const	dx = event.deltaX * unit;
+	const	dy = event.deltaY * unit;
+
+	if (event.ctrlKey || event.metaKey)
+		zoom_at(screen_point(event), Math.exp(-dy * GLIDE.speed));
+	else if (event.shiftKey && !dx)
+		camera_pan(dy * GLIDE.scroll, 0);
 	else
-	{
-		ed.cam.x -= event.deltaX;
-		ed.cam.y -= event.deltaY;
-	}
-
-	camera_apply();
+		camera_pan(dx * GLIDE.scroll, dy * GLIDE.scroll);
 }
 
 /* A DOUBLE CLICK: AN OBJECT DOES WHAT ITS TYPE SAYS, A TEXT IS EDITED */
@@ -4466,6 +4729,8 @@ function
 		"pointerleave",
 		function()
 		{
+			ed.pointer = null;
+
 			if (ed.hover)
 			{
 				ed.hover = null;
@@ -4493,14 +4758,8 @@ function
 	);
 	DOM.GET.ID("undo_button").addEventListener("click", undo);
 	DOM.GET.ID("redo_button").addEventListener("click", redo);
-	DOM.GET.ID("zoom_fit").addEventListener("click", zoom_fit);
-	zoom_value.addEventListener(
-		"click",
-		function()
-		{
-			zoom_center(1 / ed.cam.z);
-		}
-	);
+	DOM.GET.ID("zoom_fit").addEventListener("click", function() { zoom_fit(); });
+	zoom_value.addEventListener("click", zoom_full);
 	new ResizeObserver(function() { overlay_draw(); }).observe(viewport);
 	tool_set("move");
 }

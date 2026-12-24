@@ -120,6 +120,7 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | **`SHIFT` + `1`**                     | Fit everything                                                               |
 | `SHIFT` + `2`                         | Fit the selection                                                            |
 | `CTRL` + `0`                          | Zoom to 100%                                                                 |
+| `CTRL` + `+`, `CTRL` + `-`            | Twice as near, or half                                                       |
 | `SHIFT` + click, drag a box           | Select more                                                                  |
 | `ALT` + drag                          | Duplicate while dragging                                                     |
 | `SHIFT` while dragging                | Only straight across or down                                                 |
@@ -139,6 +140,8 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | `CTRL` + `SHIFT` + `L`                | Lock or unlock what is selected                                              |
 | **`CTRL` + `L`**                      | Lock the vault at once, or open it                                           |
 | `ENTER` on a frame                    | Edit its shape (`ENTER` or `ESC` when done)                                  |
+
+**The view glides** as in Visual Universe: the wheel, zooming, fitting and going to a search result all slow down softly at the end, and turns of the wheel add up. **The whole map is one layer that the graphics card moves**, so nothing is drawn again on the way, however full the map is. With **Animations** off it jumps.
 
 Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected. **A line has two ends instead**: drag one, and it snaps like the line tool (`SHIFT`: 8 directions, `CTRL`: free). **Drawing or resizing a frame snaps** its corner and edges to the other items' edges and middles (`CTRL`: free, `SHIFT` while drawing: a square).
 
@@ -247,7 +250,7 @@ A **Quantum Plan object** is `NAME.png`, a picture of its icon with the object i
 
 ## Search
 
-**Type in the search bar at the top** (`CTRL` + `K`): the list opens under it, and **what it finds lights up on the map while the rest dims**. `unifi router` lights only the UniFi routers. A pack lights up when something inside it is found. `ESC` clears it. **Objects** lists everything in the project too.
+**Type in the search bar at the top** (`CTRL` + `K`): the list opens under it, and **what it finds lights up on the map while the rest dims**. `unifi router` lights only the UniFi routers. A pack lights up when something inside it is found. `ESC` clears it, and so does the **X** at the right of every search box. **Objects** lists everything in the project too.
 
 | Search         | Finds                                                       |
 | -------------- | ----------------------------------------------------------- |
@@ -362,6 +365,14 @@ The project is in PNG chunks of its own, which every picture viewer skips:
 **The vault is inside the data**, already encrypted: a random key of its own, locked once for each way in as in `qpKy` (a USB key together with a password is one of them), and every secret on its own with AES-256-GCM, checked together with the vault's id and its own. The key stays in the exe and never reaches the page.
 
 Saving writes the data again and **copies the files as they are**, so a 500 MB driver is never encrypted twice. Turning protection on or off is the one time every part is written again. A file nobody uses any more is dropped at the next save. A file added goes in at once, where `IEND` was.
+
+**Big drivers are fine, also on a share.** What goes through the network:
+
+* **Opening** reads the data and the first bytes of each file, never the files themselves. A driver or a photo is read when somebody opens it.
+* **Saving**, with more than 16 MB of files in the project, writes only the new data at the end of the file and then crosses the old data out (`qpNo`). A 236 MB driver stays where it is. **The old data counts until the new one is safely on the disk**, so a lost connection or a crash in the middle loses nothing but that save.
+* **Now and then a save writes the whole file**: when 64 MB of old parts are in it (or a quarter of its files, if that is more), and when its picture changes. Until then, what was deleted is still in the file.
+
+One file can be 512 MB at most.
 
 Every save keeps the data of the one before in `.bak1`, up to `.bak10`: the map's last ten states, each one a project of its own with the same ways in. **They are in `%TEMP%\QUANTUM_PLAN\` on the PC that saved**, named after the project with a number from its folder (`test.qplan.png.76581222.bak1`), so two projects of the same name stay apart. Backups an older version left next to a project move there on the next save. To go back, copy one out and rename it to `.qplan.png`. Windows' disk cleanup can empty `%TEMP%`, so copy out the ones you want to keep.
 

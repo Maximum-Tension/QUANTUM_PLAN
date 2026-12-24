@@ -174,7 +174,7 @@
       <div id="tab_library" class="tab_body" hidden="hidden">
        <div class="search_box">
         <svg class="icon"><use href="#i_search"/></svg>
-        <input id="library_search" type="text" data-lang-placeholder="104" placeholder="Find in the catalog"/>
+        <input id="library_search" type="text" autocomplete="off" spellcheck="false" data-lang-placeholder="104" placeholder="Find in the catalog"/>
        </div>
        <div id="library_list" class="library_list"></div>
       </div>
@@ -182,19 +182,17 @@
 
      <section id="canvas_panel" class="panel canvas_panel">
       <div id="viewport" class="viewport" tabindex="0">
-       <svg id="world" class="world">
-        <defs>
-         <pattern id="grid_dots" width="24" height="24" patternUnits="userSpaceOnUse">
-          <circle cx="1" cy="1" r="1"/>
-         </pattern>
-        </defs>
-        <rect id="grid" class="grid" x="0" y="0" width="100%" height="100%" fill="url(#grid_dots)"/>
-        <g id="camera">
-         <g id="layer_rooms"></g>
-         <g id="layer_links"></g>
-         <g id="layer_items"></g>
-        </g>
-       </svg>
+       <!-- TWO LAYERS THE GRAPHICS CARD MOVES (camera_apply): THE DOTS, AND THE WHOLE MAP -->
+       <div id="grid" class="grid"></div>
+       <div id="camera_layer" class="camera_layer">
+        <svg id="world" class="world">
+         <g id="camera">
+          <g id="layer_rooms"></g>
+          <g id="layer_links"></g>
+          <g id="layer_items"></g>
+         </g>
+        </svg>
+       </div>
        <svg id="overlay" class="overlay"></svg>
        <div id="empty_hint" class="empty_hint" hidden="hidden">
         <p data-lang="110">Drag a type from the Library onto the map, or draw a frame with F.</p>
@@ -229,7 +227,7 @@
        <h2 data-lang="200">Objects</h2>
        <div class="search_box big">
         <svg class="icon"><use href="#i_search"/></svg>
-        <input id="object_search" type="text" data-lang-placeholder="201" placeholder="Search: a name, an IP, type:printer, has:mikro, expires:60"/>
+        <input id="object_search" type="text" autocomplete="off" spellcheck="false" data-lang-placeholder="201" placeholder="Search: a name, an IP, type:printer, has:mikro, expires:60"/>
        </div>
        <button id="object_add" class="button primary" type="button"><svg class="icon"><use href="#i_plus"/></svg><span data-lang="202">New object</span></button>
        <button id="object_import" class="button" type="button"><svg class="icon"><use href="#i_open"/></svg><span data-lang="1170">Import objects</span></button>
@@ -253,7 +251,7 @@
        <h2 data-lang="300">Drawer</h2>
        <div class="search_box big">
         <svg class="icon"><use href="#i_search"/></svg>
-        <input id="drawer_search" type="text" data-lang-placeholder="301" placeholder="Find a document or a note"/>
+        <input id="drawer_search" type="text" autocomplete="off" spellcheck="false" data-lang-placeholder="301" placeholder="Find a document or a note"/>
        </div>
        <button id="drawer_note" class="button" type="button"><svg class="icon"><use href="#i_edit"/></svg><span data-lang="302">New note</span></button>
        <button id="drawer_file" class="button primary" type="button"><svg class="icon"><use href="#i_plus"/></svg><span data-lang="303">Add a file</span></button>
@@ -274,7 +272,7 @@
        <h2 data-lang="500">Catalog</h2>
        <div class="search_box big">
         <svg class="icon"><use href="#i_search"/></svg>
-        <input id="type_search" type="text" data-lang-placeholder="104" placeholder="Find in the catalog"/>
+        <input id="type_search" type="text" autocomplete="off" spellcheck="false" data-lang-placeholder="104" placeholder="Find in the catalog"/>
        </div>
        <button id="type_new" class="button" type="button"><svg class="icon"><use href="#i_edit"/></svg><span data-lang="1234">New type</span></button>
        <button id="type_import" class="button primary" type="button"><svg class="icon"><use href="#i_plus"/></svg><span data-lang="501">Import .svg types</span></button>

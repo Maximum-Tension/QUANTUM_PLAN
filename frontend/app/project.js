@@ -3056,7 +3056,13 @@ async function
 	sync_flush();
 
 	const	vector = sync_vector();
-	const	answer = await call("project.save", {doc: doc_text(), files: doc_file_ids(), preview: preview});
+	/* waits: A SMALL MAP AS THE PICTURE IS NO REASON TO SEND HEAVY FILES THROUGH THE NETWORK AGAIN */
+	const	answer = await call("project.save", {
+		doc: doc_text(),
+		files: doc_file_ids(),
+		preview: preview,
+		waits: !!preview && !app.doc.icon && !app.picture_now
+	});
 
 	if ((answer.code === "lock_lost" || answer.code === "readonly") && SESSION.on)
 	{
@@ -3073,6 +3079,7 @@ async function
 	}
 
 	app.dirty = false;
+	app.picture_now = false;
 
 	/* CHANGED AGAIN WHILE IT WAS BEING WRITTEN: STILL NOT SAVED */
 	if (SESSION.on)

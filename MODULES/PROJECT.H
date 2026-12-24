@@ -20,6 +20,11 @@
 |*| JSON, "DATA") AND EVERY FILE PUT IN IT (DRIVERS, PICTURES, REPORTS:      |*|
 |*| "FILES"). SAVING WRITES THE DATA AGAIN AND ONLY COPIES THE FILES.        |*|
 |*|                                                                          |*|
+|*| ON A SHARE, OPENING READS ONLY THE DATA; A FILE IS READ WHEN IT IS       |*|
+|*| WANTED. WITH MORE THAN 16 MB OF FILES IN IT, A SAVE WRITES ONLY THE NEW  |*|
+|*| DATA AT THE END AND CROSSES THE OLD OUT ("qpNo"): THE FILES STAY WHERE   |*|
+|*| THEY ARE. ONCE 64 MB OF OLD PARTS ARE IN IT, IT IS WRITTEN AS A WHOLE.   |*|
+|*|                                                                          |*|
 |*| THE FILE IS A REAL PNG PICTURE (NAME.qplan.png): EXPLORER SHOWS ITS      |*|
 |*| PICTURE AS THE FILE'S ICON, AND THE PROJECT IS IN PNG CHUNKS OF ITS OWN  |*|
 |*| THAT EVERY PICTURE VIEWER SKIPS ("qpHd", "qpKy", "qpSc").                |*|
@@ -61,8 +66,9 @@
 |* :20|         20 12 NONCE           ZERO WHEN NOT PROTECTED               : *|
 |* :21|         32 16 TAG             ZERO WHEN NOT PROTECTED               : *|
 |* :22|         48 .. THE PART        ENCRYPTED WHEN PROTECTED              : *|
-|* :23| "IEND"                                                              : *|
-|* :24|                                                                     : *|
+|* :23| "qpNo"  A SECTION CROSSED OUT: NOTHING READS IT                     : *|
+|* :24| "IEND"                                                              : *|
+|* :25|                                                                     : *|
 |* : THE HEAD, THE KIND AND THE ID ARE CHECKED WITH EACH PART (GCM'S EXTRA  : *|
 |* : DATA): A PART MOVED TO ANOTHER PROJECT OR ID DOES NOT OPEN. A SLOT IS  : *|
 |* : CHECKED WITH THE HEAD AND ITS FIRST 24 BYTES.                          : *|
@@ -170,6 +176,8 @@
 #define PROJECT_MAX_FILE 0X20000000 /* 512 MB: ONE FILE PUT IN THE PROJECT */
 #define PROJECT_MAX_PICTURE 0X1000000 /* 16 MB: SHOWN IN THE PAGE */
 #define PROJECT_COPY_CHUNK 0X100000 /* COPYING FILES: 1 MB AT A TIME */
+#define PROJECT_HEAVY 0X1000000 /* 16 MB OF FILES: SAVED WITHOUT COPYING THEM */
+#define PROJECT_WASTE 0X4000000 /* 64 MB OF OLD PARTS: THEN THEY ARE */
 
 static const unsigned char	G_PROJECT_MAGIC[8] = {
 	'Q', 'P', 'L', 'A', 'N', 0, 0, 2
@@ -200,7 +208,9 @@ typedef struct S_INDEX
 	S_SECTION			*LIST; /* free() IT */
 	DWORD				COUNT;
 	unsigned long long	START; /* WHERE "qpHd" STARTS: THE PICTURE ENDS */
+	unsigned long long	FRONT; /* WHERE THE HEAD AND THE SLOTS END */
 	unsigned long long	END; /* WHERE "IEND" STARTS: NEW CHUNKS GO THERE */
+	unsigned long long	DEAD; /* BYTES OF CROSSED OUT PARTS ("qpNo") */
 }	S_INDEX;
 
 typedef struct S_PROJECT
@@ -217,6 +227,8 @@ typedef struct S_PROJECT
 	unsigned char		SLOTS[PROJECT_MAX_SLOTS * PROJECT_SLOT];
 	DWORD				SLOT_COUNT;
 	const char			*UNLOCKED_BY; /* "plain", "password", "usb" ... */
+	S_SECTION			*KNOWN; /* THE FILE'S PARTS, AS LAST SEEN */
+	DWORD				KNOWN_COUNT;
 }	S_PROJECT;
 
 static S_PROJECT	G_PROJECT;
@@ -317,6 +329,63 @@ static DWORD
 		CRC = TABLE[(CRC ^ *DATA++) & 0XFF] ^ (CRC >> 8);
 
 	return (CRC);
+}
+
+/* WHAT A LINEAR STEP (ONE COLUMN FOR EACH BIT) MAKES OF VALUE */
+static DWORD
+	LOCALFUNCTION__CRC_STEP(const DWORD *STEP, DWORD VALUE)
+{
+	DWORD	RESULT;
+	int		BIT;
+
+	RESULT = 0;
+
+	for (BIT = 0; BIT < 32; BIT++)
+		if (VALUE & ((DWORD)1 << BIT))
+			RESULT ^= STEP[BIT];
+
+	return (RESULT);
+}
+
+/*
+ * THE CRC OF A CHUNK WHOSE TYPE CHANGES FROM OLD TO NEW, WITHOUT READING ITS
+ * SIZE BYTES OF DATA: A CRC IS LINEAR, SO THE DIFFERENCE OF THE TWO TYPES
+ * ONLY HAS TO GO THROUGH THAT MANY ZERO BYTES (BY DOUBLING, AS zlib's
+ * crc32_combine).
+ */
+static DWORD
+	LOCALFUNCTION__CRC_RETYPE(
+		DWORD CRC,
+		const char *OLD,
+		const char *NEW,
+		unsigned long long SIZE
+	)
+{
+	DWORD				STEP[32];
+	DWORD				NEXT[32];
+	DWORD				VALUE;
+	unsigned long long	BITS;
+	int					BIT;
+
+	VALUE = LOCALFUNCTION__CRC(0XFFFFFFFF, (const unsigned char *)OLD, 4) ^
+		LOCALFUNCTION__CRC(0XFFFFFFFF, (const unsigned char *)NEW, 4);
+	STEP[0] = 0XEDB88320;
+
+	for (BIT = 1; BIT < 32; BIT++)
+		STEP[BIT] = (DWORD)1 << (BIT - 1);
+
+	for (BITS = SIZE * 8; BITS > 0; BITS >>= 1)
+	{
+		if (BITS & 1)
+			VALUE = LOCALFUNCTION__CRC_STEP(STEP, VALUE);
+
+		for (BIT = 0; BIT < 32; BIT++)
+			NEXT[BIT] = LOCALFUNCTION__CRC_STEP(STEP, STEP[BIT]);
+
+		memcpy(STEP, NEXT, sizeof(STEP));
+	}
+
+	return (CRC ^ VALUE);
 }
 
 /* "0F3A..." (32 CHARACTERS AND A ZERO) FROM AN ID */
@@ -562,9 +631,10 @@ static int
 
 /*
  * WALKS THE PNG'S CHUNKS: THE HEAD FROM "qpHd", THE SLOTS FROM "qpKy" AND
- * THE HEADER OF EVERY "qpSc" (SKIPPING THE PARTS THEMSELVES). INDEX->LIST
- * IS A NEW ARRAY: free() IT. A CHUNK CUT SHORT AT THE END (A CRASH WHILE
- * ADDING) IS NOT COUNTED. 1 = A QUANTUM PLAN FILE.
+ * THE HEADER OF EVERY "qpSc" (SKIPPING THE PARTS THEMSELVES: A PROJECT ON A
+ * SHARE IS NOT DOWNLOADED). INDEX->LIST IS A NEW ARRAY: free() IT. A CHUNK CUT
+ * SHORT AT THE END (A CRASH WHILE ADDING) IS NOT COUNTED. 1 = A QUANTUM PLAN
+ * FILE.
  */
 static int
 	LOCALFUNCTION__INDEX(HANDLE FILE, S_INDEX *INDEX)
@@ -616,14 +686,20 @@ static int
 		{
 			HAS_HEAD = LOCALFUNCTION__READ_ALL(FILE, INDEX->HEAD, PROJECT_HEAD);
 			INDEX->START = AT;
+			INDEX->FRONT = AT + PROJECT_CHUNK + LENGTH;
 		}
+		else if (memcmp(CHUNK + 4, "qpNo", 4) == 0)
+			INDEX->DEAD += PROJECT_CHUNK + LENGTH;
 		else if (
 			(memcmp(CHUNK + 4, "qpKy", 4) == 0) &&
 			(LENGTH % PROJECT_SLOT == 0) &&
 			(LENGTH <= sizeof(INDEX->SLOTS)) &&
 			LOCALFUNCTION__READ_ALL(FILE, INDEX->SLOTS, LENGTH)
 		)
+		{
 			INDEX->SLOT_COUNT = LENGTH / PROJECT_SLOT;
+			INDEX->FRONT = AT + PROJECT_CHUNK + LENGTH;
+		}
 		else if (
 			(memcmp(CHUNK + 4, "qpSc", 4) == 0) &&
 			(LENGTH >= PROJECT_SECTION) &&
@@ -680,17 +756,73 @@ static int
 	return (1);
 }
 
-/* THE DATA SECTION OF AN INDEX, OR NULL */
-static const S_SECTION *
-	LOCALFUNCTION__DATA_OF(const S_INDEX *INDEX)
+/* 1 = EVERY BYTE OF A SECTION'S CHUNK IS THERE: ITS CRC IS RIGHT */
+static int
+	LOCALFUNCTION__SECTION_WHOLE(HANDLE FILE, const S_SECTION *SECTION)
 {
-	DWORD	AT;
+	unsigned char		BYTES[4];
+	unsigned char		*BUFFER;
+	unsigned long long	LEFT;
+	DWORD				CRC;
+	DWORD				PIECE;
+	int					OK;
 
-	for (AT = 0; AT < INDEX->COUNT; AT++)
+	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
+	LEFT = 4 + PROJECT_SECTION + SECTION->SIZE;
+	CRC = 0XFFFFFFFF;
+	OK = (BUFFER != NULL) && LOCALFUNCTION__SEEK(FILE, SECTION->CHUNK + 4);
+
+	while (OK && (LEFT > 0))
+	{
+		PIECE = PROJECT_COPY_CHUNK;
+
+		if (LEFT < PIECE)
+			PIECE = (DWORD)LEFT;
+
+		OK = LOCALFUNCTION__READ_ALL(FILE, BUFFER, PIECE);
+
+		if (OK)
+			CRC = LOCALFUNCTION__CRC(CRC, BUFFER, PIECE);
+
+		LEFT -= PIECE;
+	}
+
+	OK = OK && LOCALFUNCTION__READ_ALL(FILE, BYTES, 4) &&
+		(LOCALFUNCTION__GET32_BE(BYTES) == (CRC ^ 0XFFFFFFFF));
+	free(BUFFER);
+	return (OK);
+}
+
+/*
+ * THE DATA SECTION OF AN INDEX, OR NULL. THERE IS ONE; A SECOND ONE MEANS A
+ * SAVE WAS CUT OFF BETWEEN WRITING THE NEW DATA AND CROSSING OUT THE OLD: THE
+ * LAST ONE THAT IS WHOLE COUNTS.
+ */
+static const S_SECTION *
+	LOCALFUNCTION__DATA_OF(HANDLE FILE, const S_INDEX *INDEX)
+{
+	const S_SECTION	*FIRST;
+	DWORD			AT;
+
+	FIRST = NULL;
+
+	for (AT = 0; (FIRST == NULL) && (AT < INDEX->COUNT); AT++)
 		if (INDEX->LIST[AT].KIND == PROJECT_KIND_DATA)
-			return (&INDEX->LIST[AT]);
+			FIRST = &INDEX->LIST[AT];
 
-	return (NULL);
+	for (AT = INDEX->COUNT; (FIRST != NULL) && (AT > 0); AT--)
+	{
+		if (INDEX->LIST[AT - 1].KIND != PROJECT_KIND_DATA)
+			continue ;
+
+		if (
+			(&INDEX->LIST[AT - 1] == FIRST) ||
+			LOCALFUNCTION__SECTION_WHOLE(FILE, &INDEX->LIST[AT - 1])
+		)
+			return (&INDEX->LIST[AT - 1]);
+	}
+
+	return (FIRST);
 }
 
 /*
@@ -1532,6 +1664,7 @@ static int
 	LOCALFUNCTION__RESLOT(const WCHAR *PATH, const S_WRITE *HOW)
 {
 	S_INDEX			INDEX;
+	const S_SECTION	*DATA;
 	WCHAR			*TEMP;
 	unsigned char	*BUFFER;
 	HANDLE			SOURCE;
@@ -1564,6 +1697,7 @@ static int
 		return (1);
 	}
 
+	DATA = LOCALFUNCTION__DATA_OF(SOURCE, &INDEX);
 	TEMP = LOCALFUNCTION__PATH_PLUS(PATH, L".saving");
 	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
 	FILE = INVALID_HANDLE_VALUE;
@@ -1596,12 +1730,20 @@ static int
 		LOCALFUNCTION__HEAD_WRITE(FILE, HOW);
 
 	for (AT = 0; OK && (AT < INDEX.COUNT); AT++)
+	{
+		if (
+			(INDEX.LIST[AT].KIND == PROJECT_KIND_DATA) &&
+			(&INDEX.LIST[AT] != DATA)
+		)
+			continue ;
+
 		OK = LOCALFUNCTION__SECTION_COPY(
 			SOURCE,
 			FILE,
 			&INDEX.LIST[AT],
 			BUFFER
 		);
+	}
 
 	OK = OK && LOCALFUNCTION__IEND_WRITE(FILE) && FlushFileBuffers(FILE);
 	CloseHandle(SOURCE);
@@ -2243,7 +2385,7 @@ static void
 		free(TO);
 	}
 
-	DATA = LOCALFUNCTION__DATA_OF(INDEX);
+	DATA = LOCALFUNCTION__DATA_OF(SOURCE, INDEX);
 	TO = LOCALFUNCTION__BACKUP_PATH(PATH, 1);
 	BUFFER = (unsigned char *)malloc(PROJECT_COPY_CHUNK);
 
@@ -2266,12 +2408,12 @@ static void
 
 	if (FILE != INVALID_HANDLE_VALUE)
 	{
-		/* EVERYTHING BEFORE THE FIRST SECTION: PICTURE, HEAD AND SLOTS */
+		/* THE PICTURE, THE HEAD AND THE SLOTS */
 		OK = LOCALFUNCTION__RANGE_COPY(
 			SOURCE,
 			FILE,
 			0,
-			INDEX->LIST[0].CHUNK,
+			INDEX->FRONT,
 			BUFFER
 		) &&
 			LOCALFUNCTION__SECTION_COPY(SOURCE, FILE, DATA, BUFFER) &&
@@ -2392,6 +2534,9 @@ static void
 		DeleteFileW(G_PROJECT.PATH);
 
 	G_PROJECT.UNTITLED = 0;
+	free(G_PROJECT.KNOWN);
+	G_PROJECT.KNOWN = NULL;
+	G_PROJECT.KNOWN_COUNT = 0;
 
 	CRYPTO_WIPE(G_PROJECT.KEY, sizeof(G_PROJECT.KEY));
 	CRYPTO_WIPE(G_PROJECT.SLOTS, sizeof(G_PROJECT.SLOTS));
@@ -2611,7 +2756,7 @@ static char *
 
 	if (
 		!LOCALFUNCTION__INDEX(FILE, &INDEX) ||
-		((DATA = LOCALFUNCTION__DATA_OF(&INDEX)) == NULL)
+		((DATA = LOCALFUNCTION__DATA_OF(FILE, &INDEX)) == NULL)
 	)
 	{
 		free(INDEX.LIST);
@@ -2751,8 +2896,217 @@ static int
 }
 
 /*
- * SAVES {doc, files, preview} WRITTEN THE WAY HOW SAYS: A NEW FILE NEXT TO
- * IT, THEN THE OLD DATA AS .bak1 (NOT WHEN BACKUPS IS 0) AND THEN THE NEW
+ * 1 = THE FILE SHOWS THE PICTURE A NEW ONE WOULD HAVE. waits: IT IS ONLY A
+ * SMALL MAP, WHICH IS RENEWED WITH THE NEXT WHOLE SAVE.
+ */
+static int
+	LOCALFUNCTION__SAME_PICTURE(
+		HANDLE FILE,
+		const S_INDEX *INDEX,
+		wv_value *ARGS
+	)
+{
+	unsigned char	*PICTURE;
+	unsigned char	*NOW;
+	const char		*PREVIEW;
+	DWORD			SIZE;
+	int				SAME;
+
+	if (wv_bool(wv_get(ARGS, "waits")))
+		return (1);
+
+	PREVIEW = ARG_STRING(ARGS, "preview");
+	PICTURE = LOCALFUNCTION__PREVIEW(PREVIEW, &SIZE);
+
+	if ((PICTURE == NULL) && (PREVIEW != NULL))
+		PICTURE = LOCALFUNCTION__PREVIEW(NULL, &SIZE);
+
+	NOW = NULL;
+
+	if ((PICTURE != NULL) && (INDEX->START == SIZE))
+		NOW = (unsigned char *)malloc((size_t)SIZE + 1);
+
+	SAME = (NOW != NULL) &&
+		LOCALFUNCTION__SEEK(FILE, 0) &&
+		LOCALFUNCTION__READ_ALL(FILE, NOW, SIZE) &&
+		(memcmp(PICTURE, NOW, SIZE) == 0);
+	free(PICTURE);
+	free(NOW);
+	return (SAME);
+}
+
+/*
+ * 1 = ITS FILES ARE HEAVY ENOUGH TO LEAVE THEM WHERE THEY ARE, AND THERE IS NOT
+ * MUCH IN IT THAT IS NOT USED ANY MORE (OLD DATA, FILES THE DOC DOES NOT NAME).
+ * TWO DATA SECTIONS (THE LAST SAVE WAS CUT OFF): 0, A WHOLE SAVE TIDIES IT.
+ */
+static int
+	LOCALFUNCTION__STAYS(const S_INDEX *INDEX, wv_value *KEEP)
+{
+	unsigned long long	LIVE;
+	unsigned long long	WASTE;
+	DWORD				DATAS;
+	DWORD				AT;
+
+	LIVE = 0;
+	WASTE = INDEX->DEAD;
+	DATAS = 0;
+
+	for (AT = 0; AT < INDEX->COUNT; AT++)
+	{
+		if (
+			(INDEX->LIST[AT].KIND == PROJECT_KIND_FILE) &&
+			LOCALFUNCTION__KEPT(KEEP, INDEX->LIST[AT].ID)
+		)
+			LIVE += INDEX->LIST[AT].SIZE;
+		else
+			WASTE += INDEX->LIST[AT].SIZE;
+
+		DATAS += (INDEX->LIST[AT].KIND == PROJECT_KIND_DATA);
+	}
+
+	return (
+		(DATAS == 1) &&
+		(LIVE >= PROJECT_HEAVY) &&
+		((WASTE <= PROJECT_WASTE) || (WASTE <= LIVE / 4))
+	);
+}
+
+/*
+ * CROSSES A SECTION OUT: ITS CHUNK'S TYPE BECOMES "qpNo", WHICH NOTHING READS,
+ * WITH THE CRC THAT GOES WITH IT (THE FILE STAYS A GOOD PNG). THE TYPE LAST:
+ * CUT OFF IN BETWEEN, THERE ARE TWO DATA SECTIONS, AND THE NEXT SAVE IS A WHOLE
+ * ONE.
+ */
+static int
+	LOCALFUNCTION__SECTION_CROSS_OUT(HANDLE FILE, const S_SECTION *SECTION)
+{
+	const unsigned long long	SIZE = PROJECT_SECTION + SECTION->SIZE;
+	unsigned char				BYTES[4];
+	DWORD						CRC;
+
+	if (
+		!LOCALFUNCTION__SEEK(FILE, SECTION->CHUNK + 8 + SIZE) ||
+		!LOCALFUNCTION__READ_ALL(FILE, BYTES, 4)
+	)
+		return (0);
+
+	CRC = LOCALFUNCTION__CRC_RETYPE(
+		LOCALFUNCTION__GET32_BE(BYTES),
+		"qpSc",
+		"qpNo",
+		SIZE
+	);
+	LOCALFUNCTION__PUT32_BE(BYTES, CRC);
+	return (
+		LOCALFUNCTION__SEEK(FILE, SECTION->CHUNK + 8 + SIZE) &&
+		LOCALFUNCTION__WRITE_ALL(FILE, BYTES, 4) &&
+		LOCALFUNCTION__SEEK(FILE, SECTION->CHUNK + 4) &&
+		LOCALFUNCTION__WRITE_ALL(
+			FILE, (const unsigned char *)"qpNo", 4
+		)
+	);
+}
+
+/*
+ * SAVES ONLY THE DATA OF A PROJECT WITH MUCH IN IT (A DRIVER OF 200 MB): A
+ * WHOLE NEW FILE WOULD SEND ALL OF IT THROUGH THE NETWORK TWICE, EACH SAVE.
+ *
+ * THE NEW DATA GOES WHERE "IEND" WAS. ONLY WHEN IT IS ON THE DISK IS THE OLD
+ * DATA CROSSED OUT, SO WHATEVER IS CUT OFF IN BETWEEN, ONE OF THEM IS WHOLE
+ * (LOCALFUNCTION__DATA_OF PICKS IT). THE CALLER HOLDS G_PROJECT.LOCK.
+ * 1 = SAVED, 0 = NOT THIS WAY: A WHOLE SAVE THEN.
+ */
+static int
+	LOCALFUNCTION__SAVE_HERE(wv_value *ARGS, const S_WRITE *HOW, int BACKUPS)
+{
+	unsigned char	ZERO[PROJECT_ID];
+	const char		*DOC;
+	HANDLE			FILE;
+	S_INDEX			INDEX;
+	DWORD			AT;
+	int				OK;
+
+	if ((HOW->OLD_HEAD != NULL) || G_PROJECT.UNTITLED)
+		return (0);
+
+	FILE = CreateFileW(
+		G_PROJECT.PATH,
+		GENERIC_READ | GENERIC_WRITE,
+		FILE_SHARE_READ,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL
+	);
+
+	if (FILE == INVALID_HANDLE_VALUE)
+		return (0);
+
+	DOC = ARG_STRING(ARGS, "doc");
+	memset(ZERO, 0, sizeof(ZERO));
+
+	if (
+		!LOCALFUNCTION__INDEX(FILE, &INDEX) ||
+		(memcmp(INDEX.HEAD, HOW->HEAD, PROJECT_HEAD) != 0) ||
+		(
+			LOCALFUNCTION__IS_PROTECTED(HOW->HEAD) &&
+			(
+				(INDEX.SLOT_COUNT != HOW->SLOT_COUNT) ||
+				(memcmp(
+					INDEX.SLOTS, HOW->SLOTS, HOW->SLOT_COUNT * PROJECT_SLOT
+				) != 0)
+			)
+		) ||
+		!LOCALFUNCTION__STAYS(&INDEX, wv_get(ARGS, "files")) ||
+		!LOCALFUNCTION__SAME_PICTURE(FILE, &INDEX, ARGS)
+	)
+	{
+		CloseHandle(FILE);
+		free(INDEX.LIST);
+		return (0);
+	}
+
+	OK = LOCALFUNCTION__SEEK(FILE, INDEX.END) &&
+		LOCALFUNCTION__SECTION_WRITE(
+			FILE,
+			HOW->HEAD,
+			HOW->KEY,
+			PROJECT_KIND_DATA,
+			ZERO,
+			(const unsigned char *)DOC,
+			strlen(DOC)
+		) &&
+		LOCALFUNCTION__IEND_WRITE(FILE) &&
+		SetEndOfFile(FILE) &&
+		FlushFileBuffers(FILE);
+
+	if (OK)
+	{
+		if (BACKUPS)
+			LOCALFUNCTION__BACKUP(G_PROJECT.PATH, FILE, &INDEX);
+
+		for (AT = 0; AT < INDEX.COUNT; AT++)
+			if (INDEX.LIST[AT].KIND == PROJECT_KIND_DATA)
+				LOCALFUNCTION__SECTION_CROSS_OUT(FILE, &INDEX.LIST[AT]);
+
+		FlushFileBuffers(FILE);
+	}
+	else if (
+		LOCALFUNCTION__SEEK(FILE, INDEX.END) &&
+		LOCALFUNCTION__IEND_WRITE(FILE)
+	)
+		SetEndOfFile(FILE); /* NO ROOM LEFT: IT ENDS WHERE IT DID */
+
+	CloseHandle(FILE);
+	free(INDEX.LIST);
+	return (OK);
+}
+
+/*
+ * SAVES {doc, files, preview, waits} WRITTEN THE WAY HOW SAYS. A PROJECT WITH
+ * HEAVY FILES: ONLY ITS DATA (LOCALFUNCTION__SAVE_HERE). ELSE A NEW FILE NEXT
+ * TO IT, THEN THE OLD DATA AS .bak1 (NOT WHEN BACKUPS IS 0) AND THEN THE NEW
  * FILE IN ITS PLACE. THE CALLER HOLDS G_PROJECT.LOCK. NULL = DONE, ELSE
  * THE ANSWER TO GIVE.
  */
@@ -2777,6 +3131,9 @@ static char *
 	/* SOMEONE ELSE TOOK THE LOCK SINCE: THEIR SAVE MUST NOT BE WRITTEN OVER */
 	if (!LOCALFUNCTION__LOCK_STILL_OURS())
 		return (ANSWER_FAIL("lock_lost", "Someone else saves this now"));
+
+	if (LOCALFUNCTION__SAVE_HERE(ARGS, HOW, BACKUPS))
+		return (NULL);
 
 	TEMP = LOCALFUNCTION__PATH_PLUS(G_PROJECT.PATH, L".saving");
 	SOURCE = CreateFileW(
@@ -2841,9 +3198,10 @@ static char *
 }
 
 /*
- * project.save {doc, files, preview}: FILES IS THE LIST OF FILE IDS THE DOC
- * STILL USES; THE OTHERS ARE DROPPED. PREVIEW IS A PNG (BASE64) FOR THE
- * FILE'S PICTURE; WITHOUT IT THE APP'S ICON.
+ * project.save {doc, files, preview, waits}: FILES IS THE LIST OF FILE IDS THE
+ * DOC STILL USES; THE OTHERS ARE DROPPED (FROM A HEAVY PROJECT ONCE THERE IS
+ * MUCH TO DROP). PREVIEW IS A PNG (BASE64) FOR THE FILE'S PICTURE; WITHOUT IT
+ * THE APP'S ICON. WAITS: THAT PICTURE ALONE IS NO REASON TO WRITE IT ALL AGAIN.
  */
 static char *
 	PROJECT_SAVE(wv_value *ARGS)
@@ -2970,7 +3328,7 @@ static int
 
 	if (OK && (DOC != NULL))
 	{
-		DATA = LOCALFUNCTION__DATA_OF(INDEX);
+		DATA = LOCALFUNCTION__DATA_OF(FILE, INDEX);
 		*DOC = NULL;
 
 		if (DATA != NULL)
@@ -3954,10 +4312,58 @@ static char *
 	return (ANSWER_OK_JSON(&JSON));
 }
 
-/* THE FILE OF ID IN THE PROJECT ITSELF, IN A NEW BUFFER, OR NULL */
+/*
+ * WHERE THE FILE OF ID WAS THE LAST TIME, IF IT STILL IS: ONLY ITS OWN HEADER
+ * IS READ. OVER A SLOW LINE, WALKING THROUGH A PROJECT WITH HUNDREDS OF PHOTOS
+ * FOR EACH ONE OF THEM TAKES LONGER THAN THE PHOTO. NULL = NOT THERE (ANY
+ * MORE).
+ */
+static const S_SECTION *
+	LOCALFUNCTION__KNOWN(HANDLE FILE, const char *ID_TEXT)
+{
+	const S_SECTION	*ONE;
+	unsigned char	BYTES[8 + PROJECT_SECTION];
+	DWORD			AT;
+
+	for (AT = 0; AT < G_PROJECT.KNOWN_COUNT; AT++)
+	{
+		ONE = &G_PROJECT.KNOWN[AT];
+
+		if (
+			(ONE->KIND != PROJECT_KIND_FILE) ||
+			!LOCALFUNCTION__ID_IS(ONE->ID, ID_TEXT)
+		)
+			continue ;
+
+		if (
+			LOCALFUNCTION__SEEK(FILE, ONE->CHUNK) &&
+			LOCALFUNCTION__READ_ALL(FILE, BYTES, sizeof(BYTES)) &&
+			(
+				LOCALFUNCTION__GET32_BE(BYTES) ==
+				(DWORD)(PROJECT_SECTION + ONE->SIZE)
+			) &&
+			(memcmp(BYTES + 4, "qpSc", 4) == 0) &&
+			(LOCALFUNCTION__GET32(BYTES + 8) == PROJECT_KIND_FILE) &&
+			(memcmp(BYTES + 12, ONE->ID, PROJECT_ID) == 0) &&
+			(memcmp(BYTES + 28, ONE->NONCE, CRYPTO_NONCE) == 0) &&
+			(memcmp(BYTES + 40, ONE->TAG, CRYPTO_TAG) == 0)
+		)
+			return (ONE);
+
+		return (NULL);
+	}
+
+	return (NULL);
+}
+
+/*
+ * THE FILE OF ID IN THE PROJECT ITSELF, IN A NEW BUFFER, OR NULL. THE CALLER
+ * HOLDS G_PROJECT.LOCK.
+ */
 static unsigned char *
 	LOCALFUNCTION__FILE_GET_OWN(const char *ID_TEXT, unsigned long long *SIZE)
 {
+	const S_SECTION	*ONE;
 	HANDLE			FILE;
 	S_INDEX			INDEX;
 	DWORD			AT;
@@ -3982,8 +4388,20 @@ static unsigned char *
 		return (NULL);
 
 	PLAIN = NULL;
+	ONE = LOCALFUNCTION__KNOWN(FILE, ID_TEXT);
 
-	if (LOCALFUNCTION__INDEX(FILE, &INDEX))
+	if (ONE != NULL)
+	{
+		*SIZE = ONE->SIZE;
+		PLAIN = LOCALFUNCTION__SECTION_OPEN(
+			FILE,
+			G_PROJECT.HEAD,
+			G_PROJECT.KEY,
+			ONE
+		);
+	}
+
+	if ((PLAIN == NULL) && LOCALFUNCTION__INDEX(FILE, &INDEX))
 	{
 		for (AT = 0; AT < INDEX.COUNT; AT++)
 		{
@@ -4003,7 +4421,9 @@ static unsigned char *
 			}
 		}
 
-		free(INDEX.LIST);
+		free(G_PROJECT.KNOWN);
+		G_PROJECT.KNOWN = INDEX.LIST;
+		G_PROJECT.KNOWN_COUNT = INDEX.COUNT;
 	}
 
 	CloseHandle(FILE);

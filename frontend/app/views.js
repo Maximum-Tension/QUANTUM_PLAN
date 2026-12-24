@@ -2946,7 +2946,7 @@ function
 		box.appendChild(icon_row());
 		file.appendChild(setting_row(t(631), app.untitled ? t(1478) : app.path || "", el("span")));
 		file.appendChild(setting_row(t(632), t(633), el("span", "pill quiet", "10")));
-		file.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; page_save(); })));
+		file.appendChild(setting_row(t(634), t(635), switch_control(!!app.page.file_preview, function(on) { app.page.file_preview = on; app.picture_now = true; page_save(); })));
 	}
 	else if (open.section === "protection")
 		protect_card_fill(group(null));
@@ -3024,12 +3024,15 @@ function
 
 	const	body = el("div", "stack");
 	const	input = el("input", "input");
+	const	box = el("div", "search_box");
 	const	list = el("div", "palette_list");
 	var		results = [];
 	var		active = 0;
 
 	input.placeholder = t(14);
-	body.appendChild(input);
+	box.innerHTML = icon("search");
+	box.appendChild(input);
+	body.appendChild(box);
 	body.appendChild(list);
 
 	function
@@ -3279,6 +3282,51 @@ function
 	search_run();
 }
 
+/*
+** THE (X) AT THE RIGHT OF EVERY SEARCH BOX, THE ONES MADE LATER TOO: IT IS PUT IN
+** WHEN THE BOX IS FIRST CLICKED, AND style.css SHOWS IT WHILE THE BOX HAS THE
+** CURSOR (A LIST'S BOX ALSO WHILE THERE IS TEXT IN IT: THE LIST IS STILL FILTERED).
+** IT EMPTIES THE BOX AND THE CURSOR STAYS; PRESSED IN AN EMPTY ONE, IT LEAVES.
+*/
+function
+	search_x(event)
+{
+	const	input = event.target;
+	const	box = input.closest && input.closest(".search_box, .title_search");
+
+	if (!box || input.tagName !== "INPUT" || box.querySelector(".search_x"))
+		return ;
+
+	const	node = button("search_x", "close", null, null);
+
+	node.tabIndex = -1;
+	node.title = t(1641);
+
+	/* THE BOX KEEPS THE CURSOR WHILE IT IS PRESSED: WITHOUT IT THIS IS HIDDEN, AND THE CLICK LANDS ON THE LABEL */
+	node.addEventListener("mousedown", function(press) { press.preventDefault(); press.stopPropagation(); });
+	node.addEventListener(
+		"click",
+		function(press)
+		{
+			/* A LABEL SENDS ITS CLICKS TO THE INPUT */
+			press.preventDefault();
+			press.stopPropagation();
+
+			if (!input.value)
+			{
+				input.blur();
+				return ;
+			}
+
+			input.value = "";
+			input.dispatchEvent(new Event("input", {bubbles: true}));
+			input.focus();
+		}
+	);
+
+	input.insertAdjacentElement("afterend", node);
+}
+
 /* EMPTIES THE BAR: NOTHING IS LIT ANY MORE */
 function
 	search_clear()
@@ -3326,6 +3374,7 @@ function
 		}
 	);
 	search_input.placeholder = t(14);
+	document.addEventListener("focusin", search_x);
 }
 
 function
