@@ -1,18 +1,5 @@
-/******************************************************************************\
-# INL - WV_OPTIONS                               #       Maximum Tension       #
-################################################################################
-#                                                #      -__            __-     #
-# Teoman Deniz                                   #  :    :!1!-_    _-!1!:    : #
-# maximum-tension.com                            #  ::                      :: #
-#                                                #  :!:    : :: : :  :  ::::!: #
-# +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
-# : C - Maximum Tension :: Create - 2026/09/30 : #   ::!::!!1001010!:!11!!::   #
-# :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/11/27 : #    ::::!!!1!!1!!!1!!!::     #
-# +.....................++.....................+ #       ::::!::!:::!::::      #
-\******************************************************************************/
 /* ---------------------------------------------------------------------------
- * WV_OPTIONS.INL - window settings as separate toggles
+ * wv_options.inl - window settings as separate toggles
  *
  * Fill in w.window before webview_init() and forget about it:
  *
@@ -42,124 +29,86 @@
  *
  * The setters update w.window too, so it always reflects the real state.
  *
- * Included by WEBVIEW.H. Not meant to be compiled on its own.
+ * Included by webview.h. Not meant to be compiled on its own.
  * -------------------------------------------------------------------------*/
 
 /* --------------------------------------------------------------- helpers */
 
-static void
-	webview_apply_topmost(struct webview *w)
-{
-	SetWindowPos(
-		w->priv.hwnd,
-		w->window.always_on_top ? HWND_TOPMOST : HWND_NOTOPMOST,
-		0,
-		0,
-		0,
-		0,
-		SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-	);
+static void webview_apply_topmost(struct webview *w) {
+  SetWindowPos(w->priv.hwnd, w->window.always_on_top ? HWND_TOPMOST
+                                                     : HWND_NOTOPMOST,
+               0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-static void
-	webview_apply_click_through(struct webview *w)
-{
-	LONG_PTR	ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
-
-	if (w->window.click_through)
-	{
-		/* WS_EX_TRANSPARENT needs WS_EX_LAYERED to actually pass clicks on. */
-		ex |= (WS_EX_TRANSPARENT | WS_EX_LAYERED);
-	}
-	else
-		ex &= ~WS_EX_TRANSPARENT;
-
-	SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, ex);
+static void webview_apply_click_through(struct webview *w) {
+  LONG_PTR ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
+  if (w->window.click_through) {
+    /* WS_EX_TRANSPARENT needs WS_EX_LAYERED to actually pass clicks on. */
+    ex |= (WS_EX_TRANSPARENT | WS_EX_LAYERED);
+  } else {
+    ex &= ~WS_EX_TRANSPARENT;
+  }
+  SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, ex);
 }
 
-static void
-	webview_apply_taskbar(struct webview *w)
-{
-	/* WS_EX_TOOLWINDOW keeps a window out of the taskbar and out of alt-tab,
+static void webview_apply_taskbar(struct webview *w) {
+  /* WS_EX_TOOLWINDOW keeps a window out of the taskbar and out of alt-tab,
      but the shell only notices while the window is hidden. */
-	LONG_PTR	ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
-	int			visible = IsWindowVisible(w->priv.hwnd);
-	LONG_PTR wanted = w->window.hide_from_taskbar ?
-		(ex | WS_EX_TOOLWINDOW) :
-		(ex & ~(LONG_PTR)WS_EX_TOOLWINDOW);
-
-	if (wanted == ex)
-		return ;
-
-	if (visible)
-		ShowWindow(w->priv.hwnd, SW_HIDE);
-
-	SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, wanted);
-
-	if (visible)
-		ShowWindow(w->priv.hwnd, SW_SHOW);
+  LONG_PTR ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
+  int visible = IsWindowVisible(w->priv.hwnd);
+  LONG_PTR wanted =
+      w->window.hide_from_taskbar ? (ex | WS_EX_TOOLWINDOW)
+                                  : (ex & ~(LONG_PTR)WS_EX_TOOLWINDOW);
+  if (wanted == ex) {
+    return;
+  }
+  if (visible) {
+    ShowWindow(w->priv.hwnd, SW_HIDE);
+  }
+  SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, wanted);
+  if (visible) {
+    ShowWindow(w->priv.hwnd, SW_SHOW);
+  }
 }
 
-static void
-	webview_apply_opacity(struct webview *w)
-{
-	LONG_PTR	ex;
-	BYTE alpha = (BYTE)((w->window.opacity <= 0 || w->window.opacity > 255) ?
-							255 :
-							w->window.opacity);
-	DWORD	flags = LWA_ALPHA;
-
-	if (alpha == 255 && !w->window.transparent)
-		return ; /* nothing to do, and no reason to make the window layered */
-
-	if (
-		alpha == 255 &&
-		webview_mode_is_glass(w->window.transparent) &&
-		!webview_glass_wants_layered(w->window.transparent)
-	)
-	{
-		return ; /* glass runs without the layered prime, see WV_GLASS.INL */
-	}
-
-	ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
-	SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED);
-
-	/* A colour-keyed window keeps its key; the two flags combine. Glass sits
+static void webview_apply_opacity(struct webview *w) {
+  LONG_PTR ex;
+  BYTE alpha = (BYTE)((w->window.opacity <= 0 || w->window.opacity > 255)
+                          ? 255
+                          : w->window.opacity);
+  DWORD flags = LWA_ALPHA;
+  if (alpha == 255 && !w->window.transparent) {
+    return; /* nothing to do, and no reason to make the window layered */
+  }
+  if (alpha == 255 && webview_mode_is_glass(w->window.transparent) &&
+      !webview_glass_wants_layered(w->window.transparent)) {
+    return; /* glass runs without the layered prime, see wv_glass.inl */
+  }
+  ex = GetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE);
+  SetWindowLongPtr(w->priv.hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+  /* A colour-keyed window keeps its key; the two flags combine. Glass sits
      on the same layered prime as ALPHA, so it keeps the key too. */
-	if (
-		w->window.transparent == WEBVIEW_WINDOW_COLORKEY ||
-		w->window.transparent == WEBVIEW_WINDOW_ALPHA ||
-		webview_glass_wants_layered(w->window.transparent)
-	)
-		flags |= LWA_COLORKEY;
-
-	SetLayeredWindowAttributes(
-		w->priv.hwnd,
-		RGB(webview_key_r, webview_key_g, webview_key_b),
-		alpha,
-		flags
-	);
+  if (w->window.transparent == WEBVIEW_WINDOW_COLORKEY ||
+      w->window.transparent == WEBVIEW_WINDOW_ALPHA ||
+      webview_glass_wants_layered(w->window.transparent)) {
+    flags |= LWA_COLORKEY;
+  }
+  SetLayeredWindowAttributes(w->priv.hwnd,
+                             RGB(webview_key_r, webview_key_g, webview_key_b),
+                             alpha, flags);
 }
 
-static void
-	webview_apply_center(struct webview *w)
-{
-	RECT	rect;
-	int		screen_w = GetSystemMetrics(SM_CXSCREEN);
-	int		screen_h = GetSystemMetrics(SM_CYSCREEN);
-
-	if (!GetWindowRect(w->priv.hwnd, &rect))
-		return ;
-
-	SetWindowPos(
-		w->priv.hwnd,
-		NULL,
-		(screen_w - (rect.right - rect.left)) / 2,
-		(screen_h - (rect.bottom - rect.top)) / 2,
-		0,
-		0,
-		SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
-	);
+static void webview_apply_center(struct webview *w) {
+  RECT rect;
+  int screen_w = GetSystemMetrics(SM_CXSCREEN);
+  int screen_h = GetSystemMetrics(SM_CYSCREEN);
+  if (!GetWindowRect(w->priv.hwnd, &rect)) {
+    return;
+  }
+  SetWindowPos(w->priv.hwnd, NULL,
+               (screen_w - (rect.right - rect.left)) / 2,
+               (screen_h - (rect.bottom - rect.top)) / 2, 0, 0,
+               SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 /* ----------------------------------------------------------- corners
@@ -187,97 +136,72 @@ static void
 #define WEBVIEW_DWMWCP_ROUND 2
 #define WEBVIEW_DWMWCP_ROUNDSMALL 3
 
-static int	webview_corner_region = 0; /* we set a window region */
+static int webview_corner_region = 0; /* we set a window region */
 
-static UINT
-	webview_window_dpi(HWND hwnd)
-{
-	typedef UINT (WINAPI *dpi_for_window_fn)(HWND);
-	HMODULE	user32 = GetModuleHandleA("user32.dll");
-	dpi_for_window_fn dpi_for_window = (user32 != NULL) ?
-		(dpi_for_window_fn)(void *)GetProcAddress(user32, "GetDpiForWindow") :
-		NULL;
-	UINT	dpi = (dpi_for_window != NULL) ? dpi_for_window(hwnd) : 0;
-	return ((dpi != 0) ? dpi : 96);
+static UINT webview_window_dpi(HWND hwnd) {
+  typedef UINT(WINAPI * dpi_for_window_fn)(HWND);
+  HMODULE user32 = GetModuleHandleA("user32.dll");
+  dpi_for_window_fn dpi_for_window =
+      (user32 != NULL) ? (dpi_for_window_fn)(void *)GetProcAddress(
+                             user32, "GetDpiForWindow")
+                       : NULL;
+  UINT dpi = (dpi_for_window != NULL) ? dpi_for_window(hwnd) : 0;
+  return (dpi != 0) ? dpi : 96;
 }
 
-static void
-	webview_apply_corners(struct webview *w)
-{
-	HWND	hwnd;
-	int		r;
-	int		dwm_rounds;
-	int		pref;
-	int		region;
-	RECT	rect;
+static void webview_apply_corners(struct webview *w) {
+  HWND hwnd;
+  int r;
+  int dwm_rounds;
+  int pref;
+  int region;
+  RECT rect;
 
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  hwnd = w->priv.hwnd;
+  r = w->window.corner_radius;
+  dwm_rounds = (webview_glass_build() >= 22000);
 
-	hwnd = w->priv.hwnd;
-	r = w->window.corner_radius;
-	dwm_rounds = (webview_glass_build() >= 22000);
+  region = (r > 0) && (!dwm_rounds || ((r != 4) && (r != 8)));
+  if (r == 0) {
+    pref = webview_mode_is_glass(webview_transparency_mode)
+               ? WEBVIEW_DWMWCP_ROUND
+               : WEBVIEW_DWMWCP_DEFAULT;
+  } else if (r == 4) {
+    pref = WEBVIEW_DWMWCP_ROUNDSMALL;
+  } else if (r == 8) {
+    pref = WEBVIEW_DWMWCP_ROUND;
+  } else {
+    pref = WEBVIEW_DWMWCP_DONOTROUND; /* square, or the region does it */
+  }
+  if (dwm_rounds) {
+    webview_glass_attr(hwnd, WEBVIEW_DWMWA_WINDOW_CORNER_PREFERENCE, pref);
+  }
 
-	region = (r > 0) && (!dwm_rounds || ((r != 4) && (r != 8)));
-
-	if (r == 0)
-	{
-		pref = webview_mode_is_glass(webview_transparency_mode) ?
-			WEBVIEW_DWMWCP_ROUND :
-			WEBVIEW_DWMWCP_DEFAULT;
-	}
-	else if (r == 4)
-		pref = WEBVIEW_DWMWCP_ROUNDSMALL;
-	else if (r == 8)
-		pref = WEBVIEW_DWMWCP_ROUND;
-	else
-	{
-		pref = WEBVIEW_DWMWCP_DONOTROUND; /* square, or the region does it */
-	}
-
-	if (dwm_rounds)
-		webview_glass_attr(hwnd, WEBVIEW_DWMWA_WINDOW_CORNER_PREFERENCE, pref);
-
-	if (
-		region &&
-		!IsZoomed(hwnd) &&
-		!w->priv.is_fullscreen &&
-		GetWindowRect(hwnd, &rect)
-	)
-	{
-		/* the ellipse is the diameter; +1 because the right and bottom edges
+  if (region && !IsZoomed(hwnd) && !w->priv.is_fullscreen &&
+      GetWindowRect(hwnd, &rect)) {
+    /* the ellipse is the diameter; +1 because the right and bottom edges
        of a region are exclusive */
-		int	d = MulDiv(r * 2, (int)webview_window_dpi(hwnd), 96);
-		HRGN rgn = CreateRoundRectRgn(
-			0,
-			0,
-			rect.right - rect.left + 1,
-			rect.bottom - rect.top + 1,
-			d,
-			d
-		);
-
-		if (rgn != NULL)
-		{
-			SetWindowRgn(hwnd, rgn, TRUE); /* the window owns it now */
-			webview_corner_region = 1;
-		}
-	}
-	else if (webview_corner_region)
-	{
-		SetWindowRgn(hwnd, NULL, TRUE);
-		webview_corner_region = 0;
-	}
+    int d = MulDiv(r * 2, (int)webview_window_dpi(hwnd), 96);
+    HRGN rgn = CreateRoundRectRgn(0, 0, rect.right - rect.left + 1,
+                                  rect.bottom - rect.top + 1, d, d);
+    if (rgn != NULL) {
+      SetWindowRgn(hwnd, rgn, TRUE); /* the window owns it now */
+      webview_corner_region = 1;
+    }
+  } else if (webview_corner_region) {
+    SetWindowRgn(hwnd, NULL, TRUE);
+    webview_corner_region = 0;
+  }
 }
 
-WEBVIEW_API void
-	webview_window_set_corner_radius(struct webview *w, int radius)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.corner_radius = radius;
-	webview_apply_corners(w);
+WEBVIEW_API void webview_window_set_corner_radius(struct webview *w,
+                                                  int radius) {
+  if (w == NULL) { return; }
+  w->window.corner_radius = radius;
+  webview_apply_corners(w);
 }
 
 /* Force Windows to rebuild and repaint the non-client area.
@@ -295,31 +219,29 @@ WEBVIEW_API void
  *
  * Call this BEFORE re-applying transparency: it uses SWP_FRAMECHANGED itself,
  * so it wipes the alpha channel exactly like any other frame change. */
-static void
-	webview_repaint_frame(struct webview *w, int erase)
-{
-	RECT	rect;
-	int		width;
-	int		height;
-	UINT	flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
+static void webview_repaint_frame(struct webview *w, int erase) {
+  RECT rect;
+  int width;
+  int height;
+  UINT flags = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED;
 
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  if (!GetWindowRect(w->priv.hwnd, &rect)) {
+    return;
+  }
+  width = rect.right - rect.left;
+  height = rect.bottom - rect.top;
+  if ((width <= 1) || (height <= 1)) {
+    return;
+  }
 
-	if (!GetWindowRect(w->priv.hwnd, &rect))
-		return ;
-
-	width = rect.right - rect.left;
-	height = rect.bottom - rect.top;
-
-	if ((width <= 1) || (height <= 1))
-		return ;
-
-	/* Drop any window region the old frame left behind, or the stale shape
+  /* Drop any window region the old frame left behind, or the stale shape
      survives the resize. */
-	SetWindowRgn(w->priv.hwnd, NULL, FALSE);
+  SetWindowRgn(w->priv.hwnd, NULL, FALSE);
 
-	/* A frame change is the other moment stale pixels appear. Arm the erase
+  /* A frame change is the other moment stale pixels appear. Arm the erase
      for it - and leave it armed a moment afterwards, because the repaints
      the style change sets off do not all arrive before this function
      returns. Disarming here caught only the synchronous ones, which is why
@@ -330,27 +252,22 @@ static void
      arming the erase just means the one pixel strip this resize uncovers
      gets painted black before the browser catches up - a thin black line
      down the right edge and along the bottom for a tenth of a second. */
-	if (erase)
-	{
-		webview_erase_armed = 1;
-		SetTimer(w->priv.hwnd, WEBVIEW_ERASE_TIMER, 350, NULL);
-	}
+  if (erase) {
+    webview_erase_armed = 1;
+    SetTimer(w->priv.hwnd, WEBVIEW_ERASE_TIMER, 350, NULL);
+  }
 
-	/* Write the style back over itself. The value does not change, but the
+  /* Write the style back over itself. The value does not change, but the
      write plus SWP_FRAMECHANGED is what the frameless toggle did, and a
      plain resize is not always enough to make DWM rebuild the surface. */
-	SetWindowLongPtr(
-		w->priv.hwnd,
-		GWL_STYLE,
-		GetWindowLongPtr(w->priv.hwnd, GWL_STYLE)
-	);
+  SetWindowLongPtr(w->priv.hwnd, GWL_STYLE,
+                   GetWindowLongPtr(w->priv.hwnd, GWL_STYLE));
 
-	SetWindowPos(w->priv.hwnd, NULL, 0, 0, width - 1, height - 1, flags);
-	SetWindowPos(w->priv.hwnd, NULL, 0, 0, width, height, flags);
+  SetWindowPos(w->priv.hwnd, NULL, 0, 0, width - 1, height - 1, flags);
+  SetWindowPos(w->priv.hwnd, NULL, 0, 0, width, height, flags);
 
-	if (erase)
-	{
-		/* Wipe the whole window by hand, over the top of the browser child.
+  if (erase) {
+    /* Wipe the whole window by hand, over the top of the browser child.
      *
      * Going framed -> frameless is the case ordinary erasing cannot reach.
      * The caption and border pixels were in the non client area; losing the
@@ -366,26 +283,21 @@ static void
      * It is black, which is zero alpha, which is transparent - so this reads
      * as a single transparent frame, not a black flash, and the browser
      * paints over it immediately afterwards. */
-		HDC	dc = GetDCEx(w->priv.hwnd, NULL, DCX_WINDOW | DCX_CACHE);
+    HDC dc = GetDCEx(w->priv.hwnd, NULL, DCX_WINDOW | DCX_CACHE);
+    if (dc != NULL) {
+      RECT full;
+      full.left = 0;
+      full.top = 0;
+      full.right = width;
+      full.bottom = height;
+      FillRect(dc, &full, (HBRUSH)GetStockObject(BLACK_BRUSH));
+      ReleaseDC(w->priv.hwnd, dc);
+    }
+  }
 
-		if (dc != NULL)
-		{
-			RECT	full;
-			full.left = 0;
-			full.top = 0;
-			full.right = width;
-			full.bottom = height;
-			FillRect(dc, &full, (HBRUSH)GetStockObject(BLACK_BRUSH));
-			ReleaseDC(w->priv.hwnd, dc);
-		}
-	}
-
-	RedrawWindow(
-		w->priv.hwnd,
-		NULL,
-		NULL,
-		RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN | RDW_UPDATENOW
-	);
+  RedrawWindow(w->priv.hwnd, NULL, NULL,
+               RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN |
+                   RDW_UPDATENOW);
 }
 
 /* Re-apply the whole transparency stack.
@@ -400,87 +312,61 @@ static void
  *
  * Cheap enough to call after any style change; does nothing when
  * transparency was never switched on. */
-static void
-	webview_refresh_transparency(struct webview *w)
-{
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
-
-	if (w->window.transparent)
-		webview_window_transparency(w, w->window.transparent);
-
-	if (w->window.click_through)
-		webview_apply_click_through(w);
-
-	webview_apply_opacity(w);
-
-	/* webview_repaint_frame() drops any window region, a custom radius too */
-	if (w->window.corner_radius != 0)
-		webview_apply_corners(w);
+static void webview_refresh_transparency(struct webview *w) {
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  if (w->window.transparent) {
+    webview_window_transparency(w, w->window.transparent);
+  }
+  if (w->window.click_through) {
+    webview_apply_click_through(w);
+  }
+  webview_apply_opacity(w);
+  /* webview_repaint_frame() drops any window region, a custom radius too */
+  if (w->window.corner_radius != 0) {
+    webview_apply_corners(w);
+  }
 }
 
 /* ------------------------------------------------------------- the setters */
 
-WEBVIEW_API void
-	webview_window_set_frameless(struct webview *w, int on)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.frameless = on;
-	webview_set_frameless(w, on);
-	/* clear the frame the old style left on screen, THEN put the alpha channel
+WEBVIEW_API void webview_window_set_frameless(struct webview *w, int on) {
+  if (w == NULL) { return; }
+  w->window.frameless = on;
+  webview_set_frameless(w, on);
+  /* clear the frame the old style left on screen, THEN put the alpha channel
      back - the repaint is itself a frame change and would wipe it again */
-	webview_repaint_frame(w, 1); /* clear what the old frame left behind */
-	webview_refresh_transparency(w);
+  webview_repaint_frame(w, 1); /* clear what the old frame left behind */
+  webview_refresh_transparency(w);
 }
 
 /* The window half of fullscreen, shared by the setter below and by pages
    asking for it themselves. */
-static void
-	webview_fullscreen_apply(struct webview *w, int on)
-{
-	w->window.fullscreen = on ? 1 : 0;
-	webview_set_fullscreen(w, on);
-	webview_repaint_frame(w, 1);
-	webview_refresh_transparency(w);
+static void webview_fullscreen_apply(struct webview *w, int on) {
+  w->window.fullscreen = on ? 1 : 0;
+  webview_set_fullscreen(w, on);
+  webview_repaint_frame(w, 1);
+  webview_refresh_transparency(w);
 }
 
-WEBVIEW_API void
-	webview_window_set_fullscreen(struct webview *w, int on)
-{
-	if (w == NULL)
-		return ;
-
-	/* Your call wins from here on. If a page had made the window fullscreen,
+WEBVIEW_API void webview_window_set_fullscreen(struct webview *w, int on) {
+  if (w == NULL) { return; }
+  /* Your call wins from here on. If a page had made the window fullscreen,
      the window is now yours: the page leaving fullscreen later will not
      take it out again. */
-	w->priv.fullscreen_by_page = 0;
-
-	if (!on)
-	{
-		/* and leaving fullscreen takes the page's element out with it, or a
+  w->priv.fullscreen_by_page = 0;
+  if (!on) {
+    /* and leaving fullscreen takes the page's element out with it, or a
        video would stay stretched over a normal sized window */
-		if (
-			w->priv.page_fullscreen &&
-			webview_webview2_enabled &&
-			(w->priv.webview2 != NULL) &&
-			(w->priv.webview2->webview != NULL)
-		)
-		{
-			WebView2ExecuteOn(
-				w->priv.webview2->webview,
-				w->priv.hwnd,
-				WEBVIEW_JS_EXIT_FULLSCREEN,
-				NULL,
-				NULL
-			);
-		}
-
-		webview_guests_exit_fullscreen(w);
-	}
-
-	webview_fullscreen_apply(w, on);
+    if (w->priv.page_fullscreen && webview_webview2_enabled &&
+        (w->priv.webview2 != NULL) && (w->priv.webview2->webview != NULL)) {
+      WebView2ExecuteOn(w->priv.webview2->webview, w->priv.hwnd,
+                        WEBVIEW_JS_EXIT_FULLSCREEN, NULL, NULL);
+    }
+    webview_guests_exit_fullscreen(w);
+  }
+  webview_fullscreen_apply(w, on);
 }
 
 /* ------------------------------------------------------- HTML fullscreen
@@ -502,122 +388,176 @@ WEBVIEW_API void
  * It is read when a page asks, so you can change it at any time. Not on the
  * MSHTML/IE fallback, which has no such event.
  * -------------------------------------------------------------------------*/
-static int
-	webview_html_fullscreen_allowed(struct webview *w)
-{
-	return ((w != NULL) && (w->browser.html_fullscreen != WEBVIEW_OFF));
+static int webview_html_fullscreen_allowed(struct webview *w) {
+  return (w != NULL) && (w->browser.html_fullscreen != WEBVIEW_OFF);
 }
 
-static void
-	webview_html_fullscreen_changed(struct webview *w)
-{
-	int	wanted;
-
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
-
-	wanted = webview_html_fullscreen_allowed(w) &&
-		(w->priv.page_fullscreen || webview_guests_any_fullscreen(w));
-
-	if (wanted && !w->priv.is_fullscreen)
-	{
-		w->priv.fullscreen_by_page = 1;
-		webview_fullscreen_apply(w, 1);
-	}
-	else if (!wanted && w->priv.fullscreen_by_page)
-	{
-		w->priv.fullscreen_by_page = 0;
-		webview_fullscreen_apply(w, 0);
-	}
+static void webview_html_fullscreen_changed(struct webview *w) {
+  int wanted;
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  wanted = webview_html_fullscreen_allowed(w) &&
+           (w->priv.page_fullscreen || webview_guests_any_fullscreen(w));
+  if (wanted && !w->priv.is_fullscreen) {
+    w->priv.fullscreen_by_page = 1;
+    webview_fullscreen_apply(w, 1);
+  } else if (!wanted && w->priv.fullscreen_by_page) {
+    w->priv.fullscreen_by_page = 0;
+    webview_fullscreen_apply(w, 0);
+  }
 }
 
-WEBVIEW_API void
-	webview_window_set_always_on_top(struct webview *w, int on)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.always_on_top = on;
-	webview_apply_topmost(w);
+WEBVIEW_API void webview_window_set_always_on_top(struct webview *w, int on) {
+  if (w == NULL) { return; }
+  w->window.always_on_top = on;
+  webview_apply_topmost(w);
 }
 
-WEBVIEW_API void
-	webview_window_set_click_through(struct webview *w, int on)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.click_through = on;
-	webview_apply_click_through(w);
+WEBVIEW_API void webview_window_set_click_through(struct webview *w, int on) {
+  if (w == NULL) { return; }
+  w->window.click_through = on;
+  webview_apply_click_through(w);
 }
 
-WEBVIEW_API void
-	webview_window_set_taskbar(struct webview *w, int shown)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.hide_from_taskbar = shown ? 0 : 1;
-	webview_apply_taskbar(w);
+WEBVIEW_API void webview_window_set_taskbar(struct webview *w, int shown) {
+  if (w == NULL) { return; }
+  w->window.hide_from_taskbar = shown ? 0 : 1;
+  webview_apply_taskbar(w);
 }
 
 /* 0..255. 255 is fully opaque. This is uniform window opacity, which is a
    different thing from w.window.transparent: it fades the whole window,
    including anything the page painted solid. */
-WEBVIEW_API void
-	webview_window_set_opacity(struct webview *w, int opacity)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.opacity = opacity;
-	webview_apply_opacity(w);
+WEBVIEW_API void webview_window_set_opacity(struct webview *w, int opacity) {
+  if (w == NULL) { return; }
+  w->window.opacity = opacity;
+  webview_apply_opacity(w);
 }
 
-WEBVIEW_API void
-	webview_window_set_transparent(struct webview *w, int mode)
-{
-	if (w == NULL)
-		return ;
-
-	w->window.transparent = mode;
-
-	/* A frameless window is built differently in the glass modes (frame kept
-     and hidden, see WV_GLASS.INL). Rebuild it when that changes - frame
+WEBVIEW_API void webview_window_set_transparent(struct webview *w, int mode) {
+  if (w == NULL) { return; }
+  w->window.transparent = mode;
+  /* A frameless window is built differently in the glass modes (frame kept
+     and hidden, see wv_glass.inl). Rebuild it when that changes - frame
      first, then the transparency, the same order as the frameless toggle. */
-	if (
-		w->window.frameless &&
-		(webview_mode_is_glass(mode) != w->priv.hidden_frame)
-	)
-	{
-		webview_set_frameless(w, 1);
-		webview_repaint_frame(w, 1);
-	}
-
-	webview_window_transparency(w, mode);
+  if (w->window.frameless &&
+      (webview_mode_is_glass(mode) != w->priv.hidden_frame)) {
+    webview_set_frameless(w, 1);
+    webview_repaint_frame(w, 1);
+  }
+  webview_window_transparency(w, mode);
 }
 
 /* Put the whole transparency stack back the robust way: rebuild the window
    surface first, then re-apply - the same sequence the frameless toggle
    uses. For after you changed something DWM only reads when the surface is
    built, such as webview_glass_tuning() or webview_set_glass_dark(). */
-WEBVIEW_API void
-	webview_window_refresh_transparency(struct webview *w)
-{
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
-
-	webview_repaint_frame(w, 1);
-	webview_refresh_transparency(w);
+WEBVIEW_API void webview_window_refresh_transparency(struct webview *w) {
+  if ((w == NULL) || (w->priv.hwnd == NULL)) { return; }
+  webview_repaint_frame(w, 1);
+  webview_refresh_transparency(w);
 }
 
-WEBVIEW_API void
-	webview_window_center(struct webview *w)
-{
-	if (w == NULL)
-		return ;
+WEBVIEW_API void webview_window_center(struct webview *w) {
+  if (w == NULL) { return; }
+  webview_apply_center(w);
+}
 
-	webview_apply_center(w);
+/* ------------------------------------------------- what a title bar does
+ *
+ * A window without a frame has nothing to grab. The page sends its
+ * mousedown to C, and C presses the caption or the border the window does
+ * not have: Windows runs its own move or size loop from there, so snap,
+ * shake and moves between monitors all keep working. */
+static void webview_press_frame(struct webview *w, int hit) {
+  POINT cursor;
+  int button = GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON;
+  if ((w == NULL) || (w->priv.hwnd == NULL) ||
+      !(GetAsyncKeyState(button) & 0x8000)) {
+    return; /* already let go - nothing to drag */
+  }
+  GetCursorPos(&cursor);
+  ReleaseCapture(); /* the browser holds the mouse; give it to the frame */
+  SendMessage(w->priv.hwnd, WM_NCLBUTTONDOWN, (WPARAM)hit,
+              MAKELPARAM(cursor.x, cursor.y));
+}
+
+static void webview_press_dispatched(struct webview *w, void *arg) {
+  webview_press_frame(w, (int)(INT_PTR)arg);
+}
+
+/* Windows does not come back from its loop until the button is up, so it is
+   entered from the message loop, never from inside a browser callback. */
+WEBVIEW_API void webview_window_begin_move(struct webview *w) {
+  if ((w != NULL) && (w->priv.hwnd != NULL)) {
+    webview_dispatch(w, &webview_press_dispatched, (void *)(INT_PTR)HTCAPTION);
+  }
+}
+
+WEBVIEW_API void webview_window_begin_resize(struct webview *w, int edges) {
+  int hit;
+  int left = (edges & WEBVIEW_EDGE_LEFT) != 0;
+  int right = (edges & WEBVIEW_EDGE_RIGHT) != 0;
+  if (edges & WEBVIEW_EDGE_TOP) {
+    hit = left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
+  } else if (edges & WEBVIEW_EDGE_BOTTOM) {
+    hit = left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
+  } else if (left || right) {
+    hit = left ? HTLEFT : HTRIGHT;
+  } else {
+    return;
+  }
+  if ((w != NULL) && (w->priv.hwnd != NULL)) {
+    webview_dispatch(w, &webview_press_dispatched, (void *)(INT_PTR)hit);
+  }
+}
+
+WEBVIEW_API void webview_window_minimize(struct webview *w) {
+  if (w == NULL) { return; }
+  ShowWindow(w->priv.hwnd, SW_MINIMIZE);
+}
+
+WEBVIEW_API void webview_window_maximize(struct webview *w, int on) {
+  if (w == NULL) { return; }
+  ShowWindow(w->priv.hwnd, on ? SW_MAXIMIZE : SW_RESTORE);
+}
+
+WEBVIEW_API int webview_window_is_maximized(struct webview *w) {
+  return (w != NULL) && (w->priv.hwnd != NULL) && IsZoomed(w->priv.hwnd);
+}
+
+WEBVIEW_API void *webview_window_handle(struct webview *w) {
+  return (w != NULL) ? (void *)w->priv.hwnd : NULL;
+}
+
+/* ------------------------------------------------------------ the desktop */
+
+WEBVIEW_API int webview_open_external(const char *url) {
+  WCHAR *wide;
+  INT_PTR r;
+  if ((url == NULL) || (url[0] == '\0')) {
+    return -1;
+  }
+  wide = webview_to_utf16(url);
+  if (wide == NULL) {
+    return -1;
+  }
+  r = (INT_PTR)ShellExecuteW(NULL, L"open", wide, NULL, NULL, SW_SHOWNORMAL);
+  GlobalFree(wide);
+  return (r > 32) ? 0 : -1;
+}
+
+/* The "Choose your app mode" setting, Windows 10 and newer. */
+WEBVIEW_API int webview_system_dark(void) {
+  DWORD light = 1;
+  DWORD size = sizeof(light);
+  return (webview_reg_read(HKEY_CURRENT_USER,
+                           "Software\\Microsoft\\Windows\\CurrentVersion\\"
+                           "Themes\\Personalize",
+                           "AppsUseLightTheme", REG_DWORD, &light,
+                           &size) == ERROR_SUCCESS) &&
+         (light == 0);
 }
 
 /* How many times to re-apply transparency after the page comes up, and how
@@ -628,73 +568,65 @@ WEBVIEW_API void
 #define WEBVIEW_TRANSPARENCY_TRIES 6
 #define WEBVIEW_TRANSPARENCY_DELAY 120
 
-static int	webview_transparency_tries = 0;
+static int webview_transparency_tries = 0;
 
 /* Called from WM_TIMER. Returns 1 while it still wants to be called again. */
-static int
-	webview_retry_transparency(struct webview *w)
-{
-	if ((w == NULL) || (w->priv.hwnd == NULL) || !w->window.transparent)
-		return (0);
-
-	webview_repaint_frame(w, 0); /* nothing stale yet - do not paint */
-	webview_refresh_transparency(w);
-	webview_transparency_tries++;
-	return ((webview_transparency_tries < WEBVIEW_TRANSPARENCY_TRIES) ? 1 : 0);
+static int webview_retry_transparency(struct webview *w) {
+  if ((w == NULL) || (w->priv.hwnd == NULL) || !w->window.transparent) {
+    return 0;
+  }
+  webview_repaint_frame(w, 0); /* nothing stale yet - do not paint */
+  webview_refresh_transparency(w);
+  webview_transparency_tries++;
+  return (webview_transparency_tries < WEBVIEW_TRANSPARENCY_TRIES) ? 1 : 0;
 }
 
 /* ------------------------------------------------------------ apply it all */
 
 /* Everything that does not need the browser. Runs at the end of
    webview_init(), before the window is shown, so there is no flicker. */
-static void
-	webview_apply_window_options(struct webview *w)
-{
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
-
-	if (w->window.frameless)
-		webview_set_frameless(w, 1);
-
-	if (w->window.always_on_top)
-		webview_apply_topmost(w);
-
-	if (w->window.hide_from_taskbar)
-		webview_apply_taskbar(w);
-
-	if (w->window.click_through)
-		webview_apply_click_through(w);
-
-	if (w->window.center)
-		webview_apply_center(w);
-
-	if (w->window.maximized)
-		ShowWindow(w->priv.hwnd, SW_MAXIMIZE);
-
-	if (w->window.fullscreen)
-		webview_set_fullscreen(w, 1);
-
-	webview_apply_opacity(w);
-
-	if (w->window.corner_radius != 0)
-		webview_apply_corners(w);
+static void webview_apply_window_options(struct webview *w) {
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  if (w->window.frameless) {
+    webview_set_frameless(w, 1);
+  }
+  if (w->window.always_on_top) {
+    webview_apply_topmost(w);
+  }
+  if (w->window.hide_from_taskbar) {
+    webview_apply_taskbar(w);
+  }
+  if (w->window.click_through) {
+    webview_apply_click_through(w);
+  }
+  if (w->window.center) {
+    webview_apply_center(w);
+  }
+  if (w->window.maximized) {
+    ShowWindow(w->priv.hwnd, SW_MAXIMIZE);
+  }
+  if (w->window.fullscreen) {
+    webview_set_fullscreen(w, 1);
+  }
+  webview_apply_opacity(w);
+  if (w->window.corner_radius != 0) {
+    webview_apply_corners(w);
+  }
 }
 
 /* The browser-side half. Called once the page reports that it is up, which
    is the timing transparency needs - see TRANSPARENCY.md. */
-static void
-	webview_apply_page_options(struct webview *w)
-{
-	if ((w == NULL) || (w->priv.hwnd == NULL))
-		return ;
-
-	/* The page is up. Everything that must not run before that point keys off
+static void webview_apply_page_options(struct webview *w) {
+  if ((w == NULL) || (w->priv.hwnd == NULL)) {
+    return;
+  }
+  /* The page is up. Everything that must not run before that point keys off
      this - see webview_erase_transparent. */
-	w->window.webview_loaded = 1;
-
-	if (w->window.transparent)
-	{
-		/* The frame nudge first, then the transparency - the same order the
+  w->window.webview_loaded = 1;
+  if (w->window.transparent) {
+    /* The frame nudge first, then the transparency - the same order the
        frameless toggle uses, and that order matters.
        DWM does not always honour a blur-behind alpha region on a window
        whose surface it has already settled on: the call succeeds, the alpha
@@ -703,15 +635,11 @@ static void
        Toggling the frame used to fix it by hand, because the frame change
        rebuilt the surface and transparency was re-applied afterwards. So do
        the rebuild here too. It is a one pixel resize; nobody sees it. */
-		webview_repaint_frame(w, 0); /* nothing stale yet - do not paint */
-		webview_refresh_transparency(w);
-		/* ...and again shortly, a few times. See webview_retry_transparency. */
-		webview_transparency_tries = 0;
-		SetTimer(
-			w->priv.hwnd,
-			WEBVIEW_TRANSPARENCY_TIMER,
-			WEBVIEW_TRANSPARENCY_DELAY,
-			NULL
-		);
-	}
+    webview_repaint_frame(w, 0); /* nothing stale yet - do not paint */
+    webview_refresh_transparency(w);
+    /* ...and again shortly, a few times. See webview_retry_transparency. */
+    webview_transparency_tries = 0;
+    SetTimer(w->priv.hwnd, WEBVIEW_TRANSPARENCY_TIMER,
+             WEBVIEW_TRANSPARENCY_DELAY, NULL);
+  }
 }

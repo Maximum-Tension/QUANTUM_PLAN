@@ -1,20 +1,11 @@
 /* SCOPE's resources, paths relative to SCOPE\RESOURCES\.
  *
- *   windres -DWV_ARCH_X64 app.rc -o app.res.o     (drop the -D for x86)
+ *   windres app.rc -o app.res.o
  *
  * 1 ICON          the window icon, also the one Explorer shows.
  * 1 24            RT_MANIFEST: per monitor DPI, common controls v6, UTF-8.
- * WEBVIEW2LOADER  the loader dll (-DWEBVIEW2_EMBED_LOADER=1).
  */
 
 1 ICON "app.ico"
 
 1 24 "app.manifest"
-
-#ifndef WV_NO_LOADER_RESOURCE
-#ifdef WV_ARCH_X64
-WEBVIEW2LOADER RCDATA "../../WEBVIEW/ms.webview2/x64/WebView2Loader.dll"
-#else
-WEBVIEW2LOADER RCDATA "../../WEBVIEW/ms.webview2/x86/WebView2Loader.dll"
-#endif
-#endif

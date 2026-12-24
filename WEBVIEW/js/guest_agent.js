@@ -1128,16 +1128,39 @@
    * fixed html::before inside the root, which then fades with everything.
    * The background is re-read whenever the page might change it. */
   var look = (function () {
-    var sheet = null;
+    var sheet = null; /* a style sheet the page does not see */
+    var tag = null;   /* ...or a <style>, where there is no such thing */
     var state = { opacity: 1, mode: 0 };
     var watching = false;
     var scheduled = false;
 
+    function put(css) {
+      if (!sheet && !tag) {
+        if (!css) return;
+        try { sheet = new CSSStyleSheet(); } catch (e) { /* before Safari 16.4 */
+          tag = document.createElement('style');
+        }
+      }
+      if (tag) {
+        tag.textContent = css;
+        if (!tag.isConnected) {
+          (document.head || document.documentElement).appendChild(tag);
+        }
+        return;
+      }
+      sheet.replaceSync(css);
+      sheet.disabled = false;
+      if (document.adoptedStyleSheets.indexOf(sheet) < 0) {
+        document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
+      }
+    }
+
     /* the page's own canvas background, with ours switched off to read it */
     function pageBackground() {
       if (!document.documentElement) return '';
-      var was = sheet ? sheet.disabled : true;
-      if (sheet) sheet.disabled = true;
+      var ours = sheet || (tag && tag.sheet);
+      var was = ours ? ours.disabled : true;
+      if (ours) ours.disabled = true;
       function bg(el) {
         if (!el) return '';
         var cs = getCS(el);
@@ -1145,7 +1168,7 @@
                 cs.backgroundImage !== 'none') ? cs.background : '';
       }
       var out = bg(document.documentElement) || bg(document.body);
-      if (sheet) sheet.disabled = was;
+      if (ours) ours.disabled = was;
       return out;
     }
 
@@ -1166,15 +1189,7 @@
                  'background:' + bg + '!important}';
         }
       }
-      if (!sheet) {
-        if (!css) return;
-        try { sheet = new CSSStyleSheet(); } catch (e) { return; }
-      }
-      sheet.replaceSync(css);
-      sheet.disabled = false;
-      if (document.adoptedStyleSheets.indexOf(sheet) < 0) {
-        document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sheet]);
-      }
+      put(css);
     }
     function later() {
       if (scheduled) return;

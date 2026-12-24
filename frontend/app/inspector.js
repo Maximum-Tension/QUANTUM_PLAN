@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1067,6 +1067,10 @@ function
 					"click",
 					function()
 					{
+						/* FROM THE OBJECT WINDOW: IT CLOSES, THE CABLE IS ON THE MAP */
+						if (object_window.stack && modal_is_open())
+							modal_close();
+
 						if (user.map.id !== app.map_id)
 							map_show(user.map.id);
 
@@ -3553,7 +3557,17 @@ function
 	left.appendChild(object_card(object, true));
 	left.appendChild(actions_card(object));
 
-	[history_card(object)].forEach(function(node) { if (node) left.appendChild(node); });
+	/* A PART OR A PROGRAM INSIDE ANOTHER ONE: ONLY WHEN IT HAS PORTS */
+	[
+		!object.parent || ports_of(object).length || (object.ports_off || []).length ? ports_card(object) : null,
+		history_card(object)
+	].forEach(
+		function(node)
+		{
+			if (node)
+				left.appendChild(node);
+		}
+	);
 
 	const	fields = card(t(841));
 

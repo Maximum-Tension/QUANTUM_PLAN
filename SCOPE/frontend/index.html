@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/23      |#-->
+<!--#|    Update | 2026/12/24      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en" class="scope">
@@ -35,6 +35,44 @@
 html.scope body
 {
 	background: var(--solid);
+}
+
+/*
+** QUANTUM PLAN HIDES WINDOWS' SCROLL BARS AND DRAWS ITS OWN (ITS CURSOR IS DRAWN
+** TOO). HERE THE CURSOR IS WINDOWS', SO THE REAL ONE IS SHOWN, IN OUR LOOK: A
+** LIST THAT GOES ON SAYS SO.
+*/
+html.scope *
+{
+	scrollbar-width: auto;
+}
+
+html.scope ::-webkit-scrollbar
+{
+	width: 16px;
+	display: block;
+}
+
+html.scope ::-webkit-scrollbar-thumb
+{
+	border: 5px solid transparent;
+	min-height: 40px;
+	border-radius: 8px;
+	background-clip: padding-box;
+	background-color: rgba(var(--ink), 0.28);
+}
+
+html.scope ::-webkit-scrollbar-thumb:hover,
+html.scope ::-webkit-scrollbar-thumb:active
+{
+	background-color: rgba(var(--ink), 0.5);
+}
+
+/* THE WINDOW HAS NO GLASS EDGE HERE: THE DIM GOES TO ITS SIDES */
+html.scope .modal_layer
+{
+	inset: 0;
+	border-radius: 0;
 }
 
 .scope_page
@@ -66,13 +104,28 @@ html.scope body
 	font-weight: 400;
 }
 
+/* ITS SCROLL BAR STANDS IN THE PAGE'S MARGIN, SO THE ROWS KEEP THEIR WIDTH */
 .scope_list
 {
 	gap: 6px;
 	flex: 1;
 	display: flex;
 	overflow: auto;
+	min-height: 0;
+	margin-right: -21px;
+	padding-right: 5px;
 	flex-direction: column;
+	scrollbar-gutter: stable;
+}
+
+.scope_list > *
+{
+	flex: none;
+}
+
+.scope_list > .scope_wait
+{
+	margin: auto;
 }
 
 .scope_row

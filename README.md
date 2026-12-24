@@ -246,7 +246,7 @@ A **Quantum Plan object** is `NAME.png`, a picture of its icon with the object i
 
 ## One Object Alone
 
-**An object file opens without a project**: drop `NAME.png` on the start screen or on `QUANTUM_PLAN.exe`, or pick it with **Open a project**. Its window becomes the whole app, and everything in it works: fields, parts, photos, the service log, **Export as**. `CTRL` + `S` writes it back into the same file. The way out is the **log out** button at the top. (Dropped on an open project, the same file comes into that project.)
+**An object file opens without a project**: drop `NAME.png` on the start screen or on `QUANTUM_PLAN.exe`, or pick it with **Open a project**. Its window becomes the whole app, and everything in it works: fields, parts, ports, photos, the service log, **Export as**, and `CTRL` + `Z` / `CTRL` + `Y`. `CTRL` + `S` writes it back into the same file. The way out is the **log out** button at the top. (Dropped on an open project, the same file comes into that project.)
 
 ## Search
 
@@ -529,8 +529,8 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `frontend/js/JS.js`      | My JS framework                                                      |
 | `TOOLS/html2c.c`         | Turns the page's files into C strings                                |
 | `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array                               |
-| `RESOURCES/`             | Icon, manifest, version details, the WebView2 loader                 |
-| `WEBVIEW/`               | webview-c, as USRMNGR uses it                                        |
+| `RESOURCES/`             | Icon, manifest, version details                                      |
+| `WEBVIEW/`               | webview-c, its Windows files                                         |
 | `MAKE.bat`, `MAKE32.bat` | Build the 64-bit and the 32-bit exe                                  |
 
 ---
@@ -539,15 +539,12 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 
 **QUANTUM_PLAN is MIT licensed** (see [`LICENSE`](LICENSE)). The parts it carries keep their own licenses:
 
-| Part                         | Where                                      | License                                              |
-| ---------------------------- | ------------------------------------------ | ---------------------------------------------------- |
-| webview-c                    | `WEBVIEW/`                                 | MIT (`WEBVIEW/LICENSE`)                              |
-| MemoryModule (Joachim Bauch) | `WEBVIEW/MemoryModule.c`, `MEMORYMODULE.H` | MPL 2.0                                              |
-| WebView2 SDK and loader      | `WEBVIEW/ms.webview2/`                     | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
+| Part                 | Where                  | License                                              |
+| -------------------- | ---------------------- | ---------------------------------------------------- |
+| webview-c            | `WEBVIEW/`             | MIT (`WEBVIEW/LICENSE`)                              |
+| WebView2 SDK headers | `WEBVIEW/ms.webview2/` | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
 
-> **`QUANTUM_PLAN.exe` contains Microsoft's `WebView2Loader.dll`.** Its license asks for this notice:
->
-> Copyright (C) Microsoft Corporation. All rights reserved. Redistribution and use in source and binary forms, with or without modification, are permitted provided that the conditions in `WEBVIEW/ms.webview2/LICENSE` are met. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED.
+**No Microsoft file is in the exe**: webview-c finds the PC's WebView2 and starts it by itself, without `WebView2Loader.dll`.
 
 ---
 

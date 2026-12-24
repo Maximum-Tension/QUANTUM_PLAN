@@ -1,6 +1,6 @@
 /* The library's app.rc, with its paths made relative to RESOURCES\.
  *
- *   windres -DWV_ARCH_X64 app.rc -o app.res.o     (drop the -D for x86)
+ *   windres app.rc -o app.res.o
  *
  * 1 ICON        the window icon. Any id works: the library takes the first
  *               icon group in the exe, which is also the one Explorer shows.
@@ -9,8 +9,6 @@
  *               asks for it with app.icon).
  * PROJECT_PNG   project.png, the picture of a project file that has no
  *               icon of its own.
- * WEBVIEW2LOADER  the loader dll, used when built with
- *               -DWEBVIEW2_EMBED_LOADER=1 or -DWEBVIEW2_MEMORY_MODULE=1.
  */
 
 1 ICON "app.ico"
@@ -20,13 +18,3 @@
 ICON_PNG RCDATA "icon.png"
 
 PROJECT_PNG RCDATA "project.png"
-
-/* Skipped when building with LOADER=array, where the dll comes from a C
-   array instead and this resource would only duplicate it. */
-#ifndef WV_NO_LOADER_RESOURCE
-#ifdef WV_ARCH_X64
-WEBVIEW2LOADER RCDATA "../WEBVIEW/ms.webview2/x64/WebView2Loader.dll"
-#else
-WEBVIEW2LOADER RCDATA "../WEBVIEW/ms.webview2/x86/WebView2Loader.dll"
-#endif
-#endif

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -511,7 +511,7 @@ const	lang_table = {
 
 		1330: "The map of your IT: every device, cable, port and password of the factory, on maps you draw yourself, in one file.",
 		1331: "Open source, under the MIT license.",
-		1332: "Built with webview-c and the Microsoft Edge WebView2 loader. Cursors from Visual Universe.",
+		1332: "Built with webview-c, on Microsoft Edge WebView2. Cursors from Visual Universe.",
 		1333: "Source code on GitHub",
 		1334: "Help:",
 		1340: "Remove from the list (the file stays)",
@@ -1295,7 +1295,7 @@ const	lang_table = {
 
 		1330: "BT'nizin haritası: fabrikanın her cihazı, kablosu, portu ve şifresi, kendi çizdiğiniz haritalarda, tek bir dosyada.",
 		1331: "Açık kaynak, MIT lisansıyla.",
-		1332: "webview-c ve Microsoft Edge WebView2 yükleyicisi ile yapıldı. İmleçler Visual Universe'ten.",
+		1332: "webview-c ile, Microsoft Edge WebView2 üzerinde yapıldı. İmleçler Visual Universe'ten.",
 		1333: "GitHub'da kaynak kodu",
 		1334: "Yardım:",
 		1340: "Listeden kaldır (dosya kalır)",

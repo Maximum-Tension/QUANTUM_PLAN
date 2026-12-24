@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -364,6 +364,19 @@ function
 	if (key === "Delete" && app.doc && !typing(event) && photos_pick_delete(ctrl))
 	{
 		event.preventDefault();
+		return ;
+	}
+
+	/* ONE OBJECT ALONE: ITS WINDOW IS ALWAYS OPEN, SO ITS STEPS GO BACK FROM IN IT */
+	if (ctrl && (key === "z" || key === "y") && app.viewer && !typing(event) && !app.pe && modal_layer.querySelector(".object_modal"))
+	{
+		event.preventDefault();
+
+		if (key === "y" || event.shiftKey)
+			redo();
+		else
+			undo();
+
 		return ;
 	}
 

@@ -1546,10 +1546,19 @@
      when mounted without a shadow root. */
   function filterCSS(css, prefix, fontsOnly) {
     var sheet;
+    css = String(css || '').replace(/@import[^;]*;?/gi, '');
     try {
       sheet = new CSSStyleSheet();
-      sheet.replaceSync(String(css || '').replace(/@import[^;]*;?/gi, ''));
-    } catch (e) { return ''; }
+      sheet.replaceSync(css);
+    } catch (e) { /* before Safari 16.4: read by a <style> that styles nothing */
+      var tag = document.createElement('style');
+      tag.media = 'not all';
+      tag.textContent = css;
+      (document.head || document.documentElement).appendChild(tag);
+      sheet = tag.sheet;
+      tag.remove();
+      if (!sheet) return '';
+    }
     var ok = /^[a-z][a-z0-9]{1,15}$/i.test(prefix || '');
     var out = [];
     for (var i = 0; i < sheet.cssRules.length; i++) {

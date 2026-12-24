@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -89,6 +89,9 @@
 /* **************************** [^] INCLUDES [^] **************************** */
 
 /* **************************** [v] GLOBALS [v] ***************************** */
+#define SCOPE_WIDTH 580 /* THE WINDOW'S INSIDE, ON A SCREEN AT 100% */
+#define SCOPE_HEIGHT 480
+
 static struct webview	G_WINDOW;
 
 typedef char	*(*T_SCOPE_COMMAND)(wv_value *);
@@ -328,6 +331,28 @@ static char *
 	return (PAGE);
 }
 
+/* PIXELS AT 100% AS THIS PC'S SCREEN SHOWS THEM (125%, 150% ...) */
+static int
+	LOCALFUNCTION__SCALE(int PIXELS)
+{
+	HDC	SCREEN;
+	int	DPI;
+
+	DPI = 96;
+	SCREEN = GetDC(NULL);
+
+	if (SCREEN != NULL)
+	{
+		DPI = GetDeviceCaps(SCREEN, LOGPIXELSX);
+		ReleaseDC(NULL, SCREEN);
+	}
+
+	if (DPI < 96)
+		DPI = 96;
+
+	return (MulDiv(PIXELS, DPI, 96));
+}
+
 int
 	main(void)
 {
@@ -338,8 +363,8 @@ int
 	webview_set_backend_policy(WEBVIEW_BACKEND_WEBVIEW2);
 	memset(&G_WINDOW, 0, sizeof(G_WINDOW));
 	G_WINDOW.title = "Quantum Plan Scope";
-	G_WINDOW.width = 1100;
-	G_WINDOW.height = 760;
+	G_WINDOW.width = LOCALFUNCTION__SCALE(SCOPE_WIDTH);
+	G_WINDOW.height = LOCALFUNCTION__SCALE(SCOPE_HEIGHT);
 	G_WINDOW.resizable = 1;
 	G_WINDOW.window.center = 1;
 	G_WINDOW.browser.accelerator_keys = WEBVIEW_OFF;
