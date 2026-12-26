@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/23 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -27,6 +27,10 @@
 |*| - VGA, HDMI, DISPLAYPORT, DVI, SERIAL, AUDIO: THE BIOS' OWN LIST (SMBIOS |*|
 |*|   TYPE 8). WITHOUT PICTURE SOCKETS IN IT, THE GRAPHICS DRIVER SAYS WHICH |*|
 |*|   KINDS THERE ARE (HOW MANY IT DOES NOT SAY RELIABLY).                   |*|
+|*|                                                                          |*|
+|*| A LAPTOP IS SPECIAL: ITS CAMERA, BLUETOOTH AND CARD READER SIT ON USB    |*|
+|*| PORTS THE BOARD OFTEN CALLS SOCKETS, AND THE DISPLAYPORT ITS DRIVER      |*|
+|*| KNOWS IS THE ONE THAT GOES OUT OF ITS USB-C. NEITHER IS COUNTED.         |*|
 |*|                                                                          |*|
 |*| A BIOS LIST CAN BE WRONG, SO EVERY COUNT SAYS WHERE IT IS FROM AND CAN   |*|
 |*| BE CHANGED IN SCOPE BEFORE IT IS SAVED.                                  |*|
@@ -59,6 +63,15 @@
 /******* "^^^^^^^^^^^^"
  * typedef	HDEVINFO;
  * HDEVINFO	SetupDiGetClassDevsW(const GUID *, PCWSTR, HWND, DWORD);
+ * BOOL		SetupDiEnumDeviceInfo(HDEVINFO, DWORD, SP_DEVINFO_DATA *);
+ * BOOL		SetupDiGetDeviceInstanceIdW(
+ * 	HDEVINFO, SP_DEVINFO_DATA *, PWSTR, DWORD, DWORD *
+ * );
+ */
+#include <stdarg.h>
+/******* "^^^^^^^^"
+ * #define va_start(LIST, LAST)
+ * #define va_end(LIST)
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
@@ -75,6 +88,9 @@
 #define PORTS_RJ11 9
 #define PORTS_KINDS 10
 
+#define PORTS_MAX_USB 64 /* USB DEVICES WE REMEMBER */
+#define PORTS_MAX_NOTES 7000 /* LETTERS OF "WHAT SCOPE SAW" */
+
 /* QUANTUM PLAN'S NAMES FOR THEM (CONNECTORS IN CORE.JS) */
 static const char	*G_PORTS_NAMES[PORTS_KINDS] = {
 	"usb_a",
@@ -89,28 +105,70 @@ static const char	*G_PORTS_NAMES[PORTS_KINDS] = {
 	"rj11"
 };
 
+/* A DEVICE IN ONE OF THE PC'S OWN USB PORTS, AND IF A PERSON CAN REACH THAT */
+typedef struct S_PORTS_USB
+{
+	unsigned	VENDOR;
+	unsigned	PRODUCT;
+	int			REACHED;
+}	S_PORTS_USB;
+
 /* THE ANSWER: HOW MANY OF EACH (-1: NOT KNOWN), AND WHO SAID IT */
 typedef struct S_PORTS
 {
 	int			COUNT[PORTS_KINDS];
-	const char	*FROM[PORTS_KINDS]; /* "windows", "bios", "driver", "guess" */
+	const char	*FROM[PORTS_KINDS]; /* "windows", "bios", "driver" ... */
+	S_PORTS_USB	USB[PORTS_MAX_USB];
+	int			USB_COUNT;
+	char		NOTES[PORTS_MAX_NOTES]; /* WHAT EACH SOURCE SAID, TO READ */
 }	S_PORTS;
+
+/* WHAT A USB DEVICE IS, AS WINDOWS FILES IT ("Bluetooth", "Camera") */
+typedef struct S_PORTS_CLASS
+{
+	char	ID[24]; /* "VID_0BDA&PID_0129" */
+	char	CLASS[32];
+	char	NAME[72];
+}	S_PORTS_CLASS;
 
 /* WHAT EACH SOURCE FOUND, BEFORE THEY ARE PUT TOGETHER */
 typedef struct S_PORTS_SEEN
 {
-	int	BIOS[PORTS_KINDS];
-	int	BIOS_LISTED; /* SOCKETS ON THE OUTSIDE IN THE BIOS' LIST (0: NO LIST) */
-	int	USB_A;
-	int	USB_C;
-	int	USB_HUBS; /* THE PC'S OWN HUBS THAT ANSWERED */
-	int	USB_HIDDEN; /* PORTS THE BOARD SAYS NOBODY CAN REACH */
-	int	DRIVER[PORTS_KINDS]; /* THE GRAPHICS DRIVER'S OUTPUTS */
-	int	NETWORK;
-	int	SOUND;
-	int	SERIAL;
-	int	IN_USE[PORTS_KINDS]; /* MONITORS CONNECTED NOW: AT LEAST THAT MANY */
+	S_PORTS			*RESULT; /* ITS NOTES AND USB LIST ARE WRITTEN ON THE WAY */
+	S_PORTS_CLASS	CLASSES[PORTS_MAX_USB];
+	int				CLASS_COUNT;
+	int				LAPTOP;
+	int				BIOS[PORTS_KINDS];
+	int				BIOS_LISTED; /* SOCKETS OUTSIDE IN ITS LIST (0: NO LIST) */
+	int				USB_A;
+	int				USB_C;
+	int				USB_HUBS; /* THE PC'S OWN HUBS THAT ANSWERED */
+	int				USB_HIDDEN; /* PORTS THE BOARD SAYS NOBODY CAN REACH */
+	int				USB_FAST; /* USB-A SOCKETS WITH A USB 3 HALF */
+	int				USB_SLOW; /* EMPTY ONES WITHOUT IT: MAYBE NO SOCKET */
+	int				CAMERAS;
+	int				DRIVER[PORTS_KINDS]; /* THE GRAPHICS DRIVER'S OUTPUTS */
+	int				NETWORK;
+	int				SOUND;
+	int				SERIAL;
+	int				IN_USE[PORTS_KINDS]; /* MONITORS CONNECTED NOW */
 }	S_PORTS_SEEN;
+
+/* ONE MORE LINE OF "WHAT SCOPE SAW" (IT CAN BE COPIED WHEN A COUNT IS WRONG) */
+static void
+	LOCALFUNCTION__PORTS_NOTE(S_PORTS *RESULT, const char *FORMAT, ...)
+{
+	const size_t	USED = strlen(RESULT->NOTES);
+	va_list			LIST;
+
+	if (USED + 200 > PORTS_MAX_NOTES)
+		return ;
+
+	va_start(LIST, FORMAT);
+	vsnprintf(RESULT->NOTES + USED, PORTS_MAX_NOTES - USED, FORMAT, LIST);
+	va_end(LIST);
+	RESULT->NOTES[PORTS_MAX_NOTES - 1] = '\0';
+}
 /* ***************************** [^] KINDS [^] ****************************** */
 
 /* ****************************** [v] BIOS [v] ****************************** *\
@@ -211,6 +269,15 @@ static int
 	return (-1);
 }
 
+static const char *
+	LOCALFUNCTION__PORTS_NAME(int KIND)
+{
+	if ((KIND < 0) || (KIND >= PORTS_KINDS))
+		return ("-");
+
+	return (G_PORTS_NAMES[KIND]);
+}
+
 /* READS THE ENTRIES (WITHOUT WINDOWS' 8 BYTES IN FRONT) INTO SEEN */
 static void
 	LOCALFUNCTION__PORTS_BIOS_READ(
@@ -263,6 +330,15 @@ static void
 			{
 				SEEN->BIOS_LISTED++;
 				KIND = LOCALFUNCTION__PORTS_BIOS_KIND(ONE[7], ONE[8], NAME);
+				LOCALFUNCTION__PORTS_NOTE(
+					SEEN->RESULT,
+					"bios: \"%.40s\" / \"%.40s\" plug %u use %u -> %s\n",
+					OUTSIDE,
+					INSIDE,
+					(unsigned)ONE[7],
+					(unsigned)ONE[8],
+					LOCALFUNCTION__PORTS_NAME(KIND)
+				);
 
 				if (KIND >= 0)
 					SEEN->BIOS[KIND]++;
@@ -280,6 +356,9 @@ static void
 
 	if (TEMPLATE)
 	{
+		LOCALFUNCTION__PORTS_NOTE(
+			SEEN->RESULT, "bios: AMI's example list, not used\n"
+		);
 		memset(SEEN->BIOS, 0, sizeof(SEEN->BIOS));
 		SEEN->BIOS_LISTED = 0;
 	}
@@ -342,6 +421,8 @@ static void
 #define PORTS_ASK_SPEEDS PORTS_IOCTL(279) /* USB 2, USB 3 */
 #define PORTS_INTEL 0X8087 /* INTEL'S HUB INSIDE THE CHIPSET */
 
+static const char	*G_PORTS_FILLED[2] = {"empty", "in use"};
+
 static const GUID	G_PORTS_CONTROLLERS = {
 	0X3ABF6F2D, 0X71C4, 0X462A,
 	{0X8A, 0X92, 0X1E, 0X68, 0X61, 0XE6, 0XAF, 0X27}
@@ -358,7 +439,7 @@ typedef struct S_PORTS_NAME
 typedef struct S_PORTS_DEVICE
 {
 	ULONG	PORT;
-	BYTE	DESCRIPTOR[18]; /* BYTE 8, 9: THE MAKER */
+	BYTE	DESCRIPTOR[18]; /* BYTE 8, 9: THE MAKER, 10, 11: THE PRODUCT */
 	BYTE	CONFIGURATION;
 	BYTE	SPEED;
 	BYTE	IS_HUB;
@@ -417,6 +498,169 @@ static HANDLE
 	);
 }
 
+/* ONE OF A DEVICE'S TEXTS, INTO TEXT (EMPTY: IT HAS NONE) */
+static void
+	LOCALFUNCTION__PORTS_TEXT(
+		HDEVINFO LIST,
+		SP_DEVINFO_DATA *ONE,
+		DWORD WHICH,
+		char *TEXT,
+		size_t SIZE
+	)
+{
+	WCHAR	WIDE[256];
+	char	*UTF8;
+
+	TEXT[0] = '\0';
+	memset(WIDE, 0, sizeof(WIDE));
+
+	if (
+		!SetupDiGetDeviceRegistryPropertyW(
+			LIST, ONE, WHICH, NULL, (BYTE *)WIDE, sizeof(WIDE) - 2, NULL
+		)
+	)
+		return ;
+
+	UTF8 = WIDE_TO_UTF8(WIDE);
+	snprintf(TEXT, SIZE, "%s", TEXT_OR(UTF8, ""));
+	free(UTF8);
+}
+
+/* EVERY USB DEVICE THERE IS NOW, WITH THE KIND WINDOWS GIVES IT */
+static void
+	LOCALFUNCTION__PORTS_CLASSES(S_PORTS_SEEN *SEEN)
+{
+	HDEVINFO		LIST;
+	SP_DEVINFO_DATA	ONE;
+	S_PORTS_CLASS	*KEPT;
+	WCHAR			ID[256];
+	DWORD			AT;
+	unsigned		VENDOR;
+	unsigned		PRODUCT;
+
+	LIST = SetupDiGetClassDevsW(
+		NULL,
+		L"USB",
+		NULL,
+		DIGCF_ALLCLASSES | DIGCF_PRESENT
+	);
+
+	if (LIST == INVALID_HANDLE_VALUE)
+		return ;
+
+	ONE.cbSize = sizeof(ONE);
+
+	for (
+		AT = 0;
+		(SEEN->CLASS_COUNT < PORTS_MAX_USB) &&
+		SetupDiEnumDeviceInfo(LIST, AT, &ONE);
+		AT++
+	)
+	{
+		if (
+			!SetupDiGetDeviceInstanceIdW(LIST, &ONE, ID, 256, NULL) ||
+			(swscanf(ID, L"USB\\VID_%x&PID_%x", &VENDOR, &PRODUCT) != 2)
+		)
+			continue ;
+
+		KEPT = &SEEN->CLASSES[SEEN->CLASS_COUNT++];
+		snprintf(
+			KEPT->ID, sizeof(KEPT->ID), "VID_%04X&PID_%04X", VENDOR, PRODUCT
+		);
+		LOCALFUNCTION__PORTS_TEXT(
+			LIST, &ONE, SPDRP_CLASS, KEPT->CLASS, sizeof(KEPT->CLASS)
+		);
+		LOCALFUNCTION__PORTS_TEXT(
+			LIST, &ONE, SPDRP_FRIENDLYNAME, KEPT->NAME, sizeof(KEPT->NAME)
+		);
+
+		if (KEPT->NAME[0] == '\0')
+			LOCALFUNCTION__PORTS_TEXT(
+				LIST, &ONE, SPDRP_DEVICEDESC, KEPT->NAME, sizeof(KEPT->NAME)
+			);
+	}
+
+	SetupDiDestroyDeviceInfoList(LIST);
+}
+
+/*
+ * 1 = THIS IS A THING LAPTOPS HAVE BUILT IN: THE CAMERA (ONLY THE FIRST ONE, A
+ * SECOND WAS PLUGGED IN), BLUETOOTH, A FINGERPRINT OR CARD READER.
+ */
+static int
+	LOCALFUNCTION__PORTS_BUILT_IN(
+		S_PORTS_SEEN *SEEN,
+		unsigned VENDOR,
+		unsigned PRODUCT
+	)
+{
+	const S_PORTS_CLASS	*ONE;
+	char				ID[24];
+	int					AT;
+
+	snprintf(ID, sizeof(ID), "VID_%04X&PID_%04X", VENDOR, PRODUCT);
+
+	for (AT = 0; AT < SEEN->CLASS_COUNT; AT++)
+	{
+		ONE = &SEEN->CLASSES[AT];
+
+		if (strcmp(ONE->ID, ID) != 0)
+			continue ;
+
+		if (
+			(_stricmp(ONE->CLASS, "Camera") == 0) ||
+			(_stricmp(ONE->CLASS, "Image") == 0)
+		)
+			return (SEEN->CAMERAS++ == 0);
+
+		if (
+			(_stricmp(ONE->CLASS, "Bluetooth") == 0) ||
+			(_stricmp(ONE->CLASS, "Biometric") == 0) ||
+			(_stricmp(ONE->CLASS, "SmartCardReader") == 0) ||
+			(_stricmp(ONE->CLASS, "MTD") == 0) ||
+			LOCALFUNCTION__PORTS_HAS(ONE->NAME, "Card Reader") ||
+			LOCALFUNCTION__PORTS_HAS(ONE->NAME, "CardReader")
+		)
+			return (1);
+	}
+
+	return (0);
+}
+
+/* THE DEVICE IN A PORT: REMEMBERED FOR DRIVES.H, AND FOR THE NOTES */
+static void
+	LOCALFUNCTION__PORTS_REMEMBER(
+		S_PORTS_SEEN *SEEN,
+		unsigned VENDOR,
+		unsigned PRODUCT,
+		int REACHED
+	)
+{
+	S_PORTS_USB	*ONE;
+	char		ID[24];
+	int			AT;
+
+	if (SEEN->RESULT->USB_COUNT < PORTS_MAX_USB)
+	{
+		ONE = &SEEN->RESULT->USB[SEEN->RESULT->USB_COUNT++];
+		ONE->VENDOR = VENDOR;
+		ONE->PRODUCT = PRODUCT;
+		ONE->REACHED = REACHED;
+	}
+
+	snprintf(ID, sizeof(ID), "VID_%04X&PID_%04X", VENDOR, PRODUCT);
+
+	for (AT = 0; AT < SEEN->CLASS_COUNT; AT++)
+		if (strcmp(SEEN->CLASSES[AT].ID, ID) == 0)
+			LOCALFUNCTION__PORTS_NOTE(
+				SEEN->RESULT,
+				"      %s [%s] %s\n",
+				ID,
+				SEEN->CLASSES[AT].CLASS,
+				SEEN->CLASSES[AT].NAME
+			);
+}
+
 /*
  * COUNTS THE PORTS OF ONE OF THE PC'S OWN HUBS (NAME WITHOUT "\\.\"). A HUB IN
  * ONE OF ITS PORTS IS THE PC'S OWN TOO WHEN NOBODY CAN REACH THAT PORT, OR WHEN
@@ -435,8 +679,11 @@ static void
 	HANDLE			HUB;
 	ULONG			PORT;
 	ULONG			PORTS;
+	unsigned		VENDOR;
+	unsigned		PRODUCT;
 	int				REACHED;
 	int				OWN_HUB;
+	int				FILLED;
 
 	if ((NAME[0] == L'\0') || (DEPTH > 5))
 		return ;
@@ -458,6 +705,9 @@ static void
 
 	SEEN->USB_HUBS++;
 	PORTS = NODE[6]; /* bNumberOfPorts */
+	LOCALFUNCTION__PORTS_NOTE(
+		SEEN->RESULT, "usb: hub, %lu ports, %d deep\n", PORTS, DEPTH
+	);
 
 	for (PORT = 1; PORT <= PORTS; PORT++)
 	{
@@ -488,17 +738,24 @@ static void
 
 		memset(&DEVICE, 0, sizeof(DEVICE));
 		DEVICE.PORT = PORT;
-		OWN_HUB = 0;
+		FILLED = LOCALFUNCTION__PORTS_ASK(
+			HUB, PORTS_ASK_DEVICE, &DEVICE, sizeof(DEVICE)
+		) && (DEVICE.STATUS != 0);
+		VENDOR = DEVICE.DESCRIPTOR[8] | (DEVICE.DESCRIPTOR[9] << 8);
+		PRODUCT = DEVICE.DESCRIPTOR[10] | (DEVICE.DESCRIPTOR[11] << 8);
+		OWN_HUB = FILLED && DEVICE.IS_HUB &&
+			(!REACHED || (VENDOR == PORTS_INTEL));
+		LOCALFUNCTION__PORTS_NOTE(
+			SEEN->RESULT,
+			"  port %lu: flags %lu, usb 3 half %u, %s\n",
+			PORT,
+			SOCKET_OF.FLAGS,
+			(unsigned)SOCKET_OF.COMPANION_PORT,
+			G_PORTS_FILLED[FILLED]
+		);
 
-		if (
-			LOCALFUNCTION__PORTS_ASK(
-				HUB, PORTS_ASK_DEVICE, &DEVICE, sizeof(DEVICE)
-			) &&
-			DEVICE.IS_HUB
-		)
-			OWN_HUB = !REACHED ||
-				((DEVICE.DESCRIPTOR[8] | (DEVICE.DESCRIPTOR[9] << 8)) ==
-				PORTS_INTEL);
+		if (FILLED)
+			LOCALFUNCTION__PORTS_REMEMBER(SEEN, VENDOR, PRODUCT, REACHED);
 
 		if (OWN_HUB)
 		{
@@ -519,8 +776,24 @@ static void
 			SEEN->USB_HIDDEN++;
 		else if (SOCKET_OF.FLAGS & 8)
 			SEEN->USB_C++;
+		else if (
+			SEEN->LAPTOP &&
+			FILLED &&
+			(SOCKET_OF.COMPANION_PORT == 0) &&
+			LOCALFUNCTION__PORTS_BUILT_IN(SEEN, VENDOR, PRODUCT)
+		)
+			LOCALFUNCTION__PORTS_NOTE(
+				SEEN->RESULT, "      built in, not a socket\n"
+			);
 		else
+		{
 			SEEN->USB_A++;
+
+			if (SOCKET_OF.COMPANION_PORT != 0)
+				SEEN->USB_FAST++;
+			else if (!FILLED)
+				SEEN->USB_SLOW++;
+		}
 	}
 
 	CloseHandle(HUB);
@@ -635,6 +908,13 @@ static void
 
 		if (BEFORE < AT)
 			continue ;
+
+		LOCALFUNCTION__PORTS_NOTE(
+			SEEN->RESULT,
+			"driver: output %lu, kind %lu\n",
+			(unsigned long)PATHS[AT].TARGET,
+			(unsigned long)PATHS[AT].OUTPUT
+		);
 
 		if (PATHS[AT].OUTPUT == 0)
 			SEEN->DRIVER[PORTS_VGA]++;
@@ -813,9 +1093,10 @@ static void
 static void
 	LOCALFUNCTION__PORTS_DECIDE(const S_PORTS_SEEN *SEEN, S_PORTS *RESULT)
 {
-	int	PICTURES;
-	int	OUTPUTS;
-	int	KIND;
+	int			PICTURES;
+	int			OUTPUTS;
+	int			KIND;
+	const char	*SURE;
 
 	for (KIND = 0; KIND < PORTS_KINDS; KIND++)
 		LOCALFUNCTION__PORTS_SET(RESULT, KIND, -1, "");
@@ -827,7 +1108,16 @@ static void
 	 */
 	if ((SEEN->USB_HUBS > 0) && (SEEN->USB_HIDDEN > 0))
 	{
-		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_A, SEEN->USB_A, "windows");
+		/*
+		 * A LAPTOP WITH USB 3 SOCKETS, AND EMPTY PORTS THAT ARE ONLY USB 2:
+		 * SOME ARE A REAL SOCKET, SOME ARE FOR A CAMERA THIS MODEL LACKS
+		 */
+		SURE = "windows";
+
+		if (SEEN->LAPTOP && (SEEN->USB_FAST > 0) && (SEEN->USB_SLOW > 0))
+			SURE = "guess";
+
+		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_A, SEEN->USB_A, SURE);
 		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_C, SEEN->USB_C, "windows");
 	}
 	else if (SEEN->BIOS[PORTS_USB_A] + SEEN->BIOS[PORTS_USB_C] > 0)
@@ -873,6 +1163,19 @@ static void
 		else if (OUTPUTS > 0)
 			LOCALFUNCTION__PORTS_SET(RESULT, KIND, 0, "driver");
 
+		/* A LAPTOP'S DISPLAYPORT GOES OUT OF ITS USB-C, A MONITOR ON IT TOO */
+		if (
+			(KIND == PORTS_DP) &&
+			SEEN->LAPTOP &&
+			(SEEN->BIOS[KIND] == 0) &&
+			(RESULT->COUNT[PORTS_USB_C] > 0) &&
+			(RESULT->COUNT[KIND] > 0)
+		)
+		{
+			LOCALFUNCTION__PORTS_SET(RESULT, KIND, 0, "usb_c");
+			continue ;
+		}
+
 		/* A MONITOR IS IN IT NOW, SO IT IS THERE */
 		if (
 			(SEEN->IN_USE[KIND] > 0) &&
@@ -906,18 +1209,32 @@ static void
 
 /*
  * EVERYTHING ABOVE. IN_USE: MONITORS CONNECTED NOW, BY KIND (PORTS_VGA ...).
- * THE CALLING THREAD MUST HAVE CALLED CoInitializeEx.
+ * LAPTOP: 1 WHEN IT IS ONE. THE CALLING THREAD MUST HAVE CALLED CoInitializeEx.
  */
 static void
-	PORTS_FIND(const int *IN_USE, S_PORTS *RESULT)
+	PORTS_FIND(const int *IN_USE, int LAPTOP, S_PORTS *RESULT)
 {
-	S_PORTS_SEEN	SEEN;
+	S_PORTS_SEEN	*FOUND;
+	int				AT;
 
-	memset(&SEEN, 0, sizeof(SEEN));
-	memcpy(SEEN.IN_USE, IN_USE, sizeof(SEEN.IN_USE));
-	LOCALFUNCTION__PORTS_BIOS(&SEEN);
-	LOCALFUNCTION__PORTS_USB(&SEEN);
-	LOCALFUNCTION__PORTS_PICTURE(&SEEN);
+	memset(RESULT, 0, sizeof(S_PORTS));
+	FOUND = (S_PORTS_SEEN *)calloc(1, sizeof(S_PORTS_SEEN));
+
+	if (FOUND == NULL)
+	{
+		for (AT = 0; AT < PORTS_KINDS; AT++)
+			LOCALFUNCTION__PORTS_SET(RESULT, AT, -1, "");
+
+		return ;
+	}
+
+	FOUND->RESULT = RESULT;
+	FOUND->LAPTOP = LAPTOP;
+	memcpy(FOUND->IN_USE, IN_USE, sizeof(FOUND->IN_USE));
+	LOCALFUNCTION__PORTS_BIOS(FOUND);
+	LOCALFUNCTION__PORTS_CLASSES(FOUND);
+	LOCALFUNCTION__PORTS_USB(FOUND);
+	LOCALFUNCTION__PORTS_PICTURE(FOUND);
 
 	if (
 		WMI_QUERY(
@@ -926,7 +1243,7 @@ static void
 			L"WHERE Virtual = FALSE AND ConnectorPresent = TRUE "
 			L"AND Hidden = FALSE",
 			&LOCALFUNCTION__PORTS_CARD,
-			&SEEN
+			FOUND
 		) == 0
 	)
 		WMI_QUERY(
@@ -934,22 +1251,42 @@ static void
 			L"SELECT Name, PNPDeviceID FROM Win32_NetworkAdapter "
 			L"WHERE PhysicalAdapter = TRUE",
 			&LOCALFUNCTION__PORTS_CARD_OLD,
-			&SEEN
+			FOUND
 		);
 
 	WMI_QUERY(
 		L"ROOT\\CIMV2",
 		L"SELECT Name, PNPDeviceID FROM Win32_SoundDevice",
 		&LOCALFUNCTION__PORTS_SOUND,
-		&SEEN
+		FOUND
 	);
 	WMI_QUERY(
 		L"ROOT\\CIMV2",
 		L"SELECT PNPDeviceID FROM Win32_SerialPort",
 		&LOCALFUNCTION__PORTS_COM,
-		&SEEN
+		FOUND
 	);
-	LOCALFUNCTION__PORTS_DECIDE(&SEEN, RESULT);
+	LOCALFUNCTION__PORTS_DECIDE(FOUND, RESULT);
+	LOCALFUNCTION__PORTS_NOTE(
+		RESULT,
+		"network cards %d, sound cards %d, com ports %d, laptop %d\n",
+		FOUND->NETWORK,
+		FOUND->SOUND,
+		FOUND->SERIAL,
+		LAPTOP
+	);
+
+	for (AT = 0; AT < PORTS_KINDS; AT++)
+		LOCALFUNCTION__PORTS_NOTE(
+			RESULT,
+			"= %s %d (%s), monitors in it %d\n",
+			G_PORTS_NAMES[AT],
+			RESULT->COUNT[AT],
+			RESULT->FROM[AT],
+			IN_USE[AT]
+		);
+
+	free(FOUND);
 }
 /* **************************** [^] TOGETHER [^] **************************** */
 

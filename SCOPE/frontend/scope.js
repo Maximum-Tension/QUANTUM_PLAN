@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -63,7 +63,21 @@ const	lang_table = {
 		 26: "from the graphics driver, check it",
 		 27: "not sure, check it",
 		 28: "not found, the usual number",
-		 29: "yours"
+		 29: "yours",
+		 30: "Monitors",
+		 31: "The PC",
+		 32: "Ports",
+		 33: "Processor, memory, mainboard",
+		 34: "Disks and drives",
+		 35: "Graphics",
+		 36: "Network and shared folders",
+		 37: "Programs",
+		 38: "Keyboards, mice, what is plugged in",
+		 39: "Printers",
+		 40: "this DisplayPort goes out of the USB-C",
+		 41: "Copy what SCOPE saw",
+		 42: "Copied. Paste it where you report the wrong number.",
+		 43: "Is a number wrong? This copies what Windows, the BIOS and the graphics driver said."
 	}, /* en */
 	"tr": {
 		  1: "Bu PC'de neler var",
@@ -94,7 +108,21 @@ const	lang_table = {
 		 26: "ekran kartı sürücüsünden, kontrol edin",
 		 27: "emin değil, kontrol edin",
 		 28: "bulunamadı, olağan sayı",
-		 29: "sizin yazdığınız"
+		 29: "sizin yazdığınız",
+		 30: "Monitörler",
+		 31: "PC",
+		 32: "Portlar",
+		 33: "İşlemci, bellek, anakart",
+		 34: "Diskler ve sürücüler",
+		 35: "Ekran kartı",
+		 36: "Ağ ve paylaşılan klasörler",
+		 37: "Programlar",
+		 38: "Klavye, fare, takılı olanlar",
+		 39: "Yazıcılar",
+		 40: "bu DisplayPort USB-C'den çıkıyor",
+		 41: "SCOPE'un gördüğünü kopyala",
+		 42: "Kopyalandı. Yanlış sayıyı bildirdiğiniz yere yapıştırın.",
+		 43: "Bir sayı yanlış mı? Bu, Windows'un, BIOS'un ve ekran kartı sürücüsünün dediklerini kopyalar."
 	} /* tr */
 };
 
@@ -151,17 +179,33 @@ function
 	window.scope = {
 		call: async function(command, args)
 		{
+			/* THE STEPS OF A SCAN, A LITTLE FASTER */
+			if (command === "scope.scan")
+				for (const step of STEPS)
+				{
+					step_show({step: step.id, what: "", at: 0, of: 0});
+
+					for (var at = 1; at <= 6; at++)
+					{
+						step_show({step: step.id, what: step.id === "programs" ? "Program " + at * 9 : "", at: step.id === "programs" ? at * 9 : 0, of: step.id === "programs" ? 54 : 0});
+						await new Promise(function(done) { setTimeout(done, window.scope_mock_pause || 2); });
+					}
+				}
+
 			if (command === "scope.scan")
 				return ({ok: true, data: {computer: "MUHASEBE-01", items: [
-					{type: "desktop_pc", name: "MUHASEBE-01", check: true, note: "ATLAS\\ayse", fields: {hostname: "MUHASEBE-01", ip: "192.168.1.20", ip_mode: "Static", mac: "A4-BB-6D-11-22-33", brand: "Dell Inc.", model: "OptiPlex 7090", serial: "7G2KQ53", os: "Microsoft Windows 11 Pro 64-bit (10.0.22631)"}, sockets: [{connector: "usb_a", count: 8, from: "windows"}, {connector: "usb_c", count: 1, from: "windows"}, {connector: "rj45", count: 1, from: "windows"}, {connector: "vga", count: 0, from: "bios"}, {connector: "hdmi", count: 1, from: "driver"}, {connector: "dp", count: 2, from: "bios"}, {connector: "dvi", count: 0, from: "bios"}, {connector: "serial", count: 0, from: "bios"}], children: [
+					{type: "desktop_pc", name: "MUHASEBE-01", check: true, note: "ATLAS\\ayse", fields: {hostname: "MUHASEBE-01", ip: "192.168.1.20", ip_mode: "Static", mac: "A4-BB-6D-11-22-33", brand: "Dell Inc.", model: "OptiPlex 7090", serial: "7G2KQ53", os: "Microsoft Windows 11 Pro 64-bit (10.0.22631)"}, sockets: [{connector: "usb_a", count: 8, from: "windows"}, {connector: "usb_c", count: 1, from: "windows"}, {connector: "rj45", count: 1, from: "windows"}, {connector: "vga", count: 0, from: "bios"}, {connector: "hdmi", count: 1, from: "driver"}, {connector: "dp", count: 2, from: "bios"}, {connector: "dvi", count: 0, from: "bios"}, {connector: "serial", count: 0, from: "bios"}], sockets_seen: "usb: hub, 16 ports, 0 deep\n", children: [
 						{type: "cpu", name: "Intel Core i5-10500", fields: {brand: "Intel", model: "Intel(R) Core(TM) i5-10500 CPU @ 3.10GHz", cores: "6 / 12", speed: "3.10 GHz", socket: "LGA1200"}},
 						{type: "ram", name: "8 GB DDR4", fields: {capacity: "8 GB", kind: "DDR4", speed: "2666", brand: "Samsung", slot: "DIMM1"}},
 						{type: "ram", name: "8 GB DDR4", fields: {capacity: "8 GB", kind: "DDR4", speed: "2666", brand: "Samsung", slot: "DIMM2"}},
 						{type: "disk", name: "477 GB PC SN730 NVMe WDC", fields: {kind: "NVMe SSD", capacity: "477 GB", model: "PC SN730 NVMe WDC 512GB"}},
+						{type: "optical_drive", name: "HL-DT-ST DVDRAM GH24NSC0", fields: {kind: "DVD-RW", brand: "LG", model: "HL-DT-ST DVDRAM GH24NSC0"}},
+						{type: "card_reader", name: "", fields: {cards: "CF, SM/xD, SD, MS"}},
 						{type: "software", name: "Mikro Jump", fields: {version: "18.2", publisher: "Mikro Yazılımevi"}}
 					]},
 					{type: "monitor", name: "Dell P2419H", check: true, fields: {brand: "Dell", model: "DELL P2419H", serial: "CFV9N93", size: "1920 x 1080", made: "2021", connection: "HDMI"}},
 					{type: "input_set", name: "Logitech Keyboard and mouse", check: true, fields: {brand: "Logitech", model: "USB Receiver", connection: "Wireless", receiver: "046D:C52B"}},
+					{type: "usb_stick", name: "HELPER", check: false, fields: {capacity: "15 GB", brand: "Kingston", model: "Kingston DataTraveler 3.0", label: "HELPER"}},
 					{type: "printer", name: "HP LaserJet Pro M404", check: true, note: "The default printer here", fields: {brand: "HP", model: "HP LaserJet Pro M404-M405 PCL 6 (V3)", ip: "192.168.1.50", ip_mode: "Static", driver: "HP LaserJet Pro M404-M405 PCL 6 (V3)"}}
 				]}});
 
@@ -299,7 +343,7 @@ const	PORT_KINDS = [
 	["dvi", "DVI", "out"], ["serial", {en: "Serial (RS-232)", tr: "Seri (RS-232)"}, "both"], ["jack", {en: "Audio (3.5 mm)", tr: "Ses (3.5 mm)"}, "both"], ["rj11", {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, "both"],
 	["c13", {en: "Power (C13 / C14)", tr: "Güç (C13 / C14)"}, "in"], ["dc", {en: "Power (DC barrel)", tr: "Güç (DC jak)"}, "in"]
 ];
-const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, type: 28, hand: 29};
+const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, type: 28, hand: 29, usb_c: 40};
 
 /* THE PORTS ITS TYPE HAS OF ONE CONNECTOR: [{id, connector, dir, count}] */
 function
@@ -401,7 +445,30 @@ function
 			row.appendChild(input);
 		}
 	);
+
+	/* A WRONG NUMBER: WHAT EACH SOURCE SAID, TO SEND ALONG */
+	if (item.sockets_seen)
+	{
+		const	line = part.appendChild(el("div", "scope_seen"));
+
+		line.appendChild(el("p", "muted", t(43)));
+		line.appendChild(button("button quiet", t(41), function() { copy_text((item.fields.brand || "") + " " + (item.fields.model || "") + "\n" + item.sockets_seen); }));
+	}
+
 	return (part);
+}
+
+/* TO THE CLIPBOARD. THIS PAGE HAS NO ADDRESS, SO navigator.clipboard IS NOT THERE */
+function
+	copy_text(text)
+{
+	const	box = document.body.appendChild(el("textarea", "scope_copy"));
+
+	box.value = text;
+	box.select();
+	document.execCommand("copy");
+	box.remove();
+	toast(t(42), "good");
 }
 
 /* ****************************** THE LIST ****************************** */
@@ -412,7 +479,11 @@ function
 {
 	const	fields = item.fields || {};
 	const	parts = [local(type_of(item.type).meta.name)];
-	const	what = [fields.brand, fields.model].filter(Boolean).join(" ");
+	var		what = [fields.brand, fields.model].filter(Boolean).join(" ");
+
+	/* "HP LaserJet", NOT "HP HP LaserJet": MANY MODELS START WITH THEIR MAKER */
+	if (fields.brand && fields.model && fields.model.toLowerCase().indexOf(fields.brand.toLowerCase()) === 0)
+		what = fields.model;
 
 	if (what)
 		parts.push(what);
@@ -679,7 +750,7 @@ function
 function
 	object_json(item)
 {
-	const	now = new Date().toISOString().slice(0, 16).replace("T", " ");
+	const	now = new Date().toISOString();
 	const	objects = [];
 	const	files = {};
 
@@ -777,13 +848,89 @@ async function
 
 /* ******************************* START ******************************** */
 
+/*
+** THE PARTS OF A SCAN, IN THE ORDER SCAN.H DOES THEM (STEPS_BEGIN). share: HOW
+** MUCH OF THE WHOLE TIME ONE USUALLY TAKES. A STEP THAT KNOWS HOW MANY IT HAS
+** (THE PROGRAMS) FILLS ITS SHARE BIT BY BIT, THE OTHERS WHEN THEY ARE DONE.
+*/
+const	STEPS = [
+	{id: "monitors", text: 30, share: 2}, {id: "pc", text: 31, share: 5}, {id: "ports", text: 32, share: 5}, {id: "parts", text: 33, share: 4}, {id: "disks", text: 34, share: 6},
+	{id: "graphics", text: 35, share: 1}, {id: "network", text: 36, share: 2}, {id: "programs", text: 37, share: 5}, {id: "inputs", text: 38, share: 2}, {id: "printers", text: 39, share: 2}
+];
+
+/* THE LIST OF STEPS AND THE BAR OVER IT, WHERE THE FOUND THINGS WILL STAND */
+function
+	steps_draw()
+{
+	const	box = el("div", "scope_steps");
+	const	bar = box.appendChild(el("div", "scope_bar"));
+
+	bar.appendChild(el("i"));
+	STEPS.forEach(
+		function(step)
+		{
+			const	row = box.appendChild(el("div", "scope_step"));
+
+			row.dataset.step = step.id;
+			row.appendChild(el("i"));
+			row.appendChild(el("b", null, t(step.text)));
+			row.appendChild(el("small"));
+		}
+	);
+	list_box.innerHTML = "";
+	list_box.appendChild(box);
+}
+
+/* WHAT THE SCAN SAYS IT IS DOING: {step, what, at, of} */
+function
+	step_show(now)
+{
+	const	place = STEPS.findIndex(function(step) { return (step.id === now.step); });
+	const	bar = list_box.querySelector(".scope_bar > i");
+	const	all = STEPS.reduce(function(sum, step) { return (sum + step.share); }, 0);
+	var		done = 0;
+
+	if (!bar || place < 0)
+		return ;
+
+	STEPS.forEach(
+		function(step, index)
+		{
+			const	row = list_box.querySelector(".scope_step[data-step=\"" + step.id + "\"]");
+
+			row.classList.toggle("done", index < place);
+			row.classList.toggle("now", index === place);
+
+			if (index < place)
+				done += step.share;
+		}
+	);
+
+	const	text = list_box.querySelector(".scope_step.now small");
+
+	if (now.of)
+		done += STEPS[place].share * Math.min(1, now.at / now.of);
+
+	if (now.what)
+		text.textContent = now.what + (now.of ? " (" + now.at + " / " + now.of + ")" : "");
+
+	bar.style.width = (done / all * 100).toFixed(1) + "%";
+	count_box.textContent = t(4) + " " + Math.round(done / all * 100) + "%";
+}
+
 async function
 	scan()
 {
-	list_box.innerHTML = "";
-	list_box.appendChild(el("p", "scope_wait", t(4)));
+	const	buttons = [document.getElementById("scan_again"), document.getElementById("export")];
+
+	found = [];
+	steps_draw();
+	count_box.textContent = t(4);
+	buttons.forEach(function(one) { one.disabled = true; });
 
 	const	answer = await call("scope.scan", {});
+
+	buttons.forEach(function(one) { one.disabled = false; });
 
 	if (!answer.ok)
 	{
@@ -797,8 +944,17 @@ async function
 	computer_box.textContent = computer;
 	found = answer.data.items || [];
 	found.forEach(icons_make);
+	found.forEach(names_make);
 	found.forEach(ports_make);
 	list_draw();
+}
+
+/* A THING WITHOUT A NAME OF ITS OWN (A FLOPPY DRIVE) IS CALLED WHAT IT IS */
+function
+	names_make(item)
+{
+	item.name = item.name || local(type_of(item.type).meta.name);
+	(item.children || []).forEach(names_make);
 }
 
 /*
@@ -863,6 +1019,9 @@ function
 
 	document.querySelectorAll("[data-lang]").forEach(function(node) { node.textContent = t(Number(node.dataset.lang)); });
 	types_load();
+	if (window.webview && typeof(window.webview.on) === "function")
+		window.webview.on("scope.step", step_show);
+
 	document.getElementById("scan_again").addEventListener("click", scan);
 	document.getElementById("export").addEventListener("click", save_checked);
 	document.addEventListener("keydown", function(event) { if (event.key === "Escape" && !modal_layer.hidden) modal_close(); });

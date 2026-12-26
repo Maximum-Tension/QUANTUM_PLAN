@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "card_reader",
+ "name": {"en": "Card reader (SD)", "tr": "Kart okuyucu (SD)"},
+ "category": "devices",
+ "placeable": true,
+ "size": [48, 48],
+ "dblclick": "window",
+ "fields": [
+  {"key": "cards", "label": {"en": "Cards it reads", "tr": "Okuduğu kartlar"}, "type": "text", "hint": {"en": "SD, microSD, CF ...", "tr": "SD, microSD, CF ..."}},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "plug", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "USB", "tr": "USB"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M20 34V11a3 3 0 0 1 3-3h13l8 8v18"/>
+  <path d="M26 14v6M31 14v6M36 16v4" stroke-width="2.2" style="stroke: var(--qp_accent, #F5B731)"/>
+  <rect x="9" y="34" width="46" height="21" rx="5"/>
+  <path d="M17 41h30" stroke-width="2" opacity=".55"/><circle cx="47" cy="48.5" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

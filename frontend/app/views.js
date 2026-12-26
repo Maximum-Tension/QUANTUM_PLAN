@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -150,6 +150,79 @@ async function
 
 /* ******************************* LAYERS ******************************* */
 
+/* THE GROUPS AND FRAMES THAT ARE FOLDED IN THE LIST, BY ID. IT STAYS WITH THIS PC */
+function
+	layer_is_shut(id)
+{
+	return ((app.page.shut || []).indexOf(id) >= 0);
+}
+
+/* FOLDS OR UNFOLDS ONE; WITH ALT, ALL THERE ARE ON THIS MAP */
+function
+	layer_fold(id, all)
+{
+	const	shut = !layer_is_shut(id);
+	const	ids = all ? Array.prototype.map.call(layer_list.querySelectorAll(".layer_row[data-fold]"), function(row) { return (row.dataset.fold); }).concat([id]) : [id];
+
+	app.page.shut = (app.page.shut || []).filter(function(one) { return (ids.indexOf(one) < 0); }).concat(shut ? ids.filter(function(one, at) { return (ids.indexOf(one) === at); }) : []).slice(-400);
+	page_save();
+	layers_draw();
+}
+
+/*
+** A NAME IS CHANGED WHERE IT STANDS IN THE LIST. ENTER OR A CLICK SOMEWHERE ELSE
+** KEEPS IT, ESC DOES NOT. row_key: THE ROW MAY HAVE BEEN DRAWN AGAIN SINCE THE CLICK.
+*/
+function
+	layer_rename(row_key, value, save)
+{
+	const	row = layer_list.querySelector(".layer_row[data-key=\"" + row_key + "\"]");
+	const	name = row && row.querySelector(".layer_name");
+	const	input = el("input", "layer_edit");
+	var		done = false;
+
+	if (!name || app.readonly)
+		return ;
+
+	function
+		finish(keep)
+	{
+		const	text = input.value.trim();
+
+		if (done)
+			return ;
+
+		done = true;
+		input.remove();
+
+		if (keep && text !== value)
+			save(text);
+		else
+			layers_draw();
+	}
+
+	input.value = value;
+	input.placeholder = name.textContent;
+	input.spellcheck = false;
+	["click", "dblclick", "pointerdown"].forEach(function(kind) { input.addEventListener(kind, function(event) { event.stopPropagation(); }); });
+	input.addEventListener(
+		"keydown",
+		function(event)
+		{
+			event.stopPropagation();
+
+			if (event.key === "Enter")
+				finish(true);
+			else if (event.key === "Escape")
+				finish(false);
+		}
+	);
+	input.addEventListener("blur", function() { finish(true); });
+	name.replaceWith(input);
+	input.focus();
+	input.select();
+}
+
 /*
 ** THE MAP'S ITEMS AS A LIST, TOP ONE FIRST AS IN FIGMA. AN ITEM WHOSE BOX IS
 ** INSIDE A ROOM IS LISTED UNDER THAT ROOM.
@@ -160,6 +233,10 @@ function
 	const	map = current_map();
 	const	rooms = [];
 	const	loose = [];
+
+	/* A NAME IS BEING TYPED IN IT: IT IS DRAWN AGAIN WHEN THAT IS DONE */
+	if (layer_list.querySelector(".layer_edit"))
+		return ;
 
 	layer_list.innerHTML = "";
 
@@ -195,10 +272,31 @@ function
 		}
 	);
 
+	/* THE ARROW IN FRONT OF A GROUP OR A FRAME WITH THINGS IN IT; NOTHING, AS WIDE, FOR THE REST */
 	function
-		row_of(item, depth)
+		fold_add(row, id, inside)
 	{
-		const	row = el("div", "layer_row" + (depth ? " child" : "") + (depth > 1 ? " deep" : "") + (ed.selection.indexOf(item.id) >= 0 ? " selected" : ""));
+		const	place = row.appendChild(el("span", "layer_fold"));
+
+		if (!inside.length)
+			return ;
+
+		const	shut = layer_is_shut(id);
+		const	arrow = place.appendChild(button("icon_button small", "chevron", null, function(event) { event.stopPropagation(); layer_fold(id, event.altKey); }));
+
+		row.dataset.fold = id;
+		arrow.title = t(shut ? 1648 : 1647);
+		arrow.addEventListener("dblclick", function(event) { event.stopPropagation(); });
+		row.classList.toggle("shut", shut);
+
+		/* FOLDED, BUT SOMETHING IN IT IS PICKED ON THE MAP: IT SAYS SO */
+		row.classList.toggle("holds", shut && inside.some(function(one) { return (ed.selection.indexOf(one.id) >= 0); }));
+	}
+
+	function
+		row_of(item, depth, inside, under)
+	{
+		const	row = el("div", "layer_row" + (depth ? " child" : "") + (depth > 1 ? " deep" : "") + (ed.selection.indexOf(item.id) >= 0 ? " selected" : "") + (under ? " under" : ""));
 		const	badge = el("span", "layer_icon");
 		var		name = item.label || "";
 		var		detail = "";
@@ -217,13 +315,15 @@ function
 			const	line = item.points.length === 2;
 
 			badge.innerHTML = icon(line ? "line" : "pencil");
-			name = line ? t(1192) : t(1193);
+			name = item.label || (line ? t(1192) : t(1193));
 		}
 		else
 			badge.innerHTML = icon(item.kind === "room" ? "room" : "text");
 
+		row.dataset.key = item.id;
+		fold_add(row, item.id, inside || []);
 		row.appendChild(badge);
-		row.appendChild(el("span", null, name));
+		row.appendChild(el("span", "layer_name", name));
 
 		if (detail)
 			row.appendChild(el("small", null, detail));
@@ -248,12 +348,33 @@ function
 				select_exact([item.id], event.shiftKey || event.ctrlKey);
 			}
 		);
+
+		/* TWICE ON ITS NAME: THE NAME IS CHANGED HERE. ON ITS PICTURE: WHAT IT DOES ON THE MAP */
 		row.addEventListener(
 			"dblclick",
-			function()
+			function(event)
 			{
-				if (item.kind === "object")
-					object_double_click(object_of(item.object));
+				const	object = item.kind === "object" ? object_of(item.object) : null;
+
+				if (event.target.closest(".layer_name") && !app.readonly)
+					layer_rename(
+						item.id,
+						(object ? object.name : item.label) || "",
+						function(text)
+						{
+							change(
+								function()
+								{
+									if (object)
+										object_of(object.id).name = text;
+									else
+										item_of(item.id).label = text;
+								}
+							);
+						}
+					);
+				else if (object)
+					object_double_click(object);
 				else
 					rename_item(item);
 			}
@@ -268,10 +389,14 @@ function
 		const	all = members.every(function(one) { return (ed.selection.indexOf(one.id) >= 0); });
 		const	row = el("div", "layer_row group" + (depth ? " child" : "") + (all ? " selected" : ""));
 		const	badge = el("span", "layer_icon");
+		const	named = members.find(function(one) { return (one.group_name); });
 
 		badge.innerHTML = icon("library");
+		row.dataset.key = "group_" + id;
+		fold_add(row, id, members);
+		row.classList.toggle("holds", row.classList.contains("holds") && !all);
 		row.appendChild(badge);
-		row.appendChild(el("span", null, t(1197)));
+		row.appendChild(el("span", "layer_name", named ? named.group_name : t(1197)));
 		row.appendChild(el("small", null, String(members.length)));
 		row.addEventListener(
 			"click",
@@ -280,8 +405,45 @@ function
 				select([members[0].id], event.shiftKey || event.ctrlKey);
 			}
 		);
+
+		/* A GROUP HAS NO PLACE OF ITS OWN IN THE FILE: ITS ITEMS CARRY ITS NAME */
+		row.addEventListener(
+			"dblclick",
+			function(event)
+			{
+				if (!event.target.closest(".layer_name"))
+					return ;
+
+				layer_rename(
+					"group_" + id,
+					named ? named.group_name : "",
+					function(text)
+					{
+						change(
+							function()
+							{
+								current_map().items.forEach(
+									function(one)
+									{
+										if (one.group !== id)
+											return ;
+
+										if (text)
+											one.group_name = text;
+										else
+											delete one.group_name;
+									}
+								);
+							}
+						);
+					}
+				);
+			}
+		);
 		layer_list.appendChild(row);
-		members.forEach(function(one) { row_of(one, depth + 1); });
+
+		if (!layer_is_shut(id))
+			members.forEach(function(one) { row_of(one, depth + 1, null, all); });
 	}
 
 	/* ROWS OF A LIST, A GROUP'S ITEMS TOGETHER WHERE ITS FIRST ONE IS */
@@ -312,8 +474,10 @@ function
 	rooms.forEach(
 		function(entry)
 		{
-			row_of(entry.room, 0);
-			rows_of(entry.inside, 1);
+			row_of(entry.room, 0, entry.inside);
+
+			if (!layer_is_shut(entry.room.id))
+				rows_of(entry.inside, 1);
 		}
 	);
 }
@@ -1061,6 +1225,7 @@ async function
 						app.doc.types[type_id] = data.types[type_id];
 				}
 			);
+			types_renew(app.doc.types);
 			types_load();
 			Object.keys(data.files || {}).forEach(
 				function(old)
@@ -1099,7 +1264,11 @@ async function
 						object.icon = icon_keep(one.icon);
 					else
 						delete object.icon;
+
+					/* WHAT IT CAME WITHOUT IS NOT "REMOVED" HERE */
+					object.ports_none = Array.isArray(one.ports_off) ? one.ports_off.slice() : [];
 					object.history = (one.history || []).concat([{at: now_text(), text: "imported"}]);
+					history_times(object.history);
 					app.doc.objects[object.id] = object;
 
 					if (one.id === data.root)

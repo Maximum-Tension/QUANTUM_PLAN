@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -280,16 +280,45 @@ function
 		start_bg.frame = requestAnimationFrame(start_bg_loop);
 }
 
+/* THE CARD'S LAST HEIGHT, AND ITS WAY TO THE NEXT ONE WHILE IT IS ON IT */
+const	START_GROW = {height: 0, move: null};
+
+/*
+** WHATEVER CHANGES IN THE CARD, IT GROWS OR SHRINKS TO ITS NEW HEIGHT FROM WHERE
+** IT IS NOW. THE BROWSER CALLS THIS WHEN THE CONTENT'S OWN HEIGHT CHANGED, BEFORE
+** IT PAINTS. A MOVE STILL GOING ON ENDS FIRST: IT WOULD HIDE THE REAL HEIGHT.
+*/
+function
+	start_grow()
+{
+	const	card_box = start_body.parentNode;
+	const	height = function() { return (parseFloat(getComputedStyle(card_box).height) || 0); };
+	const	going = START_GROW.move && START_GROW.move.playState === "running";
+	const	from = going ? height() : START_GROW.height;
+
+	if (START_GROW.move)
+		START_GROW.move.cancel();
+
+	const	to = height();
+
+	START_GROW.move = null;
+	START_GROW.height = to;
+
+	if (!from || !to || Math.abs(from - to) < 1 || app.page.motion === false)
+		return ;
+
+	START_GROW.move = card_box.animate([{height: from + "px"}, {height: to + "px"}], {duration: 320, easing: "cubic-bezier(.22, .7, .2, 1)"});
+}
+
 /*
 ** THE CARD'S CONTENT CHANGES: WHAT WAS THERE FADES AWAY (A COPY OF IT), WHAT
 ** IS PUT IN AFTER THIS COMES UP ONE LINE AFTER THE OTHER (STYLE.CSS), AND THE
-** CARD GROWS OR SHRINKS TO ITS NEW HEIGHT.
+** CARD GROWS OR SHRINKS TO ITS NEW HEIGHT (start_grow).
 */
 function
 	start_clear()
 {
 	const	card_box = start_body.parentNode;
-	const	before = card_box.offsetHeight;
 	const	moving = app.page.motion !== false && !start_box.hidden && start_body.children.length > 0;
 
 	card_box.querySelectorAll(".start_ghost").forEach(function(node) { node.remove(); });
@@ -308,17 +337,79 @@ function
 	}
 
 	start_body.innerHTML = "";
+	start_body.inert = false;
+	delete start_box.dataset.back;
+}
 
-	if (moving)
-		requestAnimationFrame(
-			function()
-			{
-				const	after = card_box.offsetHeight;
+/* THE PROJECTS' PICTURES THAT WERE READ ALREADY, BY PATH */
+const	START_PICTURES = {};
 
-				if (after !== before && after)
-					card_box.animate([{height: before + "px"}, {height: after + "px"}], {duration: 320, easing: "cubic-bezier(.22, .7, .2, 1)"});
-			}
-		);
+/* THE PICTURE OF A PROJECT'S FILE, AND WHETHER IT IS PROTECTED. null: NO SUCH FILE */
+async function
+	start_peek(path)
+{
+	const	answer = await call("project.peek", {path: path});
+
+	if (!answer.ok)
+		return (null);
+
+	START_PICTURES[path] = "data:image/png;base64," + answer.data.picture;
+	return ({picture: START_PICTURES[path], protected: answer.data.protected});
+}
+
+/*
+** THE TOP OF THE CARD: QUANTUM PLAN (path null), OR THE PROJECT THAT WAS PICKED,
+** WITH ITS PICTURE, ITS NAME AND THE FOLDER IT IS IN.
+*/
+function
+	start_head(path)
+{
+	const	head = start_box.querySelector(".start_brand");
+	const	mark = head.querySelector(".brand_mark");
+	const	picture = DOM.GET.ID("start_picture");
+	const	title = head.querySelector("h2");
+	const	place = head.querySelector("p");
+
+	if ((head.dataset.path || "") === (path || ""))
+		return ;
+
+	head.dataset.path = path || "";
+	head.title = path || "";
+
+	function
+		picture_show(source)
+	{
+		picture.src = source || "";
+		picture.hidden = !source;
+		mark.hidden = !!source;
+	}
+
+	if (path)
+	{
+		const	entry = (app.page.recent || []).find(function(one) { return (one.path === path); });
+		const	cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
+
+		title.textContent = (entry && entry.name) || path.slice(cut + 1).replace(/(\.qplan)?\.png$/i, "");
+		place.removeAttribute("data-lang");
+		place.innerHTML = "";
+		place.appendChild(el("bdi", null, path.slice(0, Math.max(cut, 0))));
+		DOM.CLASS.ADD(place, "start_place");
+		picture_show(START_PICTURES[path]);
+
+		if (!START_PICTURES[path])
+			start_peek(path).then(function(found) { if (found && head.dataset.path === path) picture_show(found.picture); });
+	}
+	else
+	{
+		title.textContent = "Quantum Plan";
+		place.setAttribute("data-lang", "30");
+		place.textContent = t(30);
+		DOM.CLASS.REMOVE(place, "start_place");
+		picture_show(null);
+	}
+
+	if (app.page.motion !== false && !start_box.hidden)
+		head.animate([{opacity: 0, transform: "translateY(8px)"}, {opacity: 1, transform: "none"}], {duration: 300, easing: "cubic-bezier(.22, .7, .2, 1)"});
 }
 
 /* THE START GOES AND THE WORKSPACE IS THERE BEHIND IT */
@@ -351,6 +442,7 @@ function
 function
 	start_show()
 {
+	OPENING.number++;
 	start_back();
 	start_clear();
 	html.dataset.project = "0";
@@ -361,6 +453,8 @@ function
 		start_unlock();
 		return ;
 	}
+
+	start_head(null);
 
 	start_body.appendChild(button("button primary wide", "plus", t(701), start_new));
 	start_body.appendChild(button("button wide", "folder", t(702), function() { project_open_pick(); }));
@@ -397,18 +491,18 @@ function
 				);
 
 				/* ITS PICTURE AND A LOCK WHEN IT IS PROTECTED, READ FROM THE FILE */
-				call("project.peek", {path: entry.path}).then(
-					function(answer)
+				start_peek(entry.path).then(
+					function(found)
 					{
-						if (!answer.ok)
+						if (!found)
 						{
 							DOM.CLASS.ADD(row, "missing");
 							return ;
 						}
 
-						picture.src = "data:image/png;base64," + answer.data.picture;
+						picture.src = found.picture;
 
-						if (answer.data.protected)
+						if (found.protected)
 							forget.insertAdjacentHTML("beforebegin", icon("lock"));
 					}
 				);
@@ -441,6 +535,14 @@ function
 	project_open_path(path);
 }
 
+/* THE LAST LINE OF THE CARD: BACK TO THE LIST OF PROJECTS (ESC DOES IT TOO) */
+function
+	start_cancel_add()
+{
+	start_box.dataset.back = "1";
+	start_body.appendChild(button("button wide", null, t(901), start_show));
+}
+
 /*
 ** A PROTECTED PROJECT: THE PASSWORD, OR (A LINK BELOW) THE RECOVERY CODE.
 ** A USB KEY PLUGGED IN LATER: "TRY THE USB KEY AGAIN".
@@ -455,7 +557,8 @@ function
 
 	start_back();
 	start_clear();
-	start_body.appendChild(el("p", null, t(1053, path.split(/[\\/]/).pop())));
+	start_head(path);
+	start_body.appendChild(el("p", null, t(1053)));
 	secret.type = "password";
 	secret.placeholder = t(706);
 	start_body.appendChild(secret);
@@ -467,8 +570,13 @@ function
 		const	typed_one = !!(secrets.password || secrets.recovery);
 
 		error.textContent = t(718);
+		DOM.CLASS.ADD(error, "waiting");
 
-		if (await project_open_with(path, secrets, "normal", error) !== "protected" || typed_one)
+		const	opened = await project_open_with(path, secrets, "normal", error);
+
+		DOM.CLASS.REMOVE(error, "waiting");
+
+		if (opened !== "protected" || typed_one)
 			return ;
 
 		/* THE USB KEY DID NOT OPEN IT: SAY WHY */
@@ -509,7 +617,7 @@ function
 	start_body.appendChild(button("button primary wide", "lock", t(707), function() { go(typed()); }));
 	start_body.appendChild(button("button wide", "usb", t(1052), function() { go({}); }));
 	start_body.appendChild(other);
-	start_body.appendChild(button("button wide", null, t(708), start_show));
+	start_cancel_add();
 	setTimeout(function() { secret.focus(); }, 30);
 }
 
@@ -522,6 +630,10 @@ async function
 	start_new()
 {
 	const	doc = doc_new(t(1477));
+
+	/* A CANCELLED OPENING THAT IS STILL ON ITS WAY ENDS FIRST */
+	await OPENING.last;
+
 	const	answer = await call("project.create", {untitled: true, doc: JSON.stringify(doc)});
 
 	if (!answer.ok)
@@ -544,26 +656,81 @@ async function
 		project_open_path(path);
 }
 
-/* OPENS A FILE: AT ONCE WHEN IT IS NOT PROTECTED OR A USB KEY OPENS IT */
+/*
+** ONE OPENING AT A TIME. number GOES UP WITH EVERY NEW ONE AND EVERY "CANCEL":
+** AN ANSWER THAT COMES FOR AN OLDER NUMBER IS NOT WANTED ANY MORE.
+*/
+const	OPENING = {number: 0, last: Promise.resolve()};
+
+/* project.open, IN ITS TURN. null: IT WAS CANCELLED (AND CLOSED AGAIN) */
+function
+	project_open_turn(args)
+{
+	const	number = OPENING.number;
+
+	async function
+		turn()
+	{
+		if (OPENING.number !== number)
+			return (null);
+
+		const	answer = await call("project.open", args);
+
+		if (OPENING.number === number)
+			return (answer);
+
+		if (answer.ok)
+			await call("project.close", {});
+
+		return (null);
+	}
+
+	OPENING.last = OPENING.last.then(turn);
+	return (OPENING.last);
+}
+
+/*
+** OPENS A FILE: AT ONCE WHEN IT IS NOT PROTECTED OR A USB KEY OPENS IT. MOST
+** ANSWER RIGHT AWAY: ONLY A SLOW ONE (A BIG FILE, A FAR SHARE) SHOWS "OPENING",
+** SO THE CARD DOES NOT SHRINK AND GROW AGAIN ON THE WAY TO THE PASSWORD.
+*/
 async function
 	project_open_path(path)
 {
 	const	error = el("div", "form_error");
 
-	start_back();
-	start_clear();
-	start_body.appendChild(el("p", null, path.split(/[\\/]/).pop()));
-	start_body.appendChild(error);
-	error.textContent = t(718);
+	function
+		waiting()
+	{
+		start_clear();
+		start_body.appendChild(error);
+		start_cancel_add();
+	}
 
+	OPENING.number++;
+	start_back();
+	start_head(path);
+	error.textContent = t(718);
+	DOM.CLASS.ADD(error, "waiting");
+	start_body.inert = true;
+
+	const	slow = setTimeout(waiting, start_body.children.length ? 400 : 0);
 	const	opened = await project_open_with(path, {}, "normal", error);
+
+	clearTimeout(slow);
+	DOM.CLASS.REMOVE(error, "waiting");
+
+	if (opened === "cancelled")
+		return ;
+
+	start_body.inert = false;
 
 	if (opened === "protected")
 		unlock_form(path);
 	else if (!opened && /\.png$/i.test(path) && await viewer_open(path))
 		return ;
-	else if (!opened)
-		start_body.appendChild(button("button wide", null, t(901), start_show));
+	else if (!opened && !error.isConnected)
+		waiting();
 }
 
 /* *************************** ONE OBJECT ALONE ************************* */
@@ -635,14 +802,18 @@ async function
 }
 
 /*
-** true = OPEN NOW, "protected" = IT NEEDS A PASSWORD (NONE WAS GIVEN).
+** true = OPEN NOW, "protected" = IT NEEDS A PASSWORD (NONE WAS GIVEN),
+** "cancelled" = SOMEONE WENT BACK MEANWHILE.
 ** SOMEONE ELSE HAS IT: READ-ONLY, TAKE IT OVER, OR NOT. SECRETS IS
 ** {password} OR {recovery} OR {} (A USB KEY, OR NOT PROTECTED).
 */
 async function
 	project_open_with(path, secrets, mode, error)
 {
-	const	answer = await call("project.open", {path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: mode});
+	const	answer = await project_open_turn({path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: mode});
+
+	if (!answer)
+		return ("cancelled");
 
 	if (answer.ok)
 	{
@@ -667,7 +838,10 @@ async function
 		const	holder = answer.holder || {};
 
 		/* THEY ARE WORKING ON IT NOW: WE JOIN THEM, NOTHING TO ASK */
-		const	guest = await call("project.open", {path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: "guest"});
+		const	guest = await project_open_turn({path: path, password: secrets.password || "", recovery: secrets.recovery || "", mode: "guest"});
+
+		if (!guest)
+			return ("cancelled");
 
 		if (guest.ok && await session_holder_here())
 		{

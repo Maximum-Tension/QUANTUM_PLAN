@@ -3,6 +3,7 @@
 {
  "id": "monitor",
  "name": {"en": "Monitor", "tr": "Monitör"},
+ "step": 1,
  "category": "devices",
  "placeable": true,
  "size": [64, 64],
@@ -11,7 +12,8 @@
   {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
   {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
   {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
-  {"key": "size", "label": {"en": "Resolution (pixels)", "tr": "Çözünürlük (piksel)"}, "type": "text", "hint": {"en": "1920 x 1080", "tr": "1920 x 1080"}},
+  {"key": "service_no", "label": {"en": "Service number", "tr": "Servis numarası"}, "type": "text", "since": 1, "hint": {"en": "Dell: Service Tag", "tr": "Dell: Service Tag"}},
+  {"key": "size", "label": {"en": "Size (pixels)", "tr": "Boyut (piksel)"}, "type": "text", "hint": {"en": "1920 x 1080", "tr": "1920 x 1080"}, "was": ["Size (inch)", "Resolution (pixels)"]},
   {"key": "made", "label": {"en": "Made in (year)", "tr": "Üretim yılı"}, "type": "text"},
   {"key": "connection", "label": {"en": "Connection", "tr": "Bağlantı"}, "type": "select", "options": ["HDMI", "DisplayPort", "DVI", "VGA", "USB-C"]},
   {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},

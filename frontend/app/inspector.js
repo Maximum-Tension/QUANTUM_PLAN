@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -431,6 +431,49 @@ function
 	return (input);
 }
 
+/*
+** "SHOW ON WORKSPACE": THE NAME UNDER THESE OBJECTS ON THE MAP, OR ONLY THEIR
+** PICTURE. SOME SHOW IT AND SOME DO NOT: THE BOX IS HALF CHECKED.
+*/
+function
+	title_check(objects)
+{
+	const	row = el("label", "check_row title_check");
+	const	box = el("input");
+	const	shown = objects.filter(function(object) { return (!object.title_off); }).length;
+
+	box.type = "checkbox";
+	box.checked = shown === objects.length;
+	box.indeterminate = shown > 0 && shown < objects.length;
+	box.disabled = app.readonly;
+	box.addEventListener(
+		"change",
+		function()
+		{
+			const	on = box.checked;
+
+			change(
+				function()
+				{
+					objects.forEach(
+						function(object)
+						{
+							if (on)
+								delete object.title_off;
+							else
+								object.title_off = true;
+						}
+					);
+				}
+			);
+		}
+	);
+	row.title = t(1643);
+	row.appendChild(box);
+	row.appendChild(el("span", null, t(objects.length > 1 ? 1644 : 1642)));
+	return (row);
+}
+
 /* THE FIELDS OF AN OBJECT AS LABEL / INPUT ROWS */
 function
 	fields_grid(object)
@@ -451,6 +494,14 @@ function
 		}
 	);
 	grid.appendChild(name);
+
+	/* ONLY WHAT STANDS ON A MAP HAS A NAME THERE */
+	if (!app.viewer && app.doc.maps.some(function(map) { return (map.items.some(function(item) { return (item.object === object.id); })); }))
+	{
+		grid.appendChild(el("span"));
+		grid.appendChild(title_check([object]));
+	}
+
 	meta.fields.forEach(
 		function(field)
 		{
@@ -604,8 +655,13 @@ function
 	ports_back(object)
 {
 	const	variant = variant_linked(object);
+	const	gone = ports_gone(object);
 
-	delete object.ports_off;
+	/* WHAT IT NEVER HAD STAYS LEFT OUT */
+	object.ports_off = (object.ports_off || []).filter(function(key) { return (gone.indexOf(key) < 0); });
+
+	if (!object.ports_off.length)
+		delete object.ports_off;
 
 	if (variant && variant.meta.ports_off)
 	{
@@ -1102,7 +1158,7 @@ function
 
 		/* PORTS TAKEN AWAY: THEY CAN COME BACK */
 		const	variant = variant_linked(object);
-		const	gone = (object.ports_off || []).length + (variant ? (variant.meta.ports_off || []).length : 0);
+		const	gone = ports_gone(object).length + (variant ? (variant.meta.ports_off || []).length : 0);
 
 		if (gone)
 			row.appendChild(button("button", "undo", t(1321, gone), function() { change(function() { ports_back(object); }); }));
@@ -2190,6 +2246,12 @@ function
 	if (text === "created")
 		return (t(836));
 
+	if (text === "imported")
+		return (t(1645));
+
+	if (text.indexOf("Found by Scope on ") === 0)
+		return (t(1646, text.slice(18)));
+
 	if (text.indexOf("added:") === 0)
 		return (t(837, local(type_of(text.slice(6)).meta.name)));
 
@@ -2213,13 +2275,102 @@ function
 	return (isNaN(date.getTime()) ? "" : date.toLocaleTimeString(app.lang === "tr" ? "tr-TR" : "en-GB", {hour: "2-digit", minute: "2-digit"}));
 }
 
-/* THE OBJECT'S HISTORY AS A TIMELINE, NEWEST FIRST (THE LIVE TRACKING CARD) */
+/* AN ENTRY IN THE HISTORY AS IT IS NOW (SOMEONE ELSE MAY HAVE CHANGED IT MEANWHILE): ITS PLACE, OR -1 */
+function
+	history_find(object, entry)
+{
+	return ((object && object.history || []).findIndex(function(one) { return (one.at === entry.at && one.text === entry.text); }));
+}
+
+/* TAKES ONE ENTRY OUT, OR PUTS made IN ITS PLACE. THE HISTORY STAYS IN THE ORDER OF TIME */
+function
+	history_change(object, entry, made)
+{
+	change(
+		function()
+		{
+			const	now = object_of(object.id);
+			const	at = history_find(now, entry);
+
+			if (at < 0)
+				return ;
+
+			if (!made)
+			{
+				now.history.splice(at, 1);
+				return ;
+			}
+
+			now.history[at] = made;
+			now.history.sort(function(a, b) { return ((new Date(a.at) - new Date(b.at)) || 0); });
+		}
+	);
+}
+
+/* AN ENTRY'S WORDS AND ITS TIME, IN A SMALL WINDOW */
+function
+	history_ask(object, entry)
+{
+	const	body = el("div", "stack");
+	const	text = el("input", "input");
+	const	when = el("input", "input");
+	const	date = new Date(entry.at);
+	const	shown = history_text(entry);
+	const	start = isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+	text.value = shown;
+	when.type = "datetime-local";
+	when.value = start;
+	[[1484, text], [1504, when]].forEach(function(pair) { body.appendChild(el("label", "muted", t(pair[0]))); body.appendChild(pair[1]); });
+
+	function
+		save()
+	{
+		const	words = text.value.trim();
+
+		if (!words)
+		{
+			text.focus();
+			return ;
+		}
+
+		/* WHAT WAS NOT TOUCHED STAYS AS IT WAS: OUR OWN WORDS CHANGE WITH THE LANGUAGE */
+		const	made = {
+			at: when.value && when.value !== start ? new Date(when.value).toISOString() : entry.at,
+			text: words === shown ? entry.text : words
+		};
+
+		modal_close();
+
+		if (made.at !== entry.at || made.text !== entry.text)
+			history_change(object, entry, made);
+	}
+
+	[text, when].forEach(function(node) { node.addEventListener("keydown", function(event) { if (event.key === "Enter") { event.preventDefault(); save(); } }); });
+	modal_open({
+		title: t(835),
+		body: body,
+		buttons: [
+			{text: t(828), kind: "danger", icon: "trash", run: function() { modal_close(); history_change(object, entry, null); }},
+			{text: t(901), run: function() { modal_close(); }},
+			{text: t(902), kind: "primary", run: save}
+		]
+	});
+	setTimeout(function() { text.focus(); text.select(); }, 30);
+}
+
+/*
+** THE OBJECT'S HISTORY AS A TIMELINE, NEWEST FIRST (THE LIVE TRACKING CARD). THE
+** LAST SIX, THE REST ON A CLICK. EACH ONE CAN BE CHANGED OR TAKEN OUT.
+*/
+const	HISTORY_SHOWN = 6;
+
 function
 	history_card(object)
 {
 	const	box = card(t(835), "");
 	const	line = el("div", "timeline");
-	const	history = (object.history || []).slice(-6).reverse();
+	const	history = (object.history || []).slice().reverse();
 
 	if (!history.length)
 		return (null);
@@ -2227,14 +2378,32 @@ function
 	history.forEach(
 		function(entry, index)
 		{
-			const	row = el("div", "timeline_row" + (index > 0 ? " old" : ""));
+			const	row = el("div", "timeline_row history_row" + (index > 0 ? " old" : ""));
+			const	head = row.appendChild(el("div", "log_head"));
+			const	words = head.appendChild(el("div"));
 
-			row.appendChild(el("b", null, history_text(entry)));
-			row.appendChild(el("small", null, date_text(entry.at) + " " + time_text(entry.at)));
+			words.appendChild(el("b", null, history_text(entry)));
+			words.appendChild(el("small", null, date_text(entry.at) + " " + time_text(entry.at)));
+
+			if (!app.readonly)
+			{
+				head.appendChild(button("icon_button small", "edit", null, function() { history_ask(object, entry); })).title = t(1523);
+				head.appendChild(button("icon_button small", "trash", null, function() { history_change(object, entry, null); })).title = t(828);
+			}
+
+			row.hidden = index >= HISTORY_SHOWN;
 			line.appendChild(row);
 		}
 	);
 	box.appendChild(line);
+
+	if (history.length > HISTORY_SHOWN)
+	{
+		const	more = button("button small history_more", null, t(1363, history.length), function() { line.querySelectorAll(".timeline_row").forEach(function(row) { row.hidden = false; }); more.remove(); });
+
+		box.appendChild(more);
+	}
+
 	return (box);
 }
 
@@ -2384,6 +2553,12 @@ function
 			}
 		);
 		box.appendChild(row);
+
+		const	picked = items.map(function(item) { return (item.kind === "object" ? object_of(item.object) : null); }).filter(Boolean);
+
+		if (picked.length)
+			box.appendChild(title_check(picked));
+
 		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
 		inspector_box.appendChild(box);
 		return ;
@@ -3557,9 +3732,9 @@ function
 	left.appendChild(object_card(object, true));
 	left.appendChild(actions_card(object));
 
-	/* A PART OR A PROGRAM INSIDE ANOTHER ONE: ONLY WHEN IT HAS PORTS */
+	/* A PART OR A PROGRAM INSIDE ANOTHER ONE HAS NO CABLES (A GROUP'S OBJECTS DO) */
 	[
-		!object.parent || ports_of(object).length || (object.ports_off || []).length ? ports_card(object) : null,
+		!object.parent || type_of((object_of(object.parent) || {}).type).meta.group ? ports_card(object) : null,
 		history_card(object)
 	].forEach(
 		function(node)

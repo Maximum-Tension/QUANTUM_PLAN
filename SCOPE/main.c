@@ -30,6 +30,7 @@
 |* : 3| await scope.call("scope.export", {path, picture, json, files});     : *|
 |* : 4| await scope.call("scope.file", {path});                             : *|
 |* : 5| await scope.browse("open" | "folder", title);                       : *|
+|* : 6| webview.on("scope.step", function({step, what, at, of}) {});        : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -59,6 +60,9 @@
  * WEBVIEW_API void	webview_dialog(
  * 	struct webview *, int, int, const char *, const char *, char *, size_t
  * );
+ * WEBVIEW_API int		webview_emit_async(
+ * 	struct webview *, const char *, const char *
+ * );
  * WEBVIEW_API void	webview_set_html(struct webview *, const char *);
  * WEBVIEW_API void	webview_set_backend_policy(int);
  */
@@ -73,6 +77,10 @@
 #include "MODULES/SCAN.H"
 /******* "^^^^^^^^^^^^^^^"
  * static char	*SCAN_RUN(wv_value *);
+ */
+#include "MODULES/STEPS.H"
+/******* "^^^^^^^^^^^^^^^^"
+ * static T_STEPS_SAY	G_STEPS_SAY;
  */
 #include "MODULES/EXPORT.H"
 /******* "^^^^^^^^^^^^^^^^^"
@@ -120,6 +128,13 @@ typedef struct S_CALL
 /* .,,,,. #==========================================================# .,,,,. */
 /*  \\//  |                  BINDINGS FOR THE PAGE                   |  \\//  */
 /*   \/   #==========================================================#   \/   */
+/* WHAT THE SCAN IS DOING, TO THE PAGE. IT COMES FROM THE SCAN'S THREAD */
+static void
+	LOCALFUNCTION__STEP(const char *JSON)
+{
+	webview_emit_async(&G_WINDOW, "scope.step", JSON);
+}
+
 /* ONE CALL ON ITS OWN THREAD: A SCAN TAKES SECONDS, THE WINDOW STAYS ALIVE */
 static DWORD WINAPI
 	LOCALFUNCTION__CALL_THREAD(LPVOID PARAMETER)
@@ -385,6 +400,7 @@ int
 		return (1);
 	}
 
+	G_STEPS_SAY = &LOCALFUNCTION__STEP;
 	webview_bind(&G_WINDOW, "scope.call", &LOCALFUNCTION__BIND_CALL, NULL);
 	webview_bind(&G_WINDOW, "scope.browse", &LOCALFUNCTION__BIND_BROWSE, NULL);
 	PAGE = LOCALFUNCTION__BUILD_PAGE();

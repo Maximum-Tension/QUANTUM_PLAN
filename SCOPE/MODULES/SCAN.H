@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -20,13 +20,18 @@
 |*| FIELD NAMES OF QUANTUM PLAN'S TYPES (TYPES\):                            |*|
 |*|                                                                          |*|
 |*| - THE PC (desktop_pc OR laptop): ITS PROCESSOR, RAM STICKS, MAINBOARD,   |*|
-|*|   DISKS, GRAPHICS, NETWORK CARDS, PROGRAMS AND SHARED FOLDERS INSIDE IT, |*|
-|*|   AND HOW MANY SOCKETS IT HAS, USED OR NOT (PORTS.H).                    |*|
+|*|   DISKS, DVD AND FLOPPY DRIVES, CARD READER, GRAPHICS, NETWORK CARDS,    |*|
+|*|   PROGRAMS AND SHARED FOLDERS INSIDE IT, AND HOW MANY SOCKETS IT HAS,    |*|
+|*|   USED OR NOT (PORTS.H).                                                 |*|
 |*| - EVERY MONITOR (NOT A LAPTOP'S OWN SCREEN).                             |*|
+|*| - WHAT IS PLUGGED IN ON USB: STICKS, EXTERNAL DISKS, DVD AND FLOPPY      |*|
+|*|   DRIVES, CARD READERS (DRIVES.H).                                       |*|
 |*| - KEYBOARDS AND MICE; THE TWO ON ONE WIRELESS RECEIVER ARE ONE OBJECT    |*|
 |*|   (input_set).                                                           |*|
 |*| - PRINTERS THAT ARE REAL MACHINES: NOT "PRINT TO PDF", XPS, ONENOTE,     |*|
 |*|   FAX OR A REMOTE DESKTOP'S PRINTERS.                                    |*|
+|*|                                                                          |*|
+|*| ON THE WAY IT SAYS WHAT IT IS LOOKING AT (STEPS.H).                      |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -34,7 +39,7 @@
 |* : 1|                                                                     : *|
 |* : 2| {computer, items: [{type, name, check, note, fields: {key: text},   : *|
 |* : 3|   children: [{type, name, fields}],                                 : *|
-|* : 4|   sockets: [{connector, count, from}]}]}                            : *|
+|* : 4|   sockets: [{connector, count, from}], sockets_seen: text}]}        : *|
 |* :                                                                        : *|
 |* '........................................................................' *|
 \******************************************************************************/
@@ -64,7 +69,21 @@
  * #define PORTS_KINDS
  * struct S_PORTS;
  * static const char	*G_PORTS_NAMES[PORTS_KINDS];
- * static void			PORTS_FIND(const int *, S_PORTS *);
+ * static void			PORTS_FIND(const int *, int, S_PORTS *);
+ */
+#include "DRIVES.H"
+/******* "^^^^^^^^"
+ * struct S_DRIVE;
+ * struct S_DRIVES;
+ * static void	DRIVES_DISK(
+ * 	S_DRIVES *, IWbemClassObject *, unsigned long, unsigned long
+ * );
+ * static void	DRIVES_FIND(S_DRIVES *, int);
+ */
+#include "STEPS.H"
+/******* "^^^^^^^"
+ * static void	STEPS_BEGIN(const char *);
+ * static void	STEPS_ITEM(const char *, int, int);
  */
 #include "../../MODULES/ANSWER.H"
 /******* "^^^^^^^^^^^^^^^^^^^^^^^"
@@ -173,7 +192,9 @@ typedef struct S_SCAN
 	S_SCAN_MONITOR	MONITORS[SCAN_MAX_MONITORS];
 	int				MONITOR_COUNT;
 	unsigned long	DISK_KIND[64]; /* MSFT_PhysicalDisk: 3 HDD, 4 SSD */
-	unsigned long	DISK_BUS[64]; /* 17 NVME, 7 USB */
+	unsigned long	DISK_BUS[64]; /* 17 NVME, 7 USB, 12 SD, 13 EMMC */
+	S_PORTS			PORTS;
+	S_DRIVES		DRIVES;
 	char			PC_IP[64];
 	char			PC_MAC[32];
 	char			PC_MODE[16];
@@ -427,6 +448,10 @@ static void
 	JSON_KEY(SCAN->JSON, "fields");
 	JSON_OBJECT_BEGIN(SCAN->JSON);
 	SCAN->CHILDREN++;
+
+	/* A PROGRAM SAYS WHICH ONE OF HOW MANY IT IS (LOCALFUNCTION__PROGRAMS) */
+	if (strcmp(TYPE, "software") != 0)
+		STEPS_ITEM(NAME, 0, 0);
 }
 
 static void
@@ -581,13 +606,26 @@ static void
 	BUS = WMI_TEXT(ROW, L"InterfaceType");
 	NUMBER = WMI_NUMBER(ROW, L"Index");
 
-	/* USB STICKS AND CARD READERS ARE NOT PART OF THE PC */
+	/* USB STICKS AND CARD READERS ARE NOT DISKS OF THE PC */
 	if (
 		LOCALFUNCTION__HAS(MEDIA, "Removable") ||
 		LOCALFUNCTION__HAS(BUS, "USB") ||
-		((NUMBER < 64) && (SCAN->DISK_BUS[NUMBER] == 7))
+		(
+			(NUMBER < 64) &&
+			((SCAN->DISK_BUS[NUMBER] == 7) || (SCAN->DISK_BUS[NUMBER] == 12))
+		)
 	)
 	{
+		if (NUMBER < 64)
+			DRIVES_DISK(
+				&SCAN->DRIVES,
+				ROW,
+				SCAN->DISK_KIND[NUMBER],
+				SCAN->DISK_BUS[NUMBER]
+			);
+		else
+			DRIVES_DISK(&SCAN->DRIVES, ROW, 0, 0);
+
 		free(MEDIA);
 		free(BUS);
 		return ;
@@ -862,7 +900,7 @@ static int
 	return (OK);
 }
 
-/* WHERE A "DisplayIcon" POINTS: ITS FILE (NO QUOTES, %VARIABLES% FILLED), INDEX */
+/* WHERE A "DisplayIcon" POINTS: ITS FILE (%VARIABLES% FILLED IN) AND INDEX */
 static int
 	LOCALFUNCTION__ICON_PATH(HKEY KEY, WCHAR *PATH, DWORD CAP, int *INDEX)
 {
@@ -1015,6 +1053,8 @@ static void
 	char				*RELEASE;
 	size_t				SEEN_SIZE;
 	int					ROOT;
+	int					AT;
+	int					OF;
 
 	ROOTS[0] = HKEY_LOCAL_MACHINE;
 	VIEWS[0] = KEY_WOW64_64KEY;
@@ -1024,6 +1064,22 @@ static void
 	VIEWS[2] = 0;
 	SEEN = (char *)calloc(1, 1);
 	SEEN_SIZE = 1;
+	AT = 0;
+	OF = 0;
+
+	/* HOW MANY ENTRIES THERE ARE IN ALL, FOR THE PAGE'S BAR */
+	for (ROOT = 0; ROOT < 3; ROOT++)
+		if (
+			RegOpenKeyExW(ROOTS[ROOT], PATH, 0, KEY_READ | VIEWS[ROOT],
+				&LIST) == ERROR_SUCCESS
+		)
+		{
+			SIZE = 0;
+			RegQueryInfoKeyW(LIST, NULL, NULL, NULL, &SIZE, NULL, NULL, NULL,
+				NULL, NULL, NULL, NULL);
+			OF += (int)SIZE;
+			RegCloseKey(LIST);
+		}
 
 	for (ROOT = 0; (ROOT < 3) && (SEEN != NULL); ROOT++)
 	{
@@ -1043,6 +1099,8 @@ static void
 			)
 				break ;
 
+			AT++;
+
 			if (
 				RegOpenKeyExW(LIST, NAME, 0, KEY_READ | VIEWS[ROOT], &ONE) !=
 				ERROR_SUCCESS
@@ -1054,6 +1112,7 @@ static void
 			RegQueryValueExW(ONE, L"SystemComponent", NULL, NULL,
 				(BYTE *)&VALUE, &SIZE);
 			TITLE = LOCALFUNCTION__REG_TEXT(ONE, L"DisplayName");
+			STEPS_ITEM(TITLE, AT, OF);
 			RELEASE = LOCALFUNCTION__REG_TEXT(ONE, L"ReleaseType");
 
 			if (
@@ -1113,14 +1172,12 @@ static void
 }
 
 /*
- * "sockets": [{connector, count, from}]: HOW MANY OF EACH THE PC HAS (0: IT HAS
- * NONE; NOT THERE: NOT KNOWN). THE MONITORS WERE READ BEFORE THIS: A SOCKET ONE
- * OF THEM IS IN IS THERE FOR SURE.
+ * HOW MANY OF EACH SOCKET THE PC HAS. THE MONITORS WERE READ BEFORE THIS: A
+ * SOCKET ONE OF THEM IS IN IS THERE FOR SURE.
  */
 static void
-	LOCALFUNCTION__SOCKETS(S_SCAN *SCAN)
+	LOCALFUNCTION__SOCKETS_FIND(S_SCAN *SCAN)
 {
-	S_PORTS		PORTS;
 	int			IN_USE[PORTS_KINDS];
 	const char	*CONNECTION;
 	int			AT;
@@ -1141,26 +1198,133 @@ static void
 			IN_USE[PORTS_DP]++;
 	}
 
-	PORTS_FIND(IN_USE, &PORTS);
+	PORTS_FIND(IN_USE, SCAN->LAPTOP, &SCAN->PORTS);
+}
+
+/*
+ * "sockets": [{connector, count, from}] (0: IT HAS NONE; NOT THERE: NOT KNOWN),
+ * AND "sockets_seen": WHAT EACH SOURCE SAID, FOR WHEN A NUMBER IS WRONG.
+ */
+static void
+	LOCALFUNCTION__SOCKETS(S_SCAN *SCAN)
+{
+	int	AT;
+
 	JSON_KEY(SCAN->JSON, "sockets");
 	JSON_ARRAY_BEGIN(SCAN->JSON);
 
 	for (AT = 0; AT < PORTS_KINDS; AT++)
 	{
-		if (PORTS.COUNT[AT] < 0)
+		if (SCAN->PORTS.COUNT[AT] < 0)
 			continue ;
 
 		JSON_OBJECT_BEGIN(SCAN->JSON);
 		JSON_KEY(SCAN->JSON, "connector");
 		JSON_STRING(SCAN->JSON, G_PORTS_NAMES[AT]);
 		JSON_KEY(SCAN->JSON, "count");
-		JSON_INT(SCAN->JSON, PORTS.COUNT[AT]);
+		JSON_INT(SCAN->JSON, SCAN->PORTS.COUNT[AT]);
 		JSON_KEY(SCAN->JSON, "from");
-		JSON_STRING(SCAN->JSON, PORTS.FROM[AT]);
+		JSON_STRING(SCAN->JSON, SCAN->PORTS.FROM[AT]);
 		JSON_OBJECT_END(SCAN->JSON);
 	}
 
 	JSON_ARRAY_END(SCAN->JSON);
+	JSON_KEY(SCAN->JSON, "sockets_seen");
+	JSON_STRING(SCAN->JSON, SCAN->PORTS.NOTES);
+}
+
+/* A DRIVE'S FIELDS. ITS NAME: WHAT SOMEONE CALLED IT, ELSE SIZE AND MODEL */
+static void
+	LOCALFUNCTION__DRIVE_FIELDS(S_SCAN *SCAN, const S_DRIVE *ONE)
+{
+	char	TEXT[32];
+
+	if (strcmp(ONE->TYPE, "card_reader") == 0)
+		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "cards", ONE->KIND);
+	else
+		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "kind", ONE->KIND);
+
+	if (ONE->BYTES > 0)
+	{
+		LOCALFUNCTION__BYTES(ONE->BYTES, 1, TEXT);
+		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "capacity", TEXT);
+	}
+
+	LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "brand", ONE->BRAND);
+	LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "model", ONE->MODEL);
+	LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "serial", ONE->SERIAL);
+	LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "label", ONE->LABEL);
+}
+
+static void
+	LOCALFUNCTION__DRIVE_NAME(const S_DRIVE *ONE, char *NAME, size_t SIZE)
+{
+	char	TEXT[32];
+
+	TEXT[0] = '\0';
+
+	if (ONE->BYTES > 0)
+		LOCALFUNCTION__BYTES(ONE->BYTES, 1, TEXT);
+
+	if (ONE->LABEL[0] != '\0')
+		snprintf(NAME, SIZE, "%s", ONE->LABEL);
+	else if (ONE->BYTES > 0)
+		snprintf(NAME, SIZE, "%s %s", TEXT, ONE->MODEL);
+	else
+		snprintf(NAME, SIZE, "%s", ONE->MODEL);
+}
+
+/* THE DRIVES THAT ARE PART OF THE PC, AMONG ITS CHILDREN */
+static void
+	LOCALFUNCTION__DRIVES_INSIDE_IT(S_SCAN *SCAN)
+{
+	const S_DRIVE	*ONE;
+	char			NAME[200];
+	int				AT;
+
+	for (AT = 0; AT < SCAN->DRIVES.COUNT; AT++)
+	{
+		ONE = &SCAN->DRIVES.LIST[AT];
+
+		if (!ONE->INSIDE)
+			continue ;
+
+		LOCALFUNCTION__DRIVE_NAME(ONE, NAME, sizeof(NAME));
+		LOCALFUNCTION__CHILD_BEGIN(SCAN, ONE->TYPE, NAME);
+		LOCALFUNCTION__DRIVE_FIELDS(SCAN, ONE);
+		LOCALFUNCTION__CHILD_END(SCAN);
+	}
+}
+
+/* THE ONES THAT WERE PLUGGED IN: OBJECTS OF THEIR OWN */
+static void
+	LOCALFUNCTION__SCAN_DRIVES(S_SCAN *SCAN)
+{
+	const S_DRIVE	*ONE;
+	char			NAME[200];
+	int				AT;
+
+	for (AT = 0; AT < SCAN->DRIVES.COUNT; AT++)
+	{
+		ONE = &SCAN->DRIVES.LIST[AT];
+
+		if (ONE->INSIDE)
+			continue ;
+
+		LOCALFUNCTION__DRIVE_NAME(ONE, NAME, sizeof(NAME));
+		JSON_OBJECT_BEGIN(SCAN->JSON);
+		JSON_KEY(SCAN->JSON, "type");
+		JSON_STRING(SCAN->JSON, ONE->TYPE);
+		JSON_KEY(SCAN->JSON, "name");
+		JSON_STRING(SCAN->JSON, NAME);
+		JSON_KEY(SCAN->JSON, "check");
+		JSON_BOOL(SCAN->JSON, ONE->CHECK);
+		JSON_KEY(SCAN->JSON, "fields");
+		JSON_OBJECT_BEGIN(SCAN->JSON);
+		LOCALFUNCTION__DRIVE_FIELDS(SCAN, ONE);
+		JSON_OBJECT_END(SCAN->JSON);
+		JSON_OBJECT_END(SCAN->JSON);
+	}
 }
 
 /* THE PC AS ONE ITEM, WITH EVERYTHING INSIDE IT */
@@ -1170,15 +1334,19 @@ static void
 	S_SCAN_PC	PC;
 	S_JSON		*JSON;
 	const char	*USER;
+	int			AT;
+	int			EMMC;
 
 	memset(&PC, 0, sizeof(PC));
 	JSON = SCAN->JSON;
+	STEPS_BEGIN("pc");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT ChassisTypes FROM "
 		L"Win32_SystemEnclosure", &LOCALFUNCTION__CHASSIS, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Name FROM Win32_Battery",
 		&LOCALFUNCTION__BATTERY, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Name, Manufacturer, Model, UserName "
 		L"FROM Win32_ComputerSystem", &LOCALFUNCTION__SYSTEM, &PC);
+	STEPS_ITEM(PC.MODEL, 0, 0);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT SerialNumber, SMBIOSBIOSVersion FROM "
 		L"Win32_BIOS", &LOCALFUNCTION__BIOS, &PC);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Caption, Version, OSArchitecture FROM "
@@ -1186,6 +1354,10 @@ static void
 	WMI_QUERY(L"ROOT\\Microsoft\\Windows\\Storage", L"SELECT DeviceId, "
 		L"MediaType, BusType FROM MSFT_PhysicalDisk",
 		&LOCALFUNCTION__DISK_KIND, SCAN);
+	STEPS_BEGIN("ports");
+	LOCALFUNCTION__SOCKETS_FIND(SCAN);
+	SCAN->DRIVES.PORTS = &SCAN->PORTS;
+	SCAN->DRIVES.LAPTOP = SCAN->LAPTOP;
 	JSON_OBJECT_BEGIN(JSON);
 	JSON_KEY(JSON, "type");
 
@@ -1217,21 +1389,34 @@ static void
 
 	JSON_KEY(JSON, "children");
 	JSON_ARRAY_BEGIN(JSON);
+	STEPS_BEGIN("parts");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_Processor",
 		&LOCALFUNCTION__CPU, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_PhysicalMemory",
 		&LOCALFUNCTION__RAM, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_BaseBoard",
 		&LOCALFUNCTION__BOARD, SCAN);
+	STEPS_BEGIN("disks");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_DiskDrive",
 		&LOCALFUNCTION__DISK, SCAN);
+	EMMC = 0;
+
+	for (AT = 0; AT < 64; AT++)
+		if (SCAN->DISK_BUS[AT] == 13)
+			EMMC = 1;
+
+	DRIVES_FIND(&SCAN->DRIVES, EMMC);
+	LOCALFUNCTION__DRIVES_INSIDE_IT(SCAN);
+	STEPS_BEGIN("graphics");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_VideoController",
 		&LOCALFUNCTION__GPU, SCAN);
+	STEPS_BEGIN("network");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM "
 		L"Win32_NetworkAdapterConfiguration WHERE IPEnabled = TRUE",
 		&LOCALFUNCTION__NETWORK, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Name, Path FROM Win32_Share "
 		L"WHERE Type = 0", &LOCALFUNCTION__SHARE, SCAN);
+	STEPS_BEGIN("programs");
 	LOCALFUNCTION__PROGRAMS(SCAN);
 	JSON_ARRAY_END(JSON);
 	JSON_KEY(JSON, "fields");
@@ -1880,6 +2065,7 @@ static void
 	JSON_STRING(SCAN->JSON, "printer");
 	JSON_KEY(SCAN->JSON, "name");
 	JSON_STRING(SCAN->JSON, NAME);
+	STEPS_ITEM(NAME, 0, 0);
 	JSON_KEY(SCAN->JSON, "check");
 	JSON_BOOL(SCAN->JSON, 1);
 
@@ -1944,10 +2130,14 @@ static char *
 	JSON_WSTRING(&JSON, COMPUTER);
 	JSON_KEY(&JSON, "items");
 	JSON_ARRAY_BEGIN(&JSON);
+	STEPS_BEGIN("monitors");
 	LOCALFUNCTION__READ_MONITORS(SCAN);
 	LOCALFUNCTION__SCAN_PC(SCAN);
 	LOCALFUNCTION__SCAN_MONITORS(SCAN);
+	STEPS_BEGIN("inputs");
 	LOCALFUNCTION__SCAN_INPUTS(SCAN);
+	LOCALFUNCTION__SCAN_DRIVES(SCAN);
+	STEPS_BEGIN("printers");
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_Printer",
 		&LOCALFUNCTION__PRINTER, SCAN);
 	JSON_ARRAY_END(&JSON);

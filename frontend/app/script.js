@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -283,6 +283,8 @@ function
 	{
 		if (!menu_box.hidden)
 			menu_close();
+		else if (!modal_is_open() && !start_box.hidden && start_box.dataset.back)
+			start_show();
 		else if (modal_is_open() && app.viewer && modal_layer.querySelector(".object_modal"))
 		{
 			/* ONE OBJECT ALONE: ITS WINDOW IS THE APP. ESC GOES UP, FROM A PART TO ITS DEVICE */
@@ -705,6 +707,9 @@ async function
 	vault_start();
 	search_start();
 	rails_start();
+
+	if (window.ResizeObserver)
+		new ResizeObserver(start_grow).observe(start_body);
 
 	try
 	{

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -629,6 +629,19 @@ function
 }
 
 /*
+** THE PORTS SOMEBODY TOOK AWAY FROM AN OBJECT, OF ALL THAT ARE LEFT OUT ON IT.
+** THE OTHERS IT NEVER HAD (object.ports_none): SCOPE FOUND THAT THIS PC HAS NO
+** DISPLAYPORT, ITS TYPE HAS ONE. NOBODY MISSES THOSE.
+*/
+function
+	ports_gone(object)
+{
+	const	none = Array.isArray(object.ports_none) ? object.ports_none : [];
+
+	return ((Array.isArray(object.ports_off) ? object.ports_off : []).filter(function(key) { return (none.indexOf(key) < 0); }));
+}
+
+/*
 ** TAKES A PORT AWAY FROM AN OBJECT: AN OWN PORT OF ONE GOES; ANY OTHER IS
 ** LEFT OUT ON THIS OBJECT (object.ports_off). A CABLE IN IT IS UNPLUGGED.
 */
@@ -957,7 +970,8 @@ function
 const	FIELDS_OWN = [
 	"serial", "ip", "ip_mode", "hostname", "mac", "number", "extension",
 	"wan_ip", "user", "location", "purchase_date", "warranty_until", "login",
-	"web_url", "base", "line", "os", "firmware", "via", "wifi_profile"
+	"web_url", "base", "line", "os", "firmware", "via", "wifi_profile",
+	"service_no", "ppp_user", "vlan", "admin_user"
 ];
 const	FIELD_TYPES_OWN = ["date", "person", "object", "secret", "ip", "mac", "textarea"];
 
@@ -1034,6 +1048,7 @@ function
 	object.files = (object.files || []).filter(function(id) { return (shared.indexOf(id) < 0); });
 	delete object.ports;
 	delete object.ports_off;
+	delete object.ports_none;
 	delete object.variant_off;
 	variant_fields_push(variant, object);
 	variant_ports_fix(object);
@@ -1058,6 +1073,7 @@ function
 	const	mine = Array.isArray(variant.meta.ports) ? variant.meta.ports : [];
 	const	own = [];
 	const	off = (variant.meta.ports_off || []).slice();
+	const	none = [];
 
 	mine.forEach(
 		function(def)
@@ -1073,7 +1089,7 @@ function
 			const	have = same ? Math.max(1, Number(same.count) || 1) : 0;
 
 			for (var n = have + 1; n <= Math.max(1, Number(def.count) || 1); n++)
-				off.push(def.id + ":" + n);
+				none.push(def.id + ":" + n);
 		}
 	);
 	object.type = from;
@@ -1081,12 +1097,13 @@ function
 	delete object.photos_off;
 	object.files = unique_list((variant.meta.files || []).concat(object.files || []));
 	object.ports = own;
-	object.ports_off = off;
+	object.ports_off = off.concat(none);
+	object.ports_none = none;
 
 	if (!own.length)
 		delete object.ports;
 
-	if (!off.length)
+	if (!object.ports_off.length)
 		delete object.ports_off;
 
 	if (copy)
@@ -1188,6 +1205,112 @@ function
 
 	variant_unlink(copy, true);
 	return (copy);
+}
+
+/*
+** A MODEL IN A PROJECT HAS THE FIELDS ITS BUILT-IN TYPE HAD THE DAY IT WAS MADE.
+** WHAT THE BUILT-IN GOT SINCE THEN COMES TO IT ONCE: "step" IN A TYPE COUNTS
+** THESE TIMES, "since" ON A FIELD SAYS WHICH ONE BROUGHT IT, "was" HAS THE NAMES
+** IT HAD BEFORE. A NAME THE USER GAVE STAYS, AND A FIELD TAKEN OUT AFTERWARDS
+** DOES NOT COME BACK. VALUES ARE NEVER TOUCHED.
+*/
+const	TYPES_SEEN = {};
+var		types_stepped = null;
+
+function
+	types_renew(types)
+{
+	const	metas = {};
+
+	if (!types_stepped)
+	{
+		types_stepped = {};
+		qp_builtin_types.forEach(
+			function(text)
+			{
+				const	type = text.indexOf("\"step\"") >= 0 ? type_parse(text) : null;
+
+				if (type)
+					types_stepped[type.meta.id] = type.meta;
+			}
+		);
+	}
+
+	Object.keys(types).forEach(
+		function(id)
+		{
+			if (!TYPES_SEEN[id] || TYPES_SEEN[id].text !== types[id])
+				TYPES_SEEN[id] = {text: types[id], type: type_parse(types[id])};
+
+			if (TYPES_SEEN[id].type)
+				metas[id] = TYPES_SEEN[id].type.meta;
+		}
+	);
+	Object.keys(metas).forEach(
+		function(id)
+		{
+			const	step = Number(metas[id].step) || 0;
+			var		root = id;
+			var		count;
+
+			/* A VARIANT OF A VARIANT OF THE BUILT-IN */
+			for (count = 0; count < 8 && !types_stepped[root] && metas[root] && metas[root].variant_of; count++)
+				root = metas[root].variant_of;
+
+			const	built = types_stepped[root];
+
+			if (!built || step >= built.step)
+				return ;
+
+			const	type = TYPES_SEEN[id].type;
+			const	meta = JSON.parse(JSON.stringify(type.meta));
+
+			built.fields.forEach(function(field, at) { type_field_renew(meta, built, field, at, step); });
+			meta.step = built.step;
+			types[id] = type_text(meta, {view: type.view, inner: type.inner});
+		}
+	);
+}
+
+/* ONE FIELD OF THE BUILT-IN TYPE INTO A COPY OF IT: ITS NEW NAME, OR ALL OF IT IF IT IS NEW */
+function
+	type_field_renew(meta, built, field, at, step)
+{
+	const	mine = meta.fields.find(function(one) { return (one.key === field.key); });
+	const	name = local(field.label).toLowerCase();
+	var		place = meta.fields.length;
+	var		before;
+
+	if (mine)
+	{
+		if ((field.was || []).indexOf(mine.label && mine.label.en) < 0)
+			return ;
+
+		mine.label = JSON.parse(JSON.stringify(field.label));
+
+		if (field.hint)
+			mine.hint = JSON.parse(JSON.stringify(field.hint));
+
+		return ;
+	}
+
+	/* THE USER MAY HAVE MADE THE SAME ONE BY HAND */
+	if (!(field.since > step) || meta.fields.some(function(one) { return (local(one.label).toLowerCase() === name); }))
+		return ;
+
+	/* AFTER THE ONE IT COMES AFTER IN THE BUILT-IN */
+	for (before = at - 1; before >= 0; before--)
+	{
+		const	found = meta.fields.findIndex(function(one) { return (one.key === built.fields[before].key); });
+
+		if (found >= 0)
+		{
+			place = found + 1;
+			break ;
+		}
+	}
+
+	meta.fields.splice(place, 0, JSON.parse(JSON.stringify(field)));
 }
 
 /* THE BUILT-IN TYPES, THEN THE PROJECT'S OWN (WHICH MAY REPLACE ONE) */
@@ -1439,6 +1562,7 @@ function
 	doc.connectors = doc.connectors || {};
 	doc.cable_photos = doc.cable_photos || {};
 	doc.icons = doc.icons || {};
+	types_renew(doc.types);
 
 	/* AN OBJECT'S OLD "inway" ACTIONS ARE COMMANDS NOW (action_old) */
 	Object.keys(doc.objects).forEach(
@@ -1448,6 +1572,13 @@ function
 
 			if (object && Array.isArray(object.actions))
 				object.actions = object.actions.map(action_old);
+
+			/* FROM SCOPE BEFORE ports_none: WHAT IS LEFT OUT ON IT, IT NEVER HAD */
+			if (object && !Array.isArray(object.ports_none) && Array.isArray(object.history) && object.history.some(function(one) { return (/^Found by Scope/.test(String(one && one.text))); }))
+				object.ports_none = Array.isArray(object.ports_off) ? object.ports_off.slice() : [];
+
+			if (object)
+				history_times(object.history);
 		}
 	);
 	doc.maps.forEach(
@@ -1587,6 +1718,22 @@ function
 		}
 	);
 	delete app.doc.objects[id];
+}
+
+/*
+** SCOPE WROTE "2026-12-21 05:54" IN WORLD TIME (UTC) WITHOUT SAYING SO, AND IT WAS
+** READ AS THIS PC'S TIME: HOURS TOO EARLY. NOTHING ELSE EVER WROTE IT THAT WAY.
+*/
+function
+	history_times(list)
+{
+	(Array.isArray(list) ? list : []).forEach(
+		function(entry)
+		{
+			if (entry && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(entry.at))
+				entry.at = entry.at.replace(" ", "T") + ":00.000Z";
+		}
+	);
 }
 
 /* "Created", "Moved to Accounting" ... ON THE OBJECT'S TIMELINE */

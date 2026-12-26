@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "external_disk",
+ "name": {"en": "External disk", "tr": "Harici disk"},
+ "category": "devices",
+ "placeable": true,
+ "size": [56, 56],
+ "dblclick": "window",
+ "fields": [
+  {"key": "kind", "label": {"en": "Type", "tr": "Tür"}, "type": "select", "options": ["HDD", "SSD", "NVMe SSD"]},
+  {"key": "capacity", "label": {"en": "Capacity", "tr": "Kapasite"}, "type": "text"},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "label", "label": {"en": "Label on it", "tr": "Üzerindeki etiket"}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "plug", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "USB", "tr": "USB"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="15" y="7" width="34" height="42" rx="6"/>
+  <path d="M22 15h20M22 20h12" stroke-width="2" opacity=".55"/>
+  <circle cx="41.5" cy="41.5" r="2.2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M28 49v3c0 4 3 5 7 5h14" style="stroke: var(--qp_accent, #F5B731)"/><path d="M49 54h6v6h-6z" stroke-width="2"/>
+ </g>
+</svg>

@@ -16,7 +16,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
 * **Protected when you say so.** A password, your USB keys and a recovery code: **any one of them opens it**, and a USB key plugged in opens it without asking anything.
 * **Everyone edits, one saves.** Keep it on the server's SMB share and work on it together, live ([how](#working-together)). A hidden `.lock` file next to it says who writes the file.
 * **A vault for the secrets.** Passwords, outside IPs, Tailscale and licenses, encrypted on their own: opened with your USB key, a password, either or both ([how](#the-vault)).
-* **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, printers) and saves each one as an object file to drop on Quantum Plan.
+* **SCOPE finds what is in a PC.** A second small exe looks at a PC (the case and what is inside it, monitors, keyboards and mice, USB sticks and disks, printers) and saves each one as an object file to drop on Quantum Plan.
 * **Double click connects.** INWAY, Remote Desktop, the firewall's page or the shared folders, from the object itself.
 * **One exe.** The page and the types are compiled in. It updates itself from the GitHub releases when it starts.
 
@@ -96,13 +96,13 @@ To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_V
 
 **Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom, the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
 
-The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving backgrounds** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock.
+The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving backgrounds** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock. **A picked project takes the top of the card**: its picture, its name and the folder it is in, while it opens and while it asks for the password. **Cancel** or `ESC` goes back to the list.
 
 Start it, **New project**, and you are in the workspace. **The first save (`CTRL` + `S`) asks where it goes and under which name** (`NAME.qplan.png`). Until then it is among Windows' temporary files on this PC, so photos and files already work; closing it without saving deletes it. **A new project is not protected**: turn it on in **Project settings > Protection**. **Projects never go into this repository**: `.gitignore` refuses them.
 
 ## The Map
 
-Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is usually the INWAY command), its fields, what is inside it, its connections, notes, files, history and position. Under an object stands **its name** (else its hostname) and its IP; **clear its name and nothing stands there**, and its cables come in right under it.
+Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`, anything with the pencil (`P`: it follows your hand like a pen on a string, so a slow shaky move comes out smooth and a fast one is followed closely), and cables with `C`. The right panel shows what is selected: the object, its actions as round buttons (the first one is usually the INWAY command), its fields, what is inside it, its connections, notes, files, history and position. Under an object stands **its name** (else its hostname) and its IP; **clear its name and nothing stands there**, and its cables come in right under it. **Show on workspace**, under an object's name in **Details**, takes its name off the map (for the mouse next to every PC); select several and one box does it for all of them.
 
 | Key                                   | What it does                                                                 |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
@@ -147,6 +147,8 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 **Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). **What is in it turns with it**: lines and frames turn, cable bends go along, and objects move around with it but stay upright (`ALT`: the frame alone). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (it lines up with the others; `SHIFT`: straight), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
 
+**The Layers list** is what is on the map. **Double click a name to change it there** (an object, a frame, a line, a group); double click its picture and it opens. **The arrow in front of a group or a frame folds it**, `ALT` + click folds or unfolds all of them. What you folded stays folded on your PC only.
+
 **Lock** what you are done with (`CTRL` + `SHIFT` + `L`, right click, the lock in **Layers**, or the switch in the right panel): it can no longer be picked on the map, moved or deleted, and a drag over it selects around it. Layers can still pick it, and right clicking it on the map offers **Unlock**.
 
 **Several object files dropped at once** stand side by side where they were dropped, in rows of up to six with room for their names, and stay selected.
@@ -157,7 +159,7 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 ## Objects In Objects
 
-Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**.
+Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**. **History** says what happened to it and when: hover a line to change its words and time, or to take it out.
 
 **Hardware first, software under it**: the parts (processor, RAM, disks ...) and the programs (with their own icons, from SCOPE) stand under their own headings. **Click one to pick it**, `CTRL` + click picks one more, `SHIFT` + click all between, and **`DEL` deletes the picked ones** (right click too). A click anywhere else lets them go, so `DEL` is the map's again.
 
@@ -177,13 +179,13 @@ A computer, a server, a network device, a machine or a printer has a **Service l
 
 A cable is **what it really is**: HDMI, VGA, DisplayPort, DVI, USB-A, USB-B, USB-C, micro and mini USB, Lightning, RJ45, RJ11, fiber, SFP, a Schuko plug, IEC C13 / C5 / C7, a DC barrel, a 3.5 mm jack, XLR, serial (RS-232), RS-485 (screw terminal), SATA, and with no plug Wi-Fi, Bluetooth, VPN and a wireless USB receiver. **Each family has its colour** (network blue, video purple, USB teal, power red, audio green), and **each end shows its plug from the front**, as if it pointed at you, so you see at a glance which cable it is. A cable is **small, medium or large** (its plugs and its line): pick it in the cable tool's panel for the next cables, or on a selected cable.
 
-**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change each end's plug and which port it is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns them. A cable has **two tips**: select it and its **From** and **To** each show their object, **their plug** and their port, so a printer cable reads USB-A at the PC and USB-B at the printer. Change either tip there (HDMI to DVI); the other keeps its own. **An end changes by itself when it has to**: a cable meeting an object with no free port for its plug, but a free one of the same family, takes that plug there, as a real cable does. Draw a USB-A cable to a printer and its printer end is USB-B; a Schuko plug to a PC ends in C13; RJ45 to a phone with only its RJ11 line free ends in RJ11. An end you picked by hand stays as it is. A wireless receiver is a USB stick: it goes into a USB-A port.
+**Every type has its ports**: a desktop PC has an RJ45, HDMI, DisplayPort and VGA out, six USB-A, a USB-C, two audio jacks and its power input; a monitor has HDMI, DisplayPort and VGA in. When a cable ends on an object **it plugs into a free port that fits**. Select a cable to change each end's plug and which port it is in. An object's **Ports** card shows every port, which way it goes and what is plugged into it (click it to open that cable). **Add a port** gives one object more (a PC with an extra graphics card), and the bin on a port's row takes it away from that object only (a monitor with only VGA); its type keeps it, a cable in it is unplugged, and **Bring back** returns what you took away. A cable has **two tips**: select it and its **From** and **To** each show their object, **their plug** and their port, so a printer cable reads USB-A at the PC and USB-B at the printer. Change either tip there (HDMI to DVI); the other keeps its own. **An end changes by itself when it has to**: a cable meeting an object with no free port for its plug, but a free one of the same family, takes that plug there, as a real cable does. Draw a USB-A cable to a printer and its printer end is USB-B; a Schuko plug to a PC ends in C13; RJ45 to a phone with only its RJ11 line free ends in RJ11. An end you picked by hand stays as it is. A wireless receiver is a USB stick: it goes into a USB-A port.
 
 **Make your own cable** when one is missing (RJ12, M12, Profibus ...): in the cable tool's panel, **Your cables > New cable**. Give it a name, **its colour** and **its line** (solid, dashed or dotted), and **its plug**: start from any built-in plug, or **import an .svg** of its face (with a body behind it if you like). The preview shows the cable with its plug on both ends while you change it. Untick **It has a plug** for a link without a plug (like Wi-Fi). It is in every list at once: the cable tool, a selected cable, and the ports of the type editor and of **Add a port**, so a type can have a port of it and the cable plugs in. The pencil on it (or a right click) changes it or takes it away; its cables then become Ethernet, and `CTRL` + `Z` brings it back. Your cables travel inside the project file.
 
 **Every kind of cable can have photos**: select a cable and its **How ... looks** card shows how that kind of cable really looks (an RJ45, a Profibus plug). Add one there or in **New cable**.
 
-New types for the desks: **floor box** (data and power), **wall socket**, **power strip** (and its variant, a **3-way extension cord**), **USB hub** and **drawing tablet**. **Splitters** make several out of one: a **3-way plug**, with the variants **HDMI**, **VGA**, **network (RJ45)**, **phone (RJ11)** and **audio (3.5 mm)** splitter; each has its one input and its outputs as real ports. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A **USB stick (flash drive)** plugs into a USB-A port, with its capacity and label; its variants are a **USB Wi-Fi adapter** (its MAC and Wi-Fi standard) and a **license key (dongle)** with the software it unlocks (CODESYS, TIA Portal ...), its license number, who it is licensed to, **when it ends** (warned about like a warranty) and the PC it is used on. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
+New types for the desks: **floor box** (data and power), **wall socket**, **power strip** (and its variant, a **3-way extension cord**), **USB hub** and **drawing tablet**. **Splitters** make several out of one: a **3-way plug**, with the variants **HDMI**, **VGA**, **network (RJ45)**, **phone (RJ11)** and **audio (3.5 mm)** splitter; each has its one input and its outputs as real ports. For phones: a **desk phone** has an RJ11 line socket (and RJ45 for an IP phone), a **phone exchange (PBX)** has 4 outside lines and 16 extensions on RJ11, and a **phone socket** is the RJ11 jack on the wall. A **converter** shows its two ports on its ends: **USB to RS-232**, with the variants **USB to RS-485**, **RJ45 to RJ11** and **HDMI to VGA**. A **USB stick (flash drive)** plugs into a USB-A port, with its capacity and label; its variants are a **USB Wi-Fi adapter** (its MAC and Wi-Fi standard) and a **license key (dongle)** with the software it unlocks (CODESYS, TIA Portal ...), its license number, who it is licensed to, **when it ends** (warned about like a warranty) and the PC it is used on. An **external disk**, a **DVD drive**, a **card reader (SD)** and a **floppy drive** plug into USB too; the last three can also be **inside a PC, a laptop or a server**. A keyboard, a mouse, a keyboard and mouse set or a drawing tablet says **how it connects** (USB, wireless, Bluetooth, PS/2) and **which battery it takes** (AA, AAA, AAAA, CR2032, built-in), how many, and when they were changed.
 
 ## Packs
 
@@ -414,6 +416,7 @@ The built-in ones are in `TYPES\`. **Catalog** in the dock shows them all by cat
 * **What goes into the page is cleaned first**: no scripts, no event attributes, no `<style>`, no links out of the file.
 * **`ports`** are its plugs: `{"id": "hdmi", "connector": "hdmi", "dir": "out", "count": 2}`. `dir` is `in`, `out` or `both`; a `label` names it (`WAN`, `PoE`).
 * **`variant_of`** makes it a variant of another type (an HP printer of `printer`).
+* **A built-in type that gets a new field gives it to the models already in a project**, once, when the project is opened: `"step": 2` on the type, `"since": 2` on the new field. `"was": ["Size (inch)"]` on a field is its old name. Values are never changed, a name you gave yourself stays, and a field you took out does not come back.
 
 ## Variants
 
@@ -470,22 +473,26 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 
 # SCOPE
 
-**`QUANTUM_PLAN_SCOPE.exe` goes to a PC on a stick.** It installs nothing and needs no administrator. It looks at the PC and lists what it found:
+**`QUANTUM_PLAN_SCOPE.exe` goes to a PC on a stick.** It installs nothing and needs no administrator. **While it looks, a bar and a list of steps show what it is at** ("Programs: Figma, 57 / 160"). Then it lists what it found:
 
 | What                       | How it is found                                                                                                       |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                             |
 | Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs      |
+| Drives inside it           | The DVD drive, the card reader (SD), the floppy drive                                                                 |
 | Its ports, **used or not** | USB from Windows (what a person can reach), network cards, and VGA, HDMI, DisplayPort, serial and audio from the BIOS |
 | Monitors                   | Maker, model, serial, resolution (1920 x 1080), year and cable, from the monitor itself (EDID); not a laptop's screen |
 | Keyboards and mice         | By their USB vendor and product; **the two on one wireless receiver are one "keyboard and mouse" object**             |
+| Plugged in on USB          | Sticks (by the name you gave them), external disks, DVD drives, card readers, floppy drives, each one its own object  |
 | Printers                   | Only real machines, with their IP and driver: **not** Print to PDF, XPS, OneNote, fax or a Remote Desktop's printers  |
 
 **The ports are counted, not only the ones in use.** Each number says where it is from: Windows, the BIOS, or the graphics driver. **Check them before you save**: some BIOSes leave their list empty or wrong, and the driver knows which picture ports there are but not how many. Change a number and it is yours. In Quantum Plan the PC then has exactly those ports, instead of the usual ones of its type.
 
+**A laptop is read more carefully**: its camera, Bluetooth and card reader sit on USB ports inside it that many boards call sockets, and the DisplayPort its driver knows goes out of the USB-C. Neither is counted. **A number still wrong?** Double click the PC and press **Copy what SCOPE saw**: it copies what Windows, the BIOS and the driver said (no serial numbers), to put in an issue.
+
 **Programs come with their own icons** (the one Windows shows for them, 32 x 32); one without an icon has the program picture. Inside a PC its parts come first and its programs under their own heading.
 
-Each line has a check box (all checked). **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
+Each line has a check box. All are checked but **the stick SCOPE runs from**. **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
 
 ---
 
@@ -518,6 +525,8 @@ Each line has a check box (all checked). **Double click one** to change its fiel
 | `SCOPE/main.c`           | SCOPE's window and its calls                                         |
 | `SCOPE/MODULES/SCAN.H`   | What is in the PC: WMI, the registry, USB names                      |
 | `SCOPE/MODULES/PORTS.H`  | How many ports the PC has: USB hubs, BIOS (SMBIOS), graphics driver  |
+| `SCOPE/MODULES/DRIVES.H` | USB sticks and disks, DVD and floppy drives, card readers            |
+| `SCOPE/MODULES/STEPS.H`  | What the scan is doing now, for the loading bar                      |
 | `SCOPE/MODULES/WMI.H`    | Asking Windows (WMI) from C                                          |
 | `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |
 | `SCOPE/frontend/`        | SCOPE's page (it uses Quantum Plan's style.css)                      |

@@ -21,7 +21,7 @@ cd /d "%~dp0"
 set MINGW32=C:\mingw32\bin
 set DEBUG=0
 
-set DEFINES=-DWEBVIEW2_EMBED_LOADER=1 -DWEBVIEW2_MEMORY_MODULE=1
+set DEFINES=-Os -s
 if "%DEBUG%"=="1" set DEFINES=%DEFINES% -DQUANTUM_PLAN_DEBUG
 set LIBS=-lole32 -lcomctl32 -loleaut32 -luuid -lgdi32 -lshell32 -ladvapi32 -lwinhttp -lbcrypt -luser32 -lwtsapi32
 

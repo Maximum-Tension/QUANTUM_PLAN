@@ -210,6 +210,134 @@ html.scope .modal_layer
 	text-align: center;
 }
 
+/* WHILE IT LOOKS: A BAR, AND EVERY STEP UNDER IT WITH WHAT IT IS AT NOW */
+.scope_steps
+{
+	gap: 1px;
+	margin: auto 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.scope_bar
+{
+	height: 6px;
+	overflow: hidden;
+	background: rgba(var(--ink), 0.08);
+	border-radius: 3px;
+	margin-bottom: 14px;
+}
+
+.scope_bar > i
+{
+	width: 0;
+	height: 100%;
+	display: block;
+	background: var(--accent);
+	transition: width .35s ease-out;
+	border-radius: 3px;
+}
+
+.scope_step
+{
+	gap: 12px;
+	display: flex;
+	opacity: .4;
+	min-height: 27px;
+	transition: opacity .2s ease;
+	align-items: center;
+}
+
+.scope_step.now,
+.scope_step.done
+{
+	opacity: 1;
+}
+
+.scope_step > b
+{
+	flex: none;
+	font-weight: 500;
+}
+
+.scope_step.now > b
+{
+	color: var(--accent);
+}
+
+.scope_step > small
+{
+	flex: 1;
+	color: var(--muted);
+	overflow: hidden;
+	text-align: right;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* A RING WAITS, TURNS WHILE ITS STEP RUNS, AND IS A TICK WHEN IT IS DONE */
+.scope_step > i
+{
+	flex: none;
+	width: 14px;
+	height: 14px;
+	border: 2px solid rgba(var(--ink), 0.25);
+	box-sizing: border-box;
+	border-radius: 50%;
+}
+
+.scope_step.now > i
+{
+	animation: scope_turn .8s linear infinite;
+	border-color: var(--accent);
+	border-top-color: transparent;
+}
+
+.scope_step.done > i
+{
+	width: 7px;
+	height: 12px;
+	margin: 0 4px 3px 3px;
+	transform: rotate(45deg);
+	border-top: 0;
+	border-left: 0;
+	border-color: var(--accent);
+	border-radius: 0;
+}
+
+@keyframes scope_turn
+{
+	to
+	{
+		transform: rotate(360deg);
+	}
+}
+
+.scope_seen
+{
+	gap: 14px;
+	display: flex;
+	align-items: center;
+}
+
+.scope_seen .muted
+{
+	flex: 1;
+}
+
+.scope_seen .button
+{
+	flex: none;
+}
+
+.scope_copy
+{
+	top: 0;
+	left: 0;
+	opacity: 0;
+	position: fixed;
+}
+
 /* HOW MANY OF EACH PORT, TWO KINDS IN A LINE */
 .scope_ports
 {

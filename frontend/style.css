@@ -851,7 +851,7 @@ select.input option
 	       height: 30px;
 	       cursor: default;
 	      display: flex;
-	      padding: 0 8px;
+	      padding: 0 8px 0 2px;
 	  align-items: center;
 	border-radius: 8px;
 }
@@ -868,14 +868,99 @@ select.input option
 	background: var(--blue_dim);
 }
 
+/* PICKED ONES IN A ROW ARE ONE BLOCK: ONLY ITS OWN FOUR CORNERS ARE ROUND */
+.layer_row.selected + .layer_row.selected
+{
+	 border-top-left-radius: 0;
+	border-top-right-radius: 0;
+}
+
+.layer_row.selected:has(+ .layer_row.selected)
+{
+	 border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+/* WHAT IS IN A PICKED GROUP IS PICKED WITH IT: A LIGHTER BLUE THAN ITS GROUP */
+.layer_row.selected.under
+{
+	background: color-mix(in srgb, var(--blue_dim) 55%, transparent);
+}
+
+.layer_row.selected.under:hover
+{
+	background: color-mix(in srgb, var(--blue_dim) 80%, transparent);
+}
+
+/* A FOLDED ONE WITH SOMETHING PICKED IN IT */
+.layer_row.holds
+{
+	     color: var(--text);
+	box-shadow: inset 0 0 0 1px var(--blue_dim);
+}
+
 .layer_row.child
 {
-	padding-left: 26px;
+	padding-left: 20px;
 }
 
 .layer_row.deep
 {
-	padding-left: 44px;
+	padding-left: 38px;
+}
+
+/* THE ARROW OF A GROUP OR A FRAME: DOWN WHEN OPEN, TO THE RIGHT WHEN FOLDED */
+.layer_row .layer_fold
+{
+	        flex: none;
+	       width: 16px;
+	      height: 20px;
+	    overflow: visible;
+	margin-right: -6px;
+}
+
+.layer_fold .icon_button
+{
+	        width: 16px;
+	        color: var(--faint);
+	       height: 20px;
+	      padding: 0;
+	border-radius: 5px;
+}
+
+.layer_fold .icon_button:hover
+{
+	color: var(--text);
+}
+
+.layer_fold .icon
+{
+	     width: 13px;
+	    height: 13px;
+	 transform: rotate(90deg);
+	transition: transform .16s ease;
+}
+
+.layer_row.shut .layer_fold .icon
+{
+	transform: none;
+}
+
+/* A NAME BEING CHANGED IN THE LIST */
+.layer_edit
+{
+	         flex: 1;
+	         font: inherit;
+	        width: 0;
+	        color: var(--text);
+	       height: 22px;
+	       border: 1px solid var(--blue);
+	      padding: 0 4px;
+	      outline: none;
+	    min-width: 0;
+	   background: var(--field, rgba(var(--ink), 0.08));
+	  margin-left: -5px;
+	border-radius: 5px;
 }
 
 .layer_row .layer_icon
@@ -2080,6 +2165,23 @@ svg.plug
 .fields .wide
 {
 	grid-column: 1 / -1;
+}
+
+/* THE NAME'S OWN CHECK BOX, CLOSE UNDER IT */
+.fields .title_check
+{
+	margin: -2px 0 2px 0;
+}
+
+.card > .title_check
+{
+	margin-top: 12px;
+}
+
+/* "OPENING": NOTHING IS WRONG */
+.form_error.waiting
+{
+	color: var(--muted);
 }
 
 .field_secret
@@ -3488,6 +3590,39 @@ html[data-theme="light"] .start_card
 .start_brand p
 {
 	margin: 2px 0 0 0;
+}
+
+/* THE PICKED PROJECT'S PICTURE, NAME AND FOLDER, WHERE QUANTUM PLAN'S STOOD */
+.start_brand > div
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.start_brand h2
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.start_picture
+{
+	         flex: none;
+	        width: 46px;
+	       height: 46px;
+	   object-fit: cover;
+	border-radius: 14px;
+}
+
+/* A LONG FOLDER LOSES ITS BEGINNING, NOT ITS END */
+.start_brand .start_place
+{
+	     overflow: hidden;
+	    direction: rtl;
+	   text-align: left;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 .start_body
@@ -5949,7 +6084,7 @@ html[data-alpha="0"] .modal_layer
 	transform: scale(1.18);
 }
 
-.start_card .button.primary.wide:hover .icon
+.start_card .button.primary.wide:hover .icon:has(use[href="#i_plus"])
 {
 	transform: rotate(90deg) scale(1.12);
 }
@@ -6195,9 +6330,27 @@ html[data-viewer="1"] .object_modal .modal_head > .icon_button:last-child
 }
 
 .log_entry:hover .icon_button,
+.history_row:hover .icon_button,
 .log_head .icon_button:focus-visible
 {
 	opacity: 1;
+}
+
+/* A LINE OF THE HISTORY: ITS WORDS, ITS TIME UNDER THEM, THE BUTTONS AT THE END */
+.history_row .log_head
+{
+	gap: 4px;
+}
+
+.history_row .log_head > div
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.history_more
+{
+	margin-top: 14px;
 }
 
 .log_body

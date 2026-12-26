@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "optical_drive",
+ "name": {"en": "DVD drive", "tr": "DVD sürücü"},
+ "category": "devices",
+ "placeable": true,
+ "size": [56, 56],
+ "dblclick": "window",
+ "fields": [
+  {"key": "kind", "label": {"en": "Type", "tr": "Tür"}, "type": "select", "options": ["DVD-RW", "DVD-ROM", "CD-RW", "CD-ROM", "Blu-ray"]},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "user", "label": {"en": "User", "tr": "Kullanıcı"}, "type": "person"},
+  {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
+ ],
+ "children": [],
+ "actions": [],
+ "ports": [
+  {"id": "plug", "connector": "usb_a", "dir": "out", "count": 1, "label": {"en": "USB", "tr": "USB"}}
+ ]
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M16 41a20 20 0 1 1 32 0"/>
+  <circle cx="32" cy="29" r="6" stroke-width="2"/><circle cx="32" cy="29" r="2.2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+  <path d="M20.5 25a12.5 12.5 0 0 1 7-7.2" stroke-width="2" opacity=".55"/>
+  <rect x="7" y="41" width="50" height="14" rx="4"/>
+  <path d="M14 48h20" stroke-width="2" opacity=".55"/><circle cx="49" cy="48" r="2" style="fill: var(--qp_accent, #F5B731); stroke: none"/>
+ </g>
+</svg>

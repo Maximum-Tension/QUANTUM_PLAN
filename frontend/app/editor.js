@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -816,12 +816,13 @@ const	LABEL_ROOM = 24; /* HOW FAR AN OBJECT'S NAME REACHES UNDER IT (ITS IP LINE
 
 /*
 ** THE NAME UNDER AN OBJECT ON THE MAP: THE ONE IT WAS GIVEN, ELSE ITS
-** HOSTNAME. NONE: NOTHING STANDS UNDER IT (NOT ITS TYPE'S NAME).
+** HOSTNAME. NONE, OR "SHOW ON WORKSPACE" IS OFF: NOTHING STANDS UNDER IT (NOT
+** ITS TYPE'S NAME).
 */
 function
 	object_map_name(object)
 {
-	if (!object)
+	if (!object || object.title_off)
 		return ("");
 
 	return (object.name || (object.fields && object.fields.hostname) || "");
@@ -2468,7 +2469,7 @@ function
 
 	const	id = uid();
 
-	change(function() { items.forEach(function(item) { item.group = id; }); });
+	change(function() { items.forEach(function(item) { item.group = id; delete item.group_name; }); });
 	select(items.map(function(item) { return (item.id); }), false);
 }
 
@@ -2483,7 +2484,7 @@ function
 		if (app.readonly)
 			return ;
 
-		change(function() { grouped.forEach(function(one) { delete one.group; }); });
+		change(function() { grouped.forEach(function(one) { delete one.group; delete one.group_name; }); });
 		selection_changed();
 		return ;
 	}
@@ -2904,8 +2905,16 @@ function
 		return ;
 
 	const	text_node = node.querySelector(item.kind === "object" ? ".item_label" : "text");
-	const	rect = text_node.getBoundingClientRect();
+	var		rect = text_node.getBoundingClientRect();
 	var		value = item.label || "";
+
+	/* NO NAME STANDS THERE (NONE GIVEN, OR IT IS HIDDEN): WHERE ONE WOULD */
+	if (!rect.width && item.kind === "object")
+	{
+		const	icon_rect = node.querySelector(".item_icon").getBoundingClientRect();
+
+		rect = {left: icon_rect.left + icon_rect.width / 2 - 60, top: icon_rect.bottom + 4 * ed.cam.z, width: 120, height: 14 * ed.cam.z};
+	}
 
 	if (item.kind === "object")
 		value = object_of(item.object) ? object_of(item.object).name : "";

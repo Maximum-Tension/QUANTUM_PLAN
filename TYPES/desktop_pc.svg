@@ -22,7 +22,7 @@
   {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
   {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
  ],
- "children": ["cpu", "ram", "mainboard", "disk", "gpu", "network_card", "monitor", "keyboard", "mouse", "software"],
+ "children": ["cpu", "ram", "mainboard", "disk", "optical_drive", "card_reader", "floppy_drive", "gpu", "network_card", "monitor", "keyboard", "mouse", "software"],
  "actions": [
   {"id": "inway", "label": {"en": "Connect (INWAY)", "tr": "Bağlan (INWAY)"}, "run": "inway", "target": "{hostname|ip}", "icon": "inway"},
   {"id": "rdp", "label": {"en": "Remote Desktop", "tr": "Uzak Masaüstü"}, "run": "rdp", "target": "{ip|hostname}", "icon": "rdp"},

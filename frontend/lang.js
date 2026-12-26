@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -194,7 +194,6 @@ const	lang_table = {
 		705: "\"{0}\" is locked.",
 		706: "Password",
 		707: "Unlock",
-		708: "Another project",
 		709: "The company, e.g. Atlas Loomworks",
 		710: "Password (8 characters or more)",
 		711: "The password again",
@@ -324,7 +323,7 @@ const	lang_table = {
 		1050: "Recovery code (XXXXX-XXXXX-...)",
 		1051: "Use the password",
 		1052: "Try the USB key again",
-		1053: "\"{0}\" is protected. Plug in a USB key, or type the password.",
+		1053: "This project is protected. Plug in a USB key, or type the password.",
 		1055: "Open read-only: only the one who has it open can change its protection.",
 		1056: "New projects are not protected. Turn protection on later in Settings.",
 		1057: "ERASE",
@@ -804,7 +803,14 @@ const	lang_table = {
 		1638: "Undo brings it back until the project is closed.",
 		1639: "Nothing in it yet",
 		1640: "Nothing of this device yet.",
-		1641: "Clear"
+		1641: "Clear",
+		1642: "Show on workspace",
+		1643: "The name under it on the map",
+		1644: "Show names on workspace",
+		1645: "Imported",
+		1646: "Found by Scope on {0}",
+		1647: "Fold (Alt: all of them)",
+		1648: "Unfold (Alt: all of them)"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -978,7 +984,6 @@ const	lang_table = {
 		705: "\"{0}\" kilitli.",
 		706: "Şifre",
 		707: "Kilidi aç",
-		708: "Başka bir proje",
 		709: "Şirket, ör. Atlas Dokuma",
 		710: "Şifre (8 karakter ya da daha fazla)",
 		711: "Şifre tekrar",
@@ -1108,7 +1113,7 @@ const	lang_table = {
 		1050: "Kurtarma kodu (XXXXX-XXXXX-...)",
 		1051: "Şifreyi kullan",
 		1052: "USB anahtarını yeniden dene",
-		1053: "\"{0}\" korumalı. Bir USB anahtarı takın ya da şifreyi yazın.",
+		1053: "Bu proje korumalı. Bir USB anahtarı takın ya da şifreyi yazın.",
 		1055: "Salt okunur açık: korumasını yalnızca onu açık tutan değiştirebilir.",
 		1056: "Yeni projeler korumasızdır. Korumayı sonra Ayarlar'dan açın.",
 		1057: "SİL",
@@ -1588,6 +1593,13 @@ const	lang_table = {
 		1638: "Proje kapanana kadar geri al ile döner.",
 		1639: "Henüz boş",
 		1640: "Bu cihaza ait bir şey yok.",
-		1641: "Temizle"
+		1641: "Temizle",
+		1642: "Çalışma alanında göster",
+		1643: "Haritada altında duran ad",
+		1644: "Adları çalışma alanında göster",
+		1645: "İçe aktarıldı",
+		1646: "Scope buldu: {0}",
+		1647: "Kapat (Alt: hepsini)",
+		1648: "Aç (Alt: hepsini)"
 	} /* tr */
 };
