@@ -1269,7 +1269,9 @@ async function
 
 					context.strokeStyle = kind.custom ? kind.color : AGENT_CABLES[kind.group] || "#A0A4AE";
 					context.lineWidth = 2.2;
-					context.setLineDash(kind.plug ? [] : [7, 6]);
+
+					/* AS IN style.css: WIRELESS IN SHORT PIECES, A CABLE YOU MADE AS YOU MADE IT */
+					context.setLineDash(kind.line === "dotted" ? [0.1, 4] : kind.line === "dashed" ? [7, 4] : connector_id(link.kind) === "vpn" ? [8, 5] : kind.group === "wireless" ? [2, 5] : []);
 					context.stroke(new Path2D(route.d));
 					context.setLineDash([]);
 
