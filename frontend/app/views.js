@@ -2912,37 +2912,463 @@ function
 }
 
 /*
-** THE ABOUT PAGE'S ATOM: A GLOWING NUCLEUS, THREE ORBITS TURNED 60 DEGREES
-** APART, AND ON EACH AN ELECTRON WITH A FADING TAIL GOING ROUND (EACH AT
-** ITS OWN PACE). SVG'S OWN ANIMATION, SO IT CAN BE PAUSED (pauseAnimations).
+** THE ABOUT PAGE'S ATOM, IN REAL DEPTH: THREE ROUND ORBITS STANDING AROUND A
+** GLOWING NUCLEUS, SEEN FROM ONE SIDE WHILE ALL OF IT SLOWLY TURNS. AN ELECTRON
+** IS FASTER, BIGGER AND BRIGHTER AS IT COMES NEAR, AND GOES BEHIND THE NUCLEUS.
+** NOW AND THEN ONE JUMPS TO A HIGHER ORBIT AND FALLS BACK, GIVING ITS LIGHT AWAY.
+** IT LEANS TOWARDS THE CURSOR; A CLICK ON IT WAKES IT UP.
+**
+** ONE UNIT IS ATOM_SCALE PIXELS OF THE PAGE. z POINTS AT US.
 */
-function
-	about_atom()
-{
-	const	rx = 92;
-	const	ry = 32;
-	const	length = 410; /* ABOUT THE ORBIT'S LENGTH (RAMANUJAN), FOR THE TAIL */
-	const	tail = 120;
-	const	orbit = "M" + rx + " 0A" + rx + " " + ry + " 0 1 1 " + (-rx) + " 0A" + rx + " " + ry + " 0 1 1 " + rx + " 0";
-	var		art = "<svg class=\"about_atom\" viewBox=\"-120 -120 240 240\" aria-hidden=\"true\">" +
-		"<defs>" +
-		"<radialGradient id=\"atom_core\"><stop offset=\"0\" stop-color=\"#FFE3A1\"/><stop offset=\".45\" stop-color=\"#F5B731\"/><stop offset=\"1\" stop-color=\"#E8712A\"/></radialGradient>" +
-		"<radialGradient id=\"atom_glow\"><stop offset=\"0\" stop-color=\"#F5B731\" stop-opacity=\".55\"/><stop offset=\"1\" stop-color=\"#F5B731\" stop-opacity=\"0\"/></radialGradient>" +
-		"</defs>" +
-		"<circle r=\"58\" fill=\"url(#atom_glow)\"><animate attributeName=\"r\" values=\"50;62;50\" dur=\"4s\" repeatCount=\"indefinite\"/></circle>";
+const	ATOM_RADIUS = 92;
+const	ATOM_CORE = 17;
+const	ATOM_FAR = 430; /* HOW FAR WE ARE FROM IT */
+const	ATOM_SCALE = 0.8;
+const	ATOM_LEAN = 1.13; /* HOW FAR AN ORBIT LIES BACK (RADIANS) */
+const	ATOM_TAIL = 20; /* LAYERS OF A TAIL */
+const	ATOM_LOOKS = {
+	dark: {mix: "lighter", head: [255, 240, 205], body: [245, 183, 49], end: [226, 92, 30], halo: 0.62, tail: 0.085, dot: "#FFF6DF"},
+	light: {mix: "source-over", head: [214, 122, 10], body: [240, 160, 20], end: [232, 113, 42], halo: 0.5, tail: 0.1, dot: "#C96A06"}
+};
+const	ATOM = {canvas: null, frame: 0, last: 0, time: 0, age: 0, energy: 0, next: 0, turn: 0, lean: {x: 0, y: 0}, aim: {x: 0, y: 0}, orbits: [], waves: [], glow: {}};
 
-	[[0, 3.2, 0], [60, 4.1, -1.3], [-60, 3.6, -2.4]].forEach(
+/* ITS CANVAS, AND IT STARTS: EACH ELECTRON DRAWS ITS OWN ORBIT FIRST */
+function
+	atom_open()
+{
+	const	canvas = el("canvas", "about_atom");
+
+	canvas.setAttribute("aria-hidden", "true");
+	cancelAnimationFrame(ATOM.frame);
+	ATOM.canvas = canvas;
+	ATOM.time = 0;
+	ATOM.age = 0;
+	ATOM.energy = 0;
+	ATOM.next = 0;
+	ATOM.wait = 4.5;
+	ATOM.lean = {x: 0, y: 0};
+	ATOM.aim = {x: 0, y: 0};
+	ATOM.waves = [];
+	ATOM.orbits = [[0, 1.72, 2.6], [1, 1.36, 0.4], [-1, 1.54, 4.7]].map(
 		function(one)
 		{
-			art += "<g transform=\"rotate(" + one[0] + ")\">" +
-				"<path class=\"atom_orbit\" d=\"" + orbit + "\"/>" +
-				"<path class=\"atom_tail\" d=\"" + orbit + "\" stroke-dasharray=\"" + tail + " " + (length - tail) + "\">" +
-				"<animate attributeName=\"stroke-dashoffset\" from=\"" + tail + "\" to=\"" + (tail - length) + "\" dur=\"" + one[1] + "s\" begin=\"" + one[2] + "s\" repeatCount=\"indefinite\"/></path>" +
-				"<circle class=\"atom_electron\" r=\"4.2\"><animateMotion path=\"" + orbit + "\" dur=\"" + one[1] + "s\" begin=\"" + one[2] + "s\" repeatCount=\"indefinite\"/></circle>" +
-				"</g>";
+			return ({side: one[0] * Math.PI / 3, pace: one[1], at: one[2], size: 1, speed: 0, goal: 1, hold: 0, flash: 0});
 		}
 	);
-	return (art + "<circle r=\"17\" fill=\"url(#atom_core)\"/><circle r=\"17\" class=\"atom_shine\"/></svg>");
+	canvas.addEventListener("click", atom_wake);
+
+	/* ANIMATIONS OFF: ONE PICTURE OF IT, STANDING STILL */
+	if (app.page.motion === false)
+	{
+		ATOM.time = 1.8;
+		ATOM.age = 9;
+		atom_step(0);
+		requestAnimationFrame(atom_draw);
+		return (canvas);
+	}
+
+	ATOM.last = performance.now();
+	ATOM.frame = requestAnimationFrame(atom_loop);
+	return (canvas);
+}
+
+function
+	atom_loop(now)
+{
+	const	seconds = Math.min(0.05, Math.max(0, now - ATOM.last) / 1000);
+
+	ATOM.frame = 0;
+
+	/* THE PAGE WAS LEFT */
+	if (!ATOM.canvas.isConnected)
+		return ;
+
+	ATOM.last = now;
+	atom_step(seconds);
+	atom_draw();
+	ATOM.frame = requestAnimationFrame(atom_loop);
+}
+
+/* THE CURSOR OVER THE PAGE: THE ATOM LEANS THAT WAY */
+function
+	atom_look(event)
+{
+	const	box = ATOM.canvas.getBoundingClientRect();
+
+	ATOM.aim.x = Math.max(-1, Math.min(1, (event.clientX - box.left - box.width / 2) / 320));
+	ATOM.aim.y = Math.max(-1, Math.min(1, (event.clientY - box.top - box.height / 2) / 260));
+}
+
+/* A CLICK: EVERYTHING SPEEDS UP AND SWELLS, AND A WAVE GOES OUT OF THE NUCLEUS */
+function
+	atom_wake()
+{
+	if (app.page.motion === false)
+		return ;
+
+	ATOM.energy = Math.min(2.2, ATOM.energy + 1);
+	ATOM.waves.push({x: 0, y: 0, age: 0, from: ATOM_CORE, to: 150, last: 1.3});
+	ATOM.orbits.forEach(function(orbit) { orbit.speed = Math.min(2, orbit.speed + 1.5); orbit.flash = 1; });
+}
+
+function
+	atom_step(seconds)
+{
+	ATOM.time += seconds;
+	ATOM.age += seconds;
+	ATOM.energy *= Math.exp(-seconds * 1.1);
+	ATOM.turn = ATOM.time * 0.07;
+	ATOM.lean.x += (ATOM.aim.x - ATOM.lean.x) * (1 - Math.exp(-seconds * 3.5));
+	ATOM.lean.y += (ATOM.aim.y - ATOM.lean.y) * (1 - Math.exp(-seconds * 3.5));
+
+	/* WHOSE TURN IT IS TO JUMP */
+	ATOM.wait -= seconds;
+
+	if (ATOM.wait <= 0)
+	{
+		const	jumper = ATOM.orbits[ATOM.next];
+
+		ATOM.next = (ATOM.next + 1) % ATOM.orbits.length;
+		ATOM.wait = 3.6 + Math.random() * 2.4;
+		jumper.goal = 1.2;
+		jumper.hold = 1.5;
+		jumper.flash = 1;
+	}
+
+	ATOM.orbits.forEach(
+		function(orbit)
+		{
+			const	place = atom_place(orbit, orbit.at);
+
+			/* FAST WHERE IT IS NEAR, SLOW WHERE IT IS FAR */
+			orbit.rate = orbit.pace * (1 + 0.5 * place.near) * (1 + 0.16 * Math.sin(ATOM.time * 0.6 + orbit.side)) * (1 + ATOM.energy * 1.5);
+			orbit.at += (orbit.rate + 3.4 * Math.pow(Math.max(0, 1 - ATOM.age / 1.5), 2)) * seconds;
+			orbit.flash *= Math.exp(-seconds * 2.2);
+
+			/* ITS SIZE IS ON A SPRING */
+			orbit.speed += ((orbit.goal - orbit.size) * 75 - orbit.speed * 6.5) * seconds;
+			orbit.size += orbit.speed * seconds;
+
+			if (orbit.hold > 0 && (orbit.hold -= seconds) <= 0)
+			{
+				orbit.goal = 1;
+				orbit.flash = 1;
+				ATOM.waves.push({x: place.x, y: place.y, age: 0, from: 5, to: 58, last: 1.1});
+			}
+		}
+	);
+	ATOM.waves.forEach(function(wave) { wave.age += seconds; });
+	ATOM.waves = ATOM.waves.filter(function(wave) { return (wave.age < wave.last); });
+}
+
+/* A DIRECTION IN THE ATOM, AS WE SEE IT: TURNED WITH ALL OF IT */
+function
+	atom_turned(x, y, z)
+{
+	const	roll = ATOM.turn;
+	const	pitch = 0.15 * Math.sin(ATOM.time * 0.37 + 0.6) + ATOM.lean.y * 0.45;
+	const	yaw = 0.2 * Math.sin(ATOM.time * 0.29) + ATOM.lean.x * 0.55;
+	const	x_1 = x * Math.cos(roll) - y * Math.sin(roll);
+	const	y_1 = x * Math.sin(roll) + y * Math.cos(roll);
+	const	y_2 = y_1 * Math.cos(pitch) - z * Math.sin(pitch);
+	const	z_2 = y_1 * Math.sin(pitch) + z * Math.cos(pitch);
+
+	return ([x_1 * Math.cos(yaw) + z_2 * Math.sin(yaw), y_2, z_2 * Math.cos(yaw) - x_1 * Math.sin(yaw)]);
+}
+
+/* THE ORBIT'S TWO DIRECTIONS (ITS CIRCLE IS cos * across + sin * along) */
+function
+	atom_plane(orbit)
+{
+	const	lean = ATOM_LEAN + 0.09 * Math.sin(ATOM.time * 0.45 + orbit.side * 2);
+
+	return ({
+		across: atom_turned(Math.cos(orbit.side), Math.sin(orbit.side), 0),
+		along: atom_turned(-Math.sin(orbit.side) * Math.cos(lean), Math.cos(orbit.side) * Math.cos(lean), Math.sin(lean))
+	});
+}
+
+/* WHERE A POINT OF AN ORBIT IS ON THE PICTURE. near: -1 (BEHIND) TO 1 (IN FRONT) */
+function
+	atom_place(orbit, at, plane)
+{
+	const	open = plane || atom_plane(orbit);
+	const	radius = ATOM_RADIUS * orbit.size * (0.45 + 0.55 * atom_grown(1.3));
+	const	x = (Math.cos(at) * open.across[0] + Math.sin(at) * open.along[0]) * radius;
+	const	y = (Math.cos(at) * open.across[1] + Math.sin(at) * open.along[1]) * radius;
+	const	z = (Math.cos(at) * open.across[2] + Math.sin(at) * open.along[2]) * radius;
+	const	zoom = ATOM_FAR / (ATOM_FAR - z);
+
+	return ({x: x * zoom, y: y * zoom, zoom: zoom, near: z / radius});
+}
+
+/* 0 TO 1 IN THE FIRST SECONDS, FAST AND THEN SOFT */
+function
+	atom_grown(seconds)
+{
+	return (1 - Math.pow(1 - Math.min(1, ATOM.age / seconds), 3));
+}
+
+/* A SOFT ROUND LIGHT, DRAWN ONCE FOR EACH THEME AND THEN ONLY COPIED */
+function
+	atom_glow(theme, look)
+{
+	if (!ATOM.glow[theme])
+	{
+		const	canvas = document.createElement("canvas");
+		const	context = canvas.getContext("2d");
+		const	light = context.createRadialGradient(128, 128, 0, 128, 128, 128);
+
+		canvas.width = 256;
+		canvas.height = 256;
+		[[0, 1], [0.12, 0.72], [0.28, 0.36], [0.5, 0.13], [0.75, 0.03], [1, 0]].forEach(function(stop) { light.addColorStop(stop[0], "rgba(" + look.body.join(", ") + ", " + stop[1] + ")"); });
+		context.fillStyle = light;
+		context.fillRect(0, 0, 256, 256);
+		ATOM.glow[theme] = canvas;
+	}
+
+	return (ATOM.glow[theme]);
+}
+
+/*
+** A COLOUR FOR ONE ORBIT, STRONG WHERE IT IS NEAR AND WEAK WHERE IT IS FAR. ON A
+** FLAT CIRCLE THE DEPTH CHANGES EVENLY OVER THE PICTURE, SO IT IS ONE GRADIENT.
+*/
+function
+	atom_shade(context, plane, radius, colour, near, far)
+{
+	const	a = plane.across;
+	const	b = plane.along;
+	const	x = a[1] * b[2] - a[2] * b[1];
+	const	y = a[2] * b[0] - a[0] * b[2];
+	const	z = a[0] * b[1] - a[1] * b[0];
+	const	flat = Math.sqrt(x * x + y * y) || 1;
+	const	way = z > 0 ? -1 : 1;
+	const	reach = Math.max(4, radius * Math.abs(z));
+	const	shade = context.createLinearGradient(
+		-way * x / flat * reach, -way * y / flat * reach, way * x / flat * reach, way * y / flat * reach
+	);
+
+	shade.addColorStop(0, "rgba(" + colour + ", " + far + ")");
+	shade.addColorStop(1, "rgba(" + colour + ", " + near + ")");
+	return (shade);
+}
+
+/* THE POINTS OF AN ORBIT FROM ONE ANGLE TO ANOTHER */
+function
+	atom_line(orbit, plane, from, to, count)
+{
+	const	line = [];
+	var		index;
+
+	for (index = 0; index <= count; index++)
+		line.push(atom_place(orbit, from + (to - from) * index / count, plane));
+
+	return (line);
+}
+
+/* DRAWS THE FIRST count OF THEM; front: ONLY WHAT IS NEARER THAN THE NUCLEUS */
+function
+	atom_trace(context, line, count, front)
+{
+	var		down = false;
+	var		index;
+
+	context.beginPath();
+
+	for (index = 0; index <= count; index++)
+	{
+		const	place = line[index];
+
+		if (front && place.near < 0)
+			down = false;
+		else if (down)
+			context.lineTo(place.x, place.y);
+		else
+		{
+			context.moveTo(place.x, place.y);
+			down = true;
+		}
+	}
+
+	context.stroke();
+}
+
+/*
+** AN ELECTRON AND ITS TAIL: THE SAME LINE MANY TIMES, EACH LONGER, THINNER AND
+** REDDER THAN THE ONE BEFORE. TOGETHER THEY FADE WITHOUT A STEP.
+*/
+function
+	atom_electron(context, orbit, plane, look, glow, front)
+{
+	const	radius = ATOM_RADIUS * orbit.size;
+	const	length = Math.min(4.6, 0.75 + orbit.rate * 0.62) * atom_grown(2);
+	const	line = atom_line(orbit, plane, orbit.at, orbit.at - length, 72);
+	const	place = line[0];
+	const	size = 2.9 * place.zoom * place.zoom * (1 + orbit.flash * 0.55);
+	const	halo = (15 + 9 * orbit.flash) * place.zoom * place.zoom;
+	var		index;
+
+	for (index = ATOM_TAIL; index > 0; index--)
+	{
+		const	part = Math.pow(index / ATOM_TAIL, 1.35);
+		const	count = Math.max(1, Math.round(part * 72));
+		const	from = part < 0.35 ? look.head : look.body;
+		const	to = part < 0.35 ? look.body : look.end;
+		const	mix = part < 0.35 ? part / 0.35 : (part - 0.35) / 0.65;
+		const	colour = from.map(function(one, at) { return (Math.round(one + (to[at] - one) * mix)); }).join(", ");
+
+		context.strokeStyle = atom_shade(context, plane, radius, colour, look.tail * 1.25, look.tail * 0.4);
+		context.lineWidth = (0.35 + 3.5 * Math.pow(1 - part, 1.15)) * place.zoom;
+		atom_trace(context, line, count, front);
+
+		/* THE LIGHT AROUND IT */
+		if (index % 5 === 0)
+		{
+			context.strokeStyle = atom_shade(context, plane, radius, colour, look.tail * 0.42, look.tail * 0.1);
+			context.lineWidth = 4 + 9 * (1 - part);
+			atom_trace(context, line, count, front);
+		}
+	}
+
+	if (front && place.near < 0)
+		return ;
+
+	context.globalAlpha = Math.min(1, 0.62 + 0.38 * place.near + orbit.flash * 0.3);
+	context.drawImage(glow, place.x - halo, place.y - halo, halo * 2, halo * 2);
+	context.fillStyle = look.dot;
+	context.beginPath();
+	context.arc(place.x, place.y, size, 0, Math.PI * 2);
+	context.fill();
+	context.globalAlpha = 1;
+}
+
+/* THE NUCLEUS: A BALL LIT FROM THE UPPER LEFT, WITH BRIGHT SPOTS DRIFTING OVER IT */
+function
+	atom_nucleus(context, radius)
+{
+	const	ball = context.createRadialGradient(-radius * 0.3 + ATOM.lean.x * 5, -radius * 0.36 + ATOM.lean.y * 5, 0, 0, 0, radius);
+	var		index;
+
+	ball.addColorStop(0, "#FFF0C4");
+	ball.addColorStop(0.3, "#FFCB57");
+	ball.addColorStop(0.68, "#F39A2B");
+	ball.addColorStop(1, "#C9501B");
+	context.fillStyle = ball;
+	context.beginPath();
+	context.arc(0, 0, radius, 0, Math.PI * 2);
+	context.fill();
+	context.save();
+	context.clip();
+	context.globalCompositeOperation = "lighter";
+
+	for (index = 0; index < 5; index++)
+	{
+		const	x = Math.sin(ATOM.time * (0.7 + index * 0.17) + index * 2.1) * radius * 0.7;
+		const	y = Math.cos(ATOM.time * (0.55 + index * 0.13) + index * 1.3) * radius * 0.7;
+		const	size = radius * (0.5 + 0.12 * Math.sin(ATOM.time * 1.3 + index));
+		const	spot = context.createRadialGradient(x, y, 0, x, y, size);
+
+		spot.addColorStop(0, "rgba(255, 214, 120, " + (0.34 + Math.min(0.3, ATOM.energy * 0.2)) + ")");
+		spot.addColorStop(1, "rgba(255, 150, 40, 0)");
+		context.fillStyle = spot;
+		context.fillRect(x - size, y - size, size * 2, size * 2);
+	}
+
+	context.restore();
+	context.strokeStyle = "rgba(255, 244, 214, .4)";
+	context.lineWidth = 0.9;
+	context.beginPath();
+	context.arc(0, 0, Math.max(0, radius - 0.4), 0, Math.PI * 2);
+	context.stroke();
+}
+
+function
+	atom_draw()
+{
+	const	canvas = ATOM.canvas;
+	const	context = canvas.getContext("2d");
+	const	theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+	const	look = ATOM_LOOKS[theme];
+	const	glow = atom_glow(theme, look);
+	const	dots = Math.min(3, window.devicePixelRatio || 1);
+	const	wide = canvas.clientWidth;
+	const	high = canvas.clientHeight;
+	const	ink = theme === "light" ? "0, 0, 0" : "255, 255, 255";
+	const	born = Math.min(1, ATOM.age / 0.7);
+	const	breath = 0.05 * Math.sin(ATOM.time * 1.5) + 0.03 * Math.sin(ATOM.time * 2.63) + ATOM.energy * 0.12;
+
+	/* IT COMES A LITTLE TOO BIG AND SETTLES */
+	const	core = Math.max(0.01, ATOM_CORE * (1 + breath * 0.45) * (1 + 2.4 * Math.pow(born - 1, 3) + 1.4 * Math.pow(born - 1, 2)));
+	const	halo = 66 * (1 + breath * 1.6) * born;
+
+	if (!wide || !high)
+		return ;
+
+	if (canvas.width !== Math.round(wide * dots) || canvas.height !== Math.round(high * dots))
+	{
+		canvas.width = Math.round(wide * dots);
+		canvas.height = Math.round(high * dots);
+	}
+
+	context.setTransform(dots * ATOM_SCALE, 0, 0, dots * ATOM_SCALE, canvas.width / 2, canvas.height / 2);
+	context.clearRect(-wide, -high, wide * 2, high * 2);
+	context.globalAlpha = Math.min(1, look.halo + ATOM.energy * 0.25);
+	context.drawImage(glow, -halo, -halo, halo * 2, halo * 2);
+	context.globalAlpha = 1;
+
+	const	planes = ATOM.orbits.map(function(orbit) { return (atom_plane(orbit)); });
+	const	round = Math.PI * 2 * atom_grown(1.5);
+
+	function
+		orbits_draw(front)
+	{
+		ATOM.orbits.forEach(
+			function(orbit, index)
+			{
+				context.strokeStyle = atom_shade(context, planes[index], ATOM_RADIUS * orbit.size, ink, 0.3, 0.07);
+				context.lineWidth = 1.2;
+				atom_trace(context, atom_line(orbit, planes[index], orbit.at, orbit.at - round, 96), 96, front);
+			}
+		);
+		context.globalCompositeOperation = look.mix;
+		ATOM.orbits.forEach(function(orbit, index) { atom_electron(context, orbit, planes[index], look, glow, front); });
+		context.globalCompositeOperation = "source-over";
+	}
+
+	context.lineCap = "butt";
+	context.lineJoin = "round";
+	orbits_draw(false);
+	atom_nucleus(context, core);
+
+	/* WHAT IS NEARER THAN THE NUCLEUS, AGAIN OVER IT AND ONLY THERE: NO SEAM WHERE A LINE COMES ROUND */
+	context.save();
+	context.beginPath();
+	context.arc(0, 0, core, 0, Math.PI * 2);
+	context.clip();
+	orbits_draw(true);
+	context.restore();
+	context.globalCompositeOperation = look.mix;
+	ATOM.waves.forEach(
+		function(wave)
+		{
+			const	part = wave.age / wave.last;
+
+			context.beginPath();
+			context.arc(wave.x, wave.y, wave.from + (wave.to - wave.from) * (1 - Math.pow(1 - part, 3)), 0, Math.PI * 2);
+
+			/* SOFT AT BOTH EDGES: WIDE AND WEAK FIRST, THIN AND STRONGER OVER IT */
+			[[13, 0.07], [6, 0.14], [1.3, 0.42]].forEach(
+				function(line)
+				{
+					context.strokeStyle = "rgba(" + look.body.join(", ") + ", " + line[1] * Math.pow(1 - part, 1.5) + ")";
+					context.lineWidth = line[0];
+					context.stroke();
+				}
+			);
+		}
+	);
+	context.globalCompositeOperation = "source-over";
 }
 
 /* CLOSES THE SETTINGS WINDOW (now: AT ONCE, WITHOUT ITS FADE) */
@@ -3088,7 +3514,9 @@ function
 		const	tools = el("button", "about_tools", t(642));
 
 		body.querySelector(".settings_heading").remove();
-		about.innerHTML = about_atom();
+		about.appendChild(atom_open());
+		about.addEventListener("pointermove", atom_look);
+		about.addEventListener("pointerleave", function() { ATOM.aim = {x: 0, y: 0}; });
 		about.appendChild(el("h2", "about_name", "Quantum Plan"));
 		about.appendChild(el("div", "about_version", "QUANTUM_PLAN · " + t(641, (app.state && app.state.version) || "?")));
 		about.appendChild(el("p", "about_text", t(1330)));
@@ -3102,10 +3530,6 @@ function
 		tools.title = t(643);
 		tools.addEventListener("click", function() { send("app:devtools"); });
 		about.appendChild(tools);
-
-		/* ANIMATIONS OFF: THE ATOM STANDS STILL */
-		if (app.page.motion === false)
-			about.querySelector("svg").pauseAnimations();
 	}
 	else if (open.section === "project")
 	{

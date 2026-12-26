@@ -5702,42 +5702,12 @@ html[data-alpha="0"] .modal_layer
 	flex-direction: column;
 }
 
+/* WIDER THAN THE ATOM: ITS LIGHT AND ITS WAVES GO OUT OVER THE SPACE AROUND IT */
 .about_atom
 {
-	        width: 190px;
-	       height: 190px;
-	     overflow: visible;
-	margin-bottom: 6px;
-}
-
-.about_atom .atom_orbit
-{
-	        fill: none;
-	      stroke: rgba(var(--ink), 0.16);
-	stroke-width: 1.4;
-}
-
-.about_atom .atom_tail
-{
-	          fill: none;
-	        stroke: var(--accent);
-	        filter: drop-shadow(0 0 3px rgba(245, 183, 49, 0.7));
-	       opacity: .85;
-	  stroke-width: 2.6;
-	stroke-linecap: round;
-}
-
-.about_atom .atom_electron
-{
-	  fill: #FFF3D0;
-	filter: drop-shadow(0 0 5px #F5B731);
-}
-
-.about_atom .atom_shine
-{
-	        fill: none;
-	      stroke: rgba(255, 255, 255, 0.35);
-	stroke-width: 1;
+	 width: 330px;
+	height: 262px;
+	margin: -30px 0 -30px;
 }
 
 .about_name

@@ -94,7 +94,7 @@ To make a release: set the date in `RESOURCES\VERSIONINFO.rc` **and** `UPDATER_V
 
 # How To Use
 
-**Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom, the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
+**Two kinds of settings, each in a window of its own**: the app's (**the gear at the top right**, or **`CTRL` + `,`**: language, updates, appearance, and **About**, with its atom (it leans towards the cursor, click it), the version, the license, the source and where to ask for help) and the open project's (**the gear in the dock**: its icon, its file, protection). Sections are on the left; the picked one's tab slides to it.
 
 The start screen has a slow flow of amber light behind a glass card (**Settings > Appearance > Moving backgrounds** puts one still picture there instead, for a slow PC). Its recent projects each have an **X** (on hover, or right click) that takes one off the list; the file stays where it is. Search, save and lock wait, invisible, until a project is open, then fade in with the dock. **A picked project takes the top of the card**: its picture, its name and the folder it is in, while it opens and while it asks for the password. **Cancel** or `ESC` goes back to the list.
 
