@@ -6587,3 +6587,250 @@ html[data-viewer="1"] .object_modal .modal_head > .icon_button:last-child
 		padding: 0;
 	}
 }
+
+/* AI: ITS SIGN IN THE TITLE BAR, WHAT IT JUST CHANGED, AND ITS SETTINGS */
+.agent_chip
+{
+	      color: var(--faint);
+	margin-left: 6px;
+}
+
+.agent_chip[hidden]
+{
+	display: none;
+}
+
+.agent_chip.here
+{
+	color: var(--accent);
+}
+
+.agent_chip.working .icon
+{
+	   filter: drop-shadow(0 0 5px var(--accent));
+	animation: agent_turn 1.1s cubic-bezier(.45, .05, .55, .95) infinite;
+}
+
+@-webkit-keyframes agent_turn
+{
+	0%
+	{
+		transform: rotate(0) scale(1);
+	}
+
+	50%
+	{
+		transform: rotate(45deg) scale(1.18);
+	}
+
+	100%
+	{
+		transform: rotate(90deg) scale(1);
+	}
+}
+
+@-moz-keyframes agent_turn
+{
+	0%
+	{
+		transform: rotate(0) scale(1);
+	}
+
+	50%
+	{
+		transform: rotate(45deg) scale(1.18);
+	}
+
+	100%
+	{
+		transform: rotate(90deg) scale(1);
+	}
+}
+
+@-o-keyframes agent_turn
+{
+	0%
+	{
+		transform: rotate(0) scale(1);
+	}
+
+	50%
+	{
+		transform: rotate(45deg) scale(1.18);
+	}
+
+	100%
+	{
+		transform: rotate(90deg) scale(1);
+	}
+}
+
+@keyframes agent_turn
+{
+	0%
+	{
+		transform: rotate(0) scale(1);
+	}
+
+	50%
+	{
+		transform: rotate(45deg) scale(1.18);
+	}
+
+	100%
+	{
+		transform: rotate(90deg) scale(1);
+	}
+}
+
+.agent_glow
+{
+	animation: agent_glow 3.2s ease-out;
+}
+
+@-webkit-keyframes agent_glow
+{
+	0%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+
+	12%
+	{
+		filter: drop-shadow(0 0 9px rgba(245, 183, 49, 0.95));
+	}
+
+	55%
+	{
+		filter: drop-shadow(0 0 7px rgba(245, 183, 49, 0.6));
+	}
+
+	100%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+}
+
+@-moz-keyframes agent_glow
+{
+	0%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+
+	12%
+	{
+		filter: drop-shadow(0 0 9px rgba(245, 183, 49, 0.95));
+	}
+
+	55%
+	{
+		filter: drop-shadow(0 0 7px rgba(245, 183, 49, 0.6));
+	}
+
+	100%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+}
+
+@-o-keyframes agent_glow
+{
+	0%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+
+	12%
+	{
+		filter: drop-shadow(0 0 9px rgba(245, 183, 49, 0.95));
+	}
+
+	55%
+	{
+		filter: drop-shadow(0 0 7px rgba(245, 183, 49, 0.6));
+	}
+
+	100%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+}
+
+@keyframes agent_glow
+{
+	0%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+
+	12%
+	{
+		filter: drop-shadow(0 0 9px rgba(245, 183, 49, 0.95));
+	}
+
+	55%
+	{
+		filter: drop-shadow(0 0 7px rgba(245, 183, 49, 0.6));
+	}
+
+	100%
+	{
+		filter: drop-shadow(0 0 0 rgba(245, 183, 49, 0));
+	}
+}
+
+html[data-motion="0"] .agent_chip.working .icon
+{
+	animation: none;
+}
+
+.toast.agent
+{
+	border-color: rgba(245, 183, 49, 0.55);
+}
+
+.setting_text
+{
+	      color: var(--muted);
+	     margin: 0;
+	    padding: 6px 0;
+	line-height: 1.55;
+}
+
+.agent_way
+{
+	padding: 12px 0;
+}
+
+.agent_way + .agent_way
+{
+	border-top: 1px solid var(--line);
+}
+
+.agent_way_head
+{
+	            gap: 10px;
+	        display: flex;
+	    align-items: center;
+	justify-content: space-between;
+}
+
+.agent_way small
+{
+	color: var(--faint);
+}
+
+.agent_way pre
+{
+	       margin: 8px 0 0;
+	      padding: 10px 12px;
+	    font-size: 12px;
+	   overflow-x: auto;
+	   background: var(--field);
+	   word-break: break-all;
+	  line-height: 1.5;
+	  white-space: pre-wrap;
+	  user-select: text;
+	border-radius: 10px;
+}

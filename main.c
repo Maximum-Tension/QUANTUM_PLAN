@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -118,6 +118,9 @@
  * typedef struct S_JSON	S_JSON;
  * static S_SETTINGS		G_SETTINGS;
  * static char				*COMMAND_RUN(const char *);
+ * #define AGENT_FLAG
+ * static int				AGENT_HELPER(void);
+ * static void				(*G_AGENT_TELL)(const char *);
  * static void				PROJECT_INIT(void);
  * static void				PROJECT_END(void);
  * static void				SETTINGS_LOAD(void);
@@ -268,6 +271,26 @@ static void
 	LOCALFUNCTION__SESSION_CHANGED(void)
 {
 	webview_dispatch(&G_WINDOW, &LOCALFUNCTION__EMIT_SESSION, NULL);
+}
+
+/* AN AI ASKS SOMETHING: THE PAGE GETS IT (ON THE UI THREAD) */
+static void
+	LOCALFUNCTION__EMIT_AGENT(struct webview *WINDOW, void *ARGUMENT)
+{
+	webview_emit(WINDOW, "agent", (const char *)ARGUMENT);
+	free(ARGUMENT);
+}
+
+/* CALLED ON THE THREAD OF AN AI'S PIPE (AGENT.H) */
+static void
+	LOCALFUNCTION__AGENT_TELL(const char *CALL)
+{
+	char	*COPY;
+
+	COPY = _strdup(CALL);
+
+	if (COPY != NULL)
+		webview_dispatch(&G_WINDOW, &LOCALFUNCTION__EMIT_AGENT, COPY);
 }
 
 /* RUNS ON THE UI THREAD AFTER THE EVENT HANDLER HAS RETURNED */
@@ -1493,6 +1516,13 @@ int
 	NO_UPDATE = 0;
 	DEBUG_MODE = 0;
 
+	/* STARTED BY AN AI APP: NO WINDOW, ONLY THE WAY TO THE ONE THAT IS OPEN */
+	if ((ARGV != NULL) && (ARGC > 1) && (lstrcmpiW(ARGV[1], AGENT_FLAG) == 0))
+	{
+		LocalFree(ARGV);
+		return (AGENT_HELPER());
+	}
+
 	for (INDEX = 1; (ARGV != NULL) && (INDEX < ARGC); INDEX++)
 		if (lstrcmpiW(ARGV[INDEX], UPDATER_FLAG) == 0)
 			UPDATED = 1; /* THIS EXE JUST TOOK THE OLD ONE'S PLACE */
@@ -1555,6 +1585,7 @@ int
 	webview_set_glass_dark(1);
 	webview_prefer_transparent(1);
 	G_SESSION_CHANGED = &LOCALFUNCTION__SESSION_CHANGED;
+	G_AGENT_TELL = &LOCALFUNCTION__AGENT_TELL;
 	STATUS = webview_init(&G_WINDOW);
 
 	if (STATUS != 0)

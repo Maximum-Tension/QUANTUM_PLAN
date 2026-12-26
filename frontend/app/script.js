@@ -203,7 +203,8 @@ function
 	);
 	window.addEventListener("resize", function() { send("win:state"); glass_send(); if (app.page && app.page.motion === false) start_bg_update(); });
 	listen("state", state_apply);
-	listen("session_lock", project_lock);
+	listen("session_lock", windows_locked);
+	listen("agent", agent_asked);
 	listen("close_request", window_close);
 	listen("dropped", files_dropped);
 	listen("session", session_changed);
@@ -739,6 +740,8 @@ async function
 	);
 	types_load();
 	render_all();
+	DOM.GET.ID("agent_chip").addEventListener("click", function() { settings_open("app", "agent"); });
+	agent_apply();
 
 	/* STARTED WITH A PROJECT (DROPPED ON THE EXE, "OPEN WITH", A SHORTCUT): IT OPENS */
 	if (app.state && app.state.open)

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -731,3 +731,1566 @@ function
 
 	document.documentElement.classList.add("preview");
 }
+
+/* ***************************** AI AGENTS ****************************** */
+
+/*
+** AN AI (CLAUDE, CURSOR ...) WORKS IN THE OPEN PROJECT, WHILE THE USER LETS IT
+** (SETTINGS > AI). MAIN.C GIVES US WHAT IT ASKS, ONE TOOL AT A TIME (MODULES\AGENT.H;
+** THE TOOLS AS THE AI SEES THEM ARE IN MODULES\AGENT_TOOLS.H), AND TAKES THE ANSWER.
+**
+** WHAT IT CHANGES GOES THE SAME WAY AS WHAT THE USER CHANGES: ONE STEP TO UNDO, SENT TO
+** THE OTHERS IN THE SESSION, NOT SAVED UNTIL SOMEBODY SAVES. IT NEVER GETS A SECRET
+** FIELD OR ANYTHING OF THE VAULT, CAN NOT SET THEM, AND CAN NOT MAKE COMMANDS.
+*/
+const	AGENT = {on: false, client: "AI", steps: [], line: Promise.resolve(), last: 0, timer: 0};
+const	AGENT_PICTURES = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp"};
+const	AGENT_PAPERS = ["pdf", "docx", "xlsx", "pptx", "txt", "csv"];
+const	AGENT_CELL = 130; /* FROM ONE DEVICE'S LEFT EDGE TO THE NEXT ONE'S */
+const	AGENT_CABLES = {network: "#4AA3FF", video: "#B98CFF", usb: "#3DD6C3", power: "#FF7A6B", audio: "#7ED957", other: "#A0A4AE", wireless: "#6FB7FF"};
+
+/* AS THE SETTINGS SAY: THE WAY IN IS OPEN OR SHUT */
+async function
+	agent_apply()
+{
+	const	wanted = app.page.agent === true;
+
+	if (wanted !== AGENT.on)
+	{
+		const	answer = await call(wanted ? "agent.start" : "agent.stop", {});
+
+		if (answer.ok)
+			AGENT.on = wanted;
+		else
+			toast_answer(answer);
+	}
+
+	agent_chip_draw(false);
+}
+
+/* THE SMALL SIGN IN THE TITLE BAR: AN AI MAY COME IN; LIT WHILE ONE WORKS */
+function
+	agent_chip_draw(working)
+{
+	const	chip = DOM.GET.ID("agent_chip");
+	const	here = AGENT.last && Date.now() - AGENT.last < 600000;
+
+	clearTimeout(AGENT.timer);
+	chip.hidden = !AGENT.on;
+	chip.classList.toggle("here", !!here);
+	chip.classList.toggle("working", !!working);
+	chip.title = here ? t(1649, AGENT.client) : t(1650);
+
+	if (here)
+		AGENT.timer = setTimeout(function() { agent_chip_draw(false); }, 60000);
+}
+
+/* WHAT WENT WRONG, SAID TO THE AI IN WORDS */
+function
+	agent_fail(text)
+{
+	const	error = new Error(text);
+
+	error.agent = true;
+	throw error;
+}
+
+/* THE "agent" EVENT: {id, call: {client, tool, args, started}}. ONE AFTER THE OTHER */
+function
+	agent_asked(message)
+{
+	AGENT.line = AGENT.line.then(function() { return (agent_work(message)); });
+}
+
+async function
+	agent_work(message)
+{
+	const	asked = message.call || {};
+	const	name = String(asked.client || "");
+	var		result;
+
+	AGENT.client = /claude.*code/i.test(name) ? "Claude Code" : /claude|anthropic/i.test(name) ? "Claude" : name.slice(0, 40) || "AI";
+	AGENT.last = Date.now();
+	agent_chip_draw(true);
+
+	try
+	{
+		const	run = Object.prototype.hasOwnProperty.call(AGENT_TOOLS, asked.tool) ? AGENT_TOOLS[asked.tool] : null;
+
+		if (!run)
+			agent_fail("There is no tool " + asked.tool + ".");
+
+		const	out = await run(asked.args || {}, !!asked.started);
+
+		result = out.content ? out : {content: [{type: "text", text: JSON.stringify(out)}]};
+	}
+	catch (error)
+	{
+		result = {content: [{type: "text", text: error.agent ? error.message : "Quantum Plan could not do it: " + error}], isError: true};
+	}
+
+	await call("agent.answer", {id: message.id, text: JSON.stringify(result)});
+	agent_chip_draw(false);
+}
+
+/* THERE IS A PROJECT, OR THE AI HEARS WHY NOT */
+function
+	agent_open()
+{
+	if (app.viewer)
+		agent_fail("An object file is open by itself in Quantum Plan, not a project.");
+
+	if (!app.doc)
+		agent_fail("No project is open in Quantum Plan" + (app.locked_path ? ": it is locked, and only the user can unlock it there." : ". Call get_project for the ones the user opened lately, and open_project to open one."));
+}
+
+function
+	agent_may_change()
+{
+	agent_open();
+
+	if (app.page.agent_look)
+		agent_fail("The user lets you look only, not change anything (Quantum Plan, Settings > AI).");
+
+	if (app.readonly)
+		agent_fail("The project is open read-only: nothing can be changed.");
+}
+
+/* --------------------------- FINDING THINGS ---------------------------- */
+
+/* AN OBJECT FROM "$ref", ITS ID OR ITS EXACT NAME */
+function
+	agent_object(text, refs)
+{
+	const	key = String(text || "");
+	const	id = refs && refs[key] ? refs[key] : key;
+
+	if (app.doc.objects[id])
+		return (app.doc.objects[id]);
+
+	const	named = Object.keys(app.doc.objects).map(object_of).filter(function(one) { return (object_label(one).toLowerCase() === key.trim().toLowerCase()); });
+
+	if (named.length === 1)
+		return (named[0]);
+
+	if (named.length)
+		agent_fail(named.length + " objects are named \"" + key + "\": use an id. " + named.slice(0, 10).map(function(one) { return (one.id + " (" + one.type + ")"); }).join(", "));
+
+	return (agent_fail("There is no object \"" + key + "\". find_objects gives their ids."));
+}
+
+/* A MAP FROM "$ref", ITS ID OR NAME; NOTHING: THE ONE ON THE SCREEN */
+function
+	agent_map(text, refs)
+{
+	if (text === null || typeof(text) === "undefined" || text === "")
+		return (current_map());
+
+	const	id = refs && refs[text] ? refs[text] : text;
+	const	map = app.doc.maps.find(function(one) { return (one.id === id); }) || app.doc.maps.find(function(one) { return (one.name.toLowerCase() === String(text).trim().toLowerCase()); });
+
+	return (map || agent_fail("There is no map \"" + text + "\". The maps are: " + app.doc.maps.map(function(one) { return (one.name + " (" + one.id + ")"); }).join(", ")));
+}
+
+/* {map, item} OF A FRAME, TEXT OR LINE; {map, link} OF A CABLE */
+function
+	agent_item(text, refs)
+{
+	const	id = refs && refs[text] ? refs[text] : text;
+	const	map = app.doc.maps.find(function(one) { return (one.items.some(function(item) { return (item.id === id); })); });
+
+	if (!map)
+		agent_fail("There is no item \"" + text + "\". get_map gives the ids of frames, texts and lines.");
+
+	return ({map: map, item: map.items.find(function(item) { return (item.id === id); })});
+}
+
+function
+	agent_link(text, refs)
+{
+	const	id = refs && refs[text] ? refs[text] : text;
+	const	map = app.doc.maps.find(function(one) { return (one.links.some(function(link) { return (link.id === id); })); });
+
+	if (!map)
+		agent_fail("There is no cable \"" + text + "\". get_map and get_object give their ids.");
+
+	return ({map: map, link: map.links.find(function(link) { return (link.id === id); })});
+}
+
+/* WHERE AN OBJECT STANDS ON A MAP, OR NOTHING */
+function
+	agent_stand(object, map)
+{
+	return (map.items.find(function(item) { return (item.object === object.id); }));
+}
+
+/* THE ITEM AT A CABLE'S END, AS THE AI KNOWS IT: ITS OBJECT */
+function
+	agent_end(map, link, end)
+{
+	const	item = map.items.find(function(one) { return (one.id === link[end]); });
+	const	object = item ? object_of(item.object) : null;
+
+	return (object ? {object: object.id, name: object_label(object), port: link[end + "_port"] || null} : null);
+}
+
+/* AN OBJECT IN A LINE */
+function
+	agent_row(object)
+{
+	const	row = {id: object.id, name: object_label(object), type: object.type};
+	const	sub = object_sub(object);
+	const	parent = object_of(object.parent);
+	const	maps = object_maps(object.id);
+
+	if (sub)
+		row.address = sub;
+
+	if (parent)
+		row.inside = object_label(parent) + " (" + parent.id + ")";
+
+	if (maps.length)
+		row.maps = maps.map(function(map) { return (map.name); });
+
+	return (row);
+}
+
+/* ------------------------------ LOOKING ------------------------------- */
+
+function
+	agent_get_project()
+{
+	const	recent = (app.page.recent || []).map(function(one) { return ({name: one.name, path: one.path}); });
+	const	counts = {};
+
+	if (!app.doc)
+		return ({open: false, locked: !!app.locked_path, recent: recent, hint: "open_project opens one of these. A protected one asks the user for its password on the PC."});
+
+	Object.keys(app.doc.objects).forEach(function(id) { const type = app.doc.objects[id].type; counts[type] = (counts[type] || 0) + 1; });
+	return ({
+		open: true,
+		name: app.doc.name,
+		path: app.path || null,
+		may_change: !app.readonly && !app.page.agent_look,
+		unsaved_changes: !!app.dirty,
+		language: app.lang,
+		maps: app.doc.maps.map(function(map) { return ({id: map.id, name: map.name, objects: map.items.filter(function(item) { return (item.kind === "object"); }).length, cables: map.links.length, on_screen: map.id === app.map_id && app.view === "map"}); }),
+		objects_by_type: counts,
+		selected: selected_items().map(function(item) { return (item.kind === "object" ? agent_row(object_of(item.object)) : {item: item.id, kind: item.kind, name: item.label || ""}); }),
+		expires_in_60_days: expiring_objects(60).slice(0, 30).map(function(one) { return ({object: one.object.id, name: object_label(one.object), what: local(one.field.label), date: one.value, days: one.days}); })
+	});
+}
+
+/* A TYPE'S FIELD, AS THE AI HAS TO FILL IT */
+function
+	agent_field(field)
+{
+	const	row = {key: field.key, name: local(field.label), kind: field.type === "secret" ? "password (only the user can set it)" : field.type};
+
+	if (field.options)
+		row.options = field.options.map(function(one) { return (typeof(one) === "string" ? one : one.en); });
+
+	return (row);
+}
+
+function
+	agent_list_types(args)
+{
+	if (args.type)
+	{
+		const	type = app.types[args.type] || agent_fail("There is no type \"" + args.type + "\". list_types gives all.");
+
+		return ({
+			id: type.meta.id,
+			name: local(type.meta.name),
+			category: type.meta.category,
+			variant_of: type.meta.variant_of || undefined,
+			stands_on_maps: type.meta.placeable !== false,
+			size: type.meta.size,
+			fields: type.meta.fields.map(agent_field),
+			ports: (type.meta.ports || []).map(function(port) { return ({key: port.id + (port.count > 1 ? ":1 to " + port.id + ":" + port.count : ":1"), plug: connector_id(port.connector), direction: port.dir || "both", name: port.label ? local(port.label) : undefined}); }),
+			can_go_inside_it: type.meta.group ? "anything" : type.meta.children
+		});
+	}
+
+	const	list = app.type_list.filter(function(type) { return (!args.search || type_matches(type, args.search)); });
+
+	return ({
+		types: list.map(function(type) { return (type.meta.id + ": " + local(type.meta.name) + (type.meta.variant_of ? " (a variant of " + type.meta.variant_of + ")" : "") + (type.meta.placeable === false ? " (a part, goes inside something)" : "")); }),
+		cables: args.search ? undefined : Object.keys(CONNECTORS).map(function(id) { return (id + ": " + local(CONNECTORS[id].name)); })
+	});
+}
+
+/* THE WORDS AN OBJECT IS FOUND BY. NO SECRETS */
+function
+	agent_words(object)
+{
+	const	meta = type_of(object.type).meta;
+
+	return (
+		[object_label(object), object.type, meta.name.en, meta.name.tr, object.note]
+			.concat(meta.fields.filter(function(field) { return (field.type !== "secret"); }).map(function(field) { const value = object.fields[field.key]; return ((field.type === "person" || field.type === "object") && object_of(value) ? object_label(object_of(value)) : value); }))
+			.join(" ").toLowerCase()
+	);
+}
+
+function
+	agent_find_objects(args)
+{
+	agent_open();
+
+	const	words = String(args.search || "").toLowerCase().split(/\s+/).filter(Boolean);
+	const	map = args.map ? agent_map(args.map) : null;
+	const	inside = args.inside ? agent_object(args.inside) : null;
+	const	limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
+	const	from = Math.max(0, Number(args.offset) || 0);
+
+	const	found = Object.keys(app.doc.objects).map(object_of).filter(
+		function(object)
+		{
+			if (args.type && object.type !== args.type && type_root(object.type) !== args.type)
+				return (false);
+
+			if (map && !agent_stand(object, map))
+				return (false);
+
+			if (inside && object.parent !== inside.id)
+				return (false);
+
+			const	text = words.length ? agent_words(object) : "";
+
+			return (words.every(function(word) { return (text.indexOf(word) >= 0); }));
+		}
+	);
+
+	return ({found: found.length, objects: found.slice(from, from + limit).map(agent_row), more: found.length > from + limit || undefined});
+}
+
+function
+	agent_get_object(args)
+{
+	agent_open();
+
+	const	object = agent_object(args.object);
+	const	meta = type_of(object.type).meta;
+	const	fields = {};
+	const	secrets = {};
+	const	vault = vault_doc();
+	const	row = agent_row(object);
+
+	meta.fields.forEach(
+		function(field)
+		{
+			const	value = object.fields[field.key];
+
+			if (field.type === "secret")
+				secrets[field.key] = (vault && vault.items.some(function(item) { return (item.id === "f:" + object.id + ":" + field.key); })) || value ? "filled in" : "empty";
+			else if (typeof(value) !== "undefined" && value !== null && value !== "")
+				fields[field.key] = (field.type === "person" || field.type === "object") && object_of(value) ? object_label(object_of(value)) + " (" + value + ")" : value;
+		}
+	);
+	return (
+		Object.assign(
+			row,
+			{
+				type_name: local(meta.name),
+				fields: fields,
+				empty_fields: meta.fields.filter(function(field) { return (field.type !== "secret" && typeof(fields[field.key]) === "undefined"); }).map(function(field) { return (field.key); }),
+				passwords: secrets,
+				note: object.note || "",
+				contains: object_children(object.id).map(function(one) { return ({id: one.id, name: object_label(one), type: one.type}); }),
+				places: object_maps(object.id).map(function(map) { const item = agent_stand(object, map); return ({map: map.name, map_id: map.id, x: item.x, y: item.y, w: item.w, h: item.h}); }),
+				ports: ports_of(object).map(
+					function(port)
+					{
+						const	user = port_user(object.id, port.key, null);
+						const	other = user ? agent_end(user.map, user.link, user.end === "from" ? "to" : "from") : null;
+
+						return ({key: port.key, name: port_text(port), plug: port.connector, cable: user ? user.link.id : undefined, goes_to: other || undefined});
+					}
+				),
+				cables_without_port: app.doc.maps.reduce(
+					function(list, map)
+					{
+						const	item = agent_stand(object, map);
+
+						return (list.concat(item ? map.links.filter(function(link) { return ((link.from === item.id && !link.from_port) || (link.to === item.id && !link.to_port)); }).map(function(link) { return ({cable: link.id, kind: link.kind, goes_to: agent_end(map, link, link.from === item.id ? "to" : "from")}); }) : []));
+					},
+					[]
+				),
+				service_log: log_sorted(object).slice(0, 10).map(function(entry) { return ({date: entry.at, title: entry.title, text: log_text(entry), photos: (entry.body || []).filter(function(part) { return (part.p); }).length || undefined}); }),
+				history: (object.history || []).slice(-8).map(function(entry) { return (String(entry.at).slice(0, 10) + " " + history_text(entry)); }),
+				photos: variant_list(object, "photos").length,
+				files: variant_list(object, "files").map(function(id) { return ((app.doc.files[id] || {}).name); }).filter(Boolean)
+			}
+		)
+	);
+}
+
+function
+	agent_get_map(args)
+{
+	agent_open();
+
+	const	map = agent_map(args.map);
+	const	rooms = map.items.filter(function(item) { return (item.kind === "room"); });
+
+	return ({
+		id: map.id,
+		name: map.name,
+		area: bounds_of(map.items),
+		frames: rooms.map(
+			function(room)
+			{
+				return ({id: room.id, name: room.label || "", x: room.x, y: room.y, w: room.w, h: room.h, color: room.color, turned: room.rotate || undefined, holds: map.items.filter(function(item) { return (item.kind === "object" && frame_holds(room, item)); }).map(function(item) { return (item.object); })});
+			}
+		),
+		objects: map.items.filter(function(item) { return (item.kind === "object" && object_of(item.object)); }).map(
+			function(item)
+			{
+				const	object = object_of(item.object);
+				const	row = {id: object.id, name: object_label(object), type: object.type, x: item.x, y: item.y, w: item.w, h: item.h};
+
+				if (object_sub(object))
+					row.address = object_sub(object);
+
+				if (item.locked)
+					row.locked = true;
+
+				return (row);
+			}
+		),
+		cables: map.links.map(function(link) { return ({id: link.id, kind: link.kind, other_plug: link.kind_b || undefined, from: agent_end(map, link, "from"), to: agent_end(map, link, "to"), text: link.label || undefined}); }),
+		texts: map.items.filter(function(item) { return (item.kind === "text"); }).map(function(item) { return ({id: item.id, text: item.label || "", x: Math.round(item.x), y: Math.round(item.y), size: item.font || 16}); }),
+		lines: map.items.filter(function(item) { return (item.kind === "draw"); }).map(function(item) { return ({id: item.id, name: item.label || undefined, x: Math.round(item.x), y: Math.round(item.y), w: Math.round(item.w), h: Math.round(item.h), points: item.points.length <= 6 ? item.points : undefined}); })
+	});
+}
+
+/* ---------------------------- A PICTURE OF A MAP ----------------------- */
+
+/* AN <svg> TEXT AS AN IMAGE. NOTHING OF THE PAGE'S STYLE GETS INTO IT: THE COLOUR GOES ALONG */
+function
+	agent_image(text)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	image = new Image();
+
+			image.onload = function() { resolve(image); };
+			image.onerror = function() { resolve(null); };
+			image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(text);
+		}
+	));
+}
+
+async function
+	agent_see_map(args)
+{
+	agent_open();
+
+	const	map = agent_map(args.map);
+	const	bounds = bounds_of(map.items.map(function(item) { return (item.kind === "object" ? {x: item.x - 40, y: item.y - 10, w: item.w + 80, h: item.h + 46} : item); }));
+
+	if (!bounds)
+		agent_fail("The map \"" + map.name + "\" is empty.");
+
+	const	area = {x: bounds.x - 40, y: bounds.y - 40, w: bounds.w + 80, h: bounds.h + 80};
+	const	width = Math.max(400, Math.min(2000, Number(args.width) || 1200));
+	const	scale = Math.min(width / area.w, 1600 / area.h, 2);
+	const	canvas = document.createElement("canvas");
+	const	context = canvas.getContext("2d");
+	const	art = {};
+
+	/* THE PICTURES FIRST, EACH KIND ONCE */
+	await Promise.all(
+		map.items.filter(function(item) { return (item.kind === "object" && object_of(item.object)); }).map(
+			async function(item)
+			{
+				const	one = object_art(object_of(item.object));
+
+				if (art[one.key])
+					return ;
+
+				art[one.key] = "coming";
+				art[one.key] = await agent_image("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"" + one.view + "\" width=\"128\" height=\"128\" style=\"color: #E8EAF0\">" + one.inner + "</svg>");
+			}
+		)
+	);
+	canvas.width = Math.round(area.w * scale);
+	canvas.height = Math.round(area.h * scale);
+	context.fillStyle = "#1E2024";
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.setTransform(scale, 0, 0, scale, -area.x * scale, -area.y * scale);
+	context.lineJoin = "round";
+	context.lineCap = "round";
+	map.items.filter(function(item) { return (item.kind === "room"); }).forEach(
+		function(room)
+		{
+			const	points = frame_points_world(room);
+
+			context.beginPath();
+			points.forEach(function(point) { context.lineTo(point.x, point.y); });
+			context.closePath();
+			context.strokeStyle = room.color || ROOM_COLORS[0];
+			context.fillStyle = context.strokeStyle;
+			context.globalAlpha = 0.07;
+			context.fill();
+			context.globalAlpha = 0.6;
+			context.lineWidth = 1.5;
+			context.stroke();
+			context.globalAlpha = 1;
+			context.font = "600 14px sans-serif";
+			context.fillText((room.label || "").toUpperCase(), room.x + 16, room.y + 28);
+		}
+	);
+	map.items.filter(function(item) { return (item.kind === "draw"); }).forEach(
+		function(item)
+		{
+			context.strokeStyle = item.color || "#C9CDD6";
+			context.lineWidth = item.width || 2.5;
+			context.stroke(new Path2D(draw_path(item.points)));
+		}
+	);
+	agent_on_map(
+		map,
+		function()
+		{
+			map.links.forEach(
+				function(link)
+				{
+					const	a = link.from ? item_of(link.from) : null;
+					const	b = link.to ? item_of(link.to) : null;
+					const	route = (link.from && !a) || (link.to && !b) ? null : link_route(link, a, b);
+					const	kind = connector_of(link.kind);
+
+					if (!route)
+						return ;
+
+					context.strokeStyle = kind.custom ? kind.color : AGENT_CABLES[kind.group] || "#A0A4AE";
+					context.lineWidth = 2.2;
+					context.setLineDash(kind.plug ? [] : [7, 6]);
+					context.stroke(new Path2D(route.d));
+					context.setLineDash([]);
+
+					if (link.label)
+					{
+						const	middle = route_middle(route.all);
+
+						context.font = "11px sans-serif";
+						context.textAlign = "center";
+						context.fillStyle = "#1E2024";
+						context.fillRect(middle.x - link.label.length * 3.1 - 5, middle.y - 9, link.label.length * 6.2 + 10, 18);
+						context.fillStyle = "#C9CDD6";
+						context.fillText(link.label, middle.x, middle.y + 4);
+						context.textAlign = "left";
+					}
+				}
+			);
+		}
+	);
+	map.items.forEach(
+		function(item)
+		{
+			const	object = item.kind === "object" ? object_of(item.object) : null;
+
+			if (item.kind === "text")
+			{
+				context.fillStyle = item.color || "#E8EAF0";
+				context.font = (item.font || 16) + "px sans-serif";
+				context.fillText(item.label || "", item.x, item.y + (item.font || 16));
+			}
+
+			if (!object)
+				return ;
+
+			const	image = art[object_art(object).key];
+			const	name = object_map_name(object);
+
+			if (image && image !== "coming")
+				context.drawImage(image, item.x, item.y, item.w, item.h);
+
+			context.textAlign = "center";
+			context.fillStyle = "#E8EAF0";
+			context.font = "12px sans-serif";
+			context.fillText(name, item.x + item.w / 2, item.y + item.h + 16);
+			context.fillStyle = "#9AA0AE";
+			context.font = "10.5px sans-serif";
+			context.fillText(object_sub(object), item.x + item.w / 2, item.y + item.h + (name ? 30 : 16));
+			context.textAlign = "left";
+		}
+	);
+
+	const	png = canvas.toDataURL("image/png");
+	const	data = png.length < 900000 ? png : canvas.toDataURL("image/jpeg", 0.85);
+
+	return ({
+		content: [
+			{type: "image", data: data.split(",")[1], mimeType: data.slice(5, data.indexOf(";"))},
+			{type: "text", text: JSON.stringify({map: map.name, map_id: map.id, left: Math.round(area.x), top: Math.round(area.y), map_pixels_per_picture_pixel: Math.round(1000 / scale) / 1000})}
+		]
+	});
+}
+
+/* ------------------------------ CHANGING ------------------------------- */
+
+/* THE EDITOR'S OWN FUNCTIONS WORK ON THE MAP ON THE SCREEN: ANOTHER ONE TAKES ITS PLACE FOR A MOMENT */
+function
+	agent_on_map(map, work)
+{
+	const	was = app.map_id;
+
+	app.map_id = map.id;
+
+	try
+	{
+		return (work());
+	}
+	finally
+	{
+		app.map_id = was;
+	}
+}
+
+/* WHAT THE USER LOCKED STAYS WHERE AND WHAT IT IS */
+function
+	agent_not_locked(item, what)
+{
+	if (item && item.locked)
+		agent_fail(what + " is locked: the user does not want it moved or deleted. Ask the user to unlock it.");
+}
+
+/* VALUES INTO AN OBJECT'S FIELDS, EACH AS ITS KIND WANTS IT */
+function
+	agent_fields(object, values, state)
+{
+	const	meta = type_of(object.type).meta;
+
+	if (typeof(values) !== "object" || values === null || Array.isArray(values))
+		agent_fail("\"fields\" is an object: {\"key\": \"value\"}.");
+
+	Object.keys(values).forEach(
+		function(key)
+		{
+			const	field = meta.fields.find(function(one) { return (one.key === key); });
+			var		value = values[key];
+
+			if (!field)
+				agent_fail("A " + object.type + " has no field \"" + key + "\". It has: " + meta.fields.filter(function(one) { return (one.type !== "secret"); }).map(function(one) { return (one.key); }).join(", "));
+
+			if (field.type === "secret")
+				agent_fail("\"" + key + "\" is a password: only the user can type it, in Quantum Plan.");
+
+			value = value === null ? "" : typeof(value) === "object" ? JSON.stringify(value) : String(value).trim();
+
+			if (value && field.type === "date" && !/^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(value))
+				agent_fail("\"" + key + "\" is a date: YYYY-MM-DD, not \"" + value + "\".");
+
+			if (value && field.type === "number" && !isFinite(Number(value)))
+				agent_fail("\"" + key + "\" is a number, not \"" + value + "\".");
+
+			if (value && (field.type === "person" || field.type === "object"))
+				value = agent_object(value, state.refs).id;
+
+			if (value && field.type === "select")
+			{
+				const	option = (field.options || []).find(function(one) { return ([typeof(one) === "string" ? one : one.en, local(one)].some(function(text) { return (String(text).toLowerCase() === value.toLowerCase()); })); });
+
+				if (!option)
+					agent_fail("\"" + key + "\" is one of: " + (field.options || []).map(function(one) { return (typeof(one) === "string" ? one : one.en); }).join(", "));
+
+				value = typeof(option) === "string" ? option : option.en;
+			}
+
+			value = value.slice(0, 20000);
+
+			const	variant = variant_linked(object);
+
+			if (variant && variant_shared(variant).indexOf(key) >= 0)
+			{
+				if (String(object.fields[key] || "") !== value)
+				{
+					variant_field_set(variant, key, value);
+					state.notes.push("\"" + key + "\" of " + object_label(object) + " is shared by every " + local(variant.meta.name) + ": all of them changed.");
+				}
+			}
+			else if (value === "")
+				delete object.fields[key];
+			else
+				object.fields[key] = value;
+		}
+	);
+}
+
+/* AN OBJECT INTO ANOTHER ONE, OR OUT OF IT ("") */
+function
+	agent_inside(object, text, state)
+{
+	if (text === "" || text === null)
+	{
+		object.parent = null;
+		return ;
+	}
+
+	const	parent = agent_object(text, state.refs);
+	const	meta = type_of(parent.type).meta;
+	var		up = parent;
+
+	while (up)
+	{
+		if (up === object)
+			agent_fail(object_label(object) + " can not be inside itself.");
+
+		up = object_of(up.parent);
+	}
+
+	if (!meta.group && meta.children.indexOf(object.type) < 0 && meta.children.indexOf(type_root(object.type)) < 0)
+		agent_fail("A " + object.type + " does not go inside a " + parent.type + ". What does: " + (meta.children.join(", ") || "nothing"));
+
+	object.parent = parent.id;
+}
+
+/* A PLACE NOTHING STANDS ON: IN A FRAME (IT GROWS WHEN IT IS FULL), ELSE UNDER WHAT IS ON THE MAP */
+function
+	agent_spot(map, size, room, state)
+{
+	const	taken = map.items.filter(function(item) { return (item.kind !== "room" && item.kind !== "draw"); });
+	const	bounds = bounds_of(map.items);
+	var		row;
+	var		column;
+
+	/* ONE EDIT FILLS ROWS FROM ONE PLACE; IT IS NOT LOOKED FOR AGAIN UNDER WHAT IT JUST PUT */
+	if (!room && !state.spots[map.id])
+		state.spots[map.id] = bounds ? {x: Math.round(bounds.x), y: Math.round(bounds.y + bounds.h + 70)} : {x: 0, y: 0};
+
+	const	start = room ? {x: room.x + 34, y: room.y + 48} : state.spots[map.id];
+	const	columns = room ? Math.max(1, Math.floor((room.w - 34) / AGENT_CELL)) : 8;
+
+	for (row = 0; row < 400; row++)
+	{
+		for (column = 0; column < columns; column++)
+		{
+			const	spot = {x: Math.round(start.x + column * AGENT_CELL), y: Math.round(start.y + row * AGENT_CELL)};
+
+			if (taken.some(function(item) { return (spot.x < item.x + item.w + 30 && item.x < spot.x + size[0] + 30 && spot.y < item.y + item.h + 40 && item.y < spot.y + size[1] + 40); }))
+				continue ;
+
+			if (room && spot.y + size[1] + 44 > room.y + room.h)
+			{
+				room.h = spot.y + size[1] + 48 - room.y;
+				state.items[room.id] = true;
+			}
+
+			return (spot);
+		}
+	}
+
+	return (start);
+}
+
+/* A NUMBER THE AI GAVE, OR null WHEN IT GAVE NONE */
+function
+	agent_number(value, what)
+{
+	if (value === null || typeof(value) === "undefined")
+		return (null);
+
+	if (!isFinite(Number(value)) || Math.abs(Number(value)) > 1000000)
+		agent_fail("\"" + what + "\" is a number.");
+
+	return (Math.round(Number(value) * 10) / 10);
+}
+
+function
+	agent_colour(value)
+{
+	if (!/^#[0-9a-f]{6}$/i.test(String(value)))
+		agent_fail("A colour is #RRGGBB, not \"" + value + "\".");
+
+	return (String(value).toUpperCase());
+}
+
+/* STANDS AN OBJECT ON A MAP: WHERE THE AI SAID, OR AT A FREE PLACE */
+function
+	agent_put(object, op, state)
+{
+	const	room = op.frame ? agent_item(op.frame, state.refs) : null;
+	const	map = room ? room.map : agent_map(op.map, state.refs);
+	const	size = type_of(object.type).meta.size;
+	const	x = agent_number(op.x, "x");
+	const	y = agent_number(op.y, "y");
+	const	old = agent_stand(object, map);
+
+	if (room && room.item.kind !== "room")
+		agent_fail("\"" + op.frame + "\" is not a frame.");
+
+	agent_not_locked(old, object_label(object));
+
+	const	spot = x === null || y === null ? agent_spot(map, size, room ? room.item : null, state) : {x: x, y: y};
+	const	item = old || {id: uid(), kind: "object", object: object.id, x: 0, y: 0, w: agent_number(op.w, "w") || size[0], h: agent_number(op.h, "h") || size[1]};
+
+	item.x = spot.x;
+	item.y = spot.y;
+
+	if (!old)
+		map.items.push(item);
+
+	state.items[item.id] = true;
+	return (item);
+}
+
+/* A CABLE'S ENDS INTO THE PORTS THE AI SAID, THE REST INTO FREE ONES THAT FIT */
+function
+	agent_plug(link, op, state)
+{
+	["from", "to"].forEach(
+		function(end)
+		{
+			const	wanted = op[end + "_port"];
+			const	item = link[end] ? item_of(link[end]) : null;
+			const	object = item ? object_of(item.object) : null;
+
+			if (!wanted || !object)
+				return ;
+
+			const	port = port_find(object, wanted);
+
+			if (!port)
+				agent_fail(object_label(object) + " has no port \"" + wanted + "\". It has: " + (ports_of(object).map(function(one) { return (one.key); }).join(", ") || "none"));
+
+			if (port_user(object.id, port.key, link))
+				agent_fail("The port " + port.key + " of " + object_label(object) + " has a cable in it already.");
+
+			if (!connector_fits(link_connector(link, end), port.connector))
+			{
+				if (end === "to")
+					link.kind_b = port.connector;
+				else
+				{
+					link.kind_b = link.kind_b || link.kind;
+					link.kind = port.connector;
+				}
+			}
+
+			link[end + "_port"] = port.key;
+		}
+	);
+
+	if (link.kind_b === link.kind)
+		delete link.kind_b;
+
+	link_ports_auto(link);
+	["from", "to"].forEach(
+		function(end)
+		{
+			const	item = link[end] ? item_of(link[end]) : null;
+
+			if (item && item.object && !link[end + "_port"] && connector_of(link.kind).plug && ports_of(object_of(item.object)).length)
+				state.notes.push(object_label(object_of(item.object)) + " has no free " + link_connector(link, end) + " port: the cable ends on it without one.");
+		}
+	);
+}
+
+/* WHAT TWO THINGS ARE CONNECTED WITH WHEN THE AI DID NOT SAY: A PLUG BOTH HAVE A FREE PORT FOR */
+function
+	agent_kind(a, b)
+{
+	const	free = function(object) { return (ports_of(object).filter(function(port) { return (connector_of(port.connector).group !== "power" && !port_user(object.id, port.key, null)); }).map(function(port) { return (port.connector); })); };
+	const	theirs = free(b);
+	const	both = free(a).filter(function(id) { return (theirs.indexOf(id) >= 0); });
+
+	return (both.indexOf("rj45") >= 0 || !both.length ? "rj45" : both[0]);
+}
+
+function
+	agent_connector(value)
+{
+	const	id = String(value || "").toLowerCase();
+
+	if (!CONNECTORS[id])
+		agent_fail("There is no cable \"" + value + "\". There are: " + Object.keys(CONNECTORS).join(", "));
+
+	return (id);
+}
+
+/* WHAT IT MADE GETS ITS NAME ("$pc1") */
+function
+	agent_made(state, op, id, what, name)
+{
+	if (op.ref)
+	{
+		const	key = "$" + String(op.ref).replace(/^\$/, "");
+
+		if (state.refs[key])
+			agent_fail("The ref \"" + key + "\" is used twice.");
+
+		state.refs[key] = id;
+	}
+
+	state.made.push({ref: op.ref ? String(op.ref).replace(/^\$/, "") : undefined, what: what, id: id, name: name || undefined});
+}
+
+/* EVERY "do" OF edit_project */
+const	AGENT_OPS = {
+	add_object: function(op, state)
+	{
+		const	type = app.types[op.type];
+
+		if (!type)
+		{
+			const	near = app.type_list.filter(function(one) { return (String(op.type || "").split(/[\s_]+/).some(function(word) { return (word.length > 2 && type_matches(one, word.slice(0, Math.max(3, Math.ceil(word.length * 0.6))))); })); }).map(function(one) { return (one.meta.id); });
+
+			agent_fail("There is no type \"" + op.type + "\"." + (near.length ? " Maybe: " + near.slice(0, 12).join(", ") : " list_types gives all."));
+		}
+
+		if (type.meta.placeable === false && !op.inside)
+			agent_fail("A " + op.type + " is a part: say what it is \"inside\".");
+
+		const	object = object_new(op.type, null);
+
+		if (typeof(op.name) === "string" && op.name.trim())
+			object.name = op.name.trim().slice(0, 200);
+
+		if (op.fields)
+			agent_fields(object, op.fields, state);
+
+		if (typeof(op.note) === "string")
+			object.note = op.note;
+
+		if (op.show_name === false)
+			object.title_off = true;
+
+		if (op.inside)
+			agent_inside(object, op.inside, state);
+
+		if (!op.inside || op.map || op.frame || typeof(op.x) === "number")
+			agent_put(object, op, state);
+
+		state.objects[object.id] = true;
+		agent_made(state, op, object.id, "object", object_label(object));
+	},
+	update_object: function(op, state)
+	{
+		const	object = agent_object(op.object, state.refs);
+
+		if (op.type && op.type !== object.type)
+		{
+			if (!app.types[op.type])
+				agent_fail("There is no type \"" + op.type + "\".");
+
+			object.type = op.type;
+		}
+
+		if (typeof(op.name) === "string")
+			object.name = op.name.trim().slice(0, 200);
+
+		if (op.fields)
+			agent_fields(object, op.fields, state);
+
+		if (typeof(op.note) === "string")
+			object.note = op.note;
+
+		if (typeof(op.show_name) === "boolean")
+		{
+			if (op.show_name)
+				delete object.title_off;
+			else
+				object.title_off = true;
+		}
+
+		if (typeof(op.inside) !== "undefined")
+			agent_inside(object, op.inside, state);
+
+		state.objects[object.id] = true;
+	},
+	place_object: function(op, state)
+	{
+		const	object = agent_object(op.object, state.refs);
+
+		agent_put(object, op, state);
+		state.objects[object.id] = true;
+	},
+	move: function(op, state)
+	{
+		const	object = op.object ? agent_object(op.object, state.refs) : null;
+		const	map = object ? agent_map(op.map || (object_maps(object.id).length === 1 ? object_maps(object.id)[0].id : ""), state.refs) : null;
+		const	found = object ? {map: map, item: agent_stand(object, map)} : agent_item(op.item, state.refs);
+		const	item = found.item;
+
+		if (!item)
+			agent_fail(object_label(object) + " does not stand on the map \"" + found.map.name + "\": place_object puts it there.");
+
+		agent_not_locked(item, item.label || (object ? object_label(object) : "It"));
+
+		const	x = agent_number(op.x, "x");
+		const	y = agent_number(op.y, "y");
+		const	dx = x === null ? 0 : x - item.x;
+		const	dy = y === null ? 0 : y - item.y;
+
+		/* A FRAME TAKES ALONG WHAT IS IN IT, AS WHEN IT IS DRAGGED */
+		if (item.kind === "room" && (dx || dy))
+			agent_on_map(
+				found.map,
+				function()
+				{
+					const	inside = frame_contents([item], [item]);
+
+					inside.items.forEach(function(one) { one.x += dx; one.y += dy; item_moved(one, dx, dy); state.items[one.id] = true; });
+					inside.pivots.forEach(function(pivot) { pivot.link.points[pivot.index] = [pivot.x + dx, pivot.y + dy]; });
+				}
+			);
+
+		item.x += dx;
+		item.y += dy;
+		item_moved(item, dx, dy);
+
+		if (item.kind !== "draw" && item.kind !== "text")
+		{
+			item.w = Math.max(8, agent_number(op.w, "w") || item.w);
+			item.h = Math.max(8, agent_number(op.h, "h") || item.h);
+		}
+
+		state.items[item.id] = true;
+	},
+	remove_from_map: function(op, state)
+	{
+		const	object = agent_object(op.object, state.refs);
+		const	map = agent_map(op.map, state.refs);
+		const	item = agent_stand(object, map);
+
+		if (!item)
+			agent_fail(object_label(object) + " does not stand on the map \"" + map.name + "\".");
+
+		agent_not_locked(item, object_label(object));
+		map.items = map.items.filter(function(one) { return (one !== item); });
+		map.links = map.links.filter(function(link) { return (link.from !== item.id && link.to !== item.id); });
+	},
+	delete_object: function(op, state)
+	{
+		const	object = agent_object(op.object, state.refs);
+
+		object_maps(object.id).forEach(function(map) { agent_not_locked(agent_stand(object, map), object_label(object)); });
+		object_delete(object.id);
+	},
+	connect: function(op, state)
+	{
+		const	map = agent_map(op.map, state.refs);
+		const	ends = ["from", "to"].map(
+			function(end)
+			{
+				const	object = agent_object(op[end], state.refs);
+				const	item = agent_stand(object, map);
+
+				if (!item)
+					agent_fail(object_label(object) + " does not stand on the map \"" + map.name + "\": a cable is between two things on one map.");
+
+				return ({object: object, item: item});
+			}
+		);
+
+		if (ends[0].item === ends[1].item)
+			agent_fail("A cable goes from one thing to another one.");
+
+		const	link = {id: uid(), from: ends[0].item.id, to: ends[1].item.id, kind: op.kind ? agent_connector(op.kind) : agent_kind(ends[0].object, ends[1].object), label: typeof(op.text) === "string" ? op.text.trim().slice(0, 200) : "", points: []};
+
+		map.links.push(link);
+		agent_on_map(map, function() { agent_plug(link, op, state); });
+		state.links[link.id] = true;
+		agent_made(state, op, link.id, "cable", object_label(ends[0].object) + " " + (link.from_port || "") + " > " + object_label(ends[1].object) + " " + (link.to_port || ""));
+	},
+	update_cable: function(op, state)
+	{
+		const	found = agent_link(op.cable, state.refs);
+		const	link = found.link;
+
+		if (typeof(op.text) === "string")
+			link.label = op.text.trim().slice(0, 200);
+
+		if (op.kind)
+		{
+			link.kind = agent_connector(op.kind);
+			delete link.kind_b;
+		}
+
+		/* ANOTHER PLUG OR PORT: THE END IS FREE FIRST */
+		["from", "to"].forEach(function(end) { if (op.kind || op[end + "_port"]) link[end + "_port"] = null; });
+
+		if (op.kind || op.from_port || op.to_port)
+			agent_on_map(found.map, function() { agent_plug(link, op, state); });
+
+		state.links[link.id] = true;
+	},
+	delete_cable: function(op, state)
+	{
+		const	found = agent_link(op.cable, state.refs);
+
+		found.map.links = found.map.links.filter(function(link) { return (link !== found.link); });
+	},
+	add_frame: function(op, state)
+	{
+		const	map = agent_map(op.map, state.refs);
+		const	room = {id: uid(), kind: "room", x: 0, y: 0, w: 0, h: 0, label: typeof(op.name) === "string" ? op.name.trim().slice(0, 200) : t(135), color: op.color ? agent_colour(op.color) : ROOM_COLORS[0]};
+
+		if (Array.isArray(op.around) && op.around.length)
+		{
+			const	box = bounds_of(op.around.map(function(one) { const object = agent_object(one, state.refs); return (agent_stand(object, map) || agent_fail(object_label(object) + " does not stand on the map \"" + map.name + "\".")); }));
+
+			Object.assign(room, {x: box.x - 34, y: box.y - 48, w: box.w + 68, h: box.h + 96});
+		}
+		else
+		{
+			room.w = Math.max(24, agent_number(op.w, "w") || 440);
+			room.h = Math.max(24, agent_number(op.h, "h") || 300);
+			room.x = agent_number(op.x, "x");
+			room.y = agent_number(op.y, "y");
+
+			if (room.x === null || room.y === null)
+			{
+				const	box = bounds_of(map.items);
+
+				/* NEXT TO WHAT IS ON THE MAP */
+				room.x = box ? Math.round(box.x + box.w + 60) : 0;
+				room.y = box ? Math.round(box.y) : 0;
+			}
+		}
+
+		/* FRAMES GO UNDER EVERYTHING; A FRAME INSIDE A FRAME GOES OVER IT */
+		map.items.splice(map.items.filter(function(item) { return (item.kind === "room"); }).length, 0, room);
+		state.items[room.id] = true;
+		agent_made(state, op, room.id, "frame", room.label);
+	},
+	add_text: function(op, state)
+	{
+		const	map = agent_map(op.map, state.refs);
+		const	size = Math.max(6, Math.min(400, agent_number(op.size, "size") || 16));
+		const	text = String(op.text || "").trim().slice(0, 2000);
+
+		if (!text)
+			agent_fail("add_text needs a \"text\".");
+
+		const	item = {id: uid(), kind: "text", x: agent_number(op.x, "x"), y: agent_number(op.y, "y"), w: Math.round(text.length * size * 0.55), h: Math.round(size * 1.3), label: text, font: size};
+
+		if (item.x === null || item.y === null)
+			Object.assign(item, agent_spot(map, [item.w, item.h], null, state));
+
+		if (op.color)
+			item.color = agent_colour(op.color);
+
+		map.items.push(item);
+		state.items[item.id] = true;
+		agent_made(state, op, item.id, "text", text.slice(0, 40));
+	},
+	add_line: function(op, state)
+	{
+		const	map = agent_map(op.map, state.refs);
+
+		if (!Array.isArray(op.points) || op.points.length < 2 || op.points.length > 2000 || op.points.some(function(one) { return (!Array.isArray(one) || !isFinite(one[0]) || !isFinite(one[1])); }))
+			agent_fail("add_line needs \"points\": [[x, y], [x, y], ...].");
+
+		const	item = {id: uid(), kind: "draw", points: op.points.map(function(one) { return ([Number(one[0]), Number(one[1])]); }), width: Math.max(0.5, Math.min(60, agent_number(op.size, "size") || 2.5))};
+
+		if (op.color)
+			item.color = agent_colour(op.color);
+
+		if (typeof(op.name) === "string")
+			item.label = op.name.trim().slice(0, 200);
+
+		draw_fit(item);
+		map.items.push(item);
+		state.items[item.id] = true;
+		agent_made(state, op, item.id, "line", item.label);
+	},
+	update_item: function(op, state)
+	{
+		const	item = agent_item(op.item, state.refs).item;
+		const	text = typeof(op.text) === "string" ? op.text : op.name;
+
+		agent_not_locked(item, item.label || "It");
+
+		if (item.kind === "object")
+			agent_fail("This is an object: use update_object or move.");
+
+		if (typeof(text) === "string")
+			item.label = text.trim().slice(0, 2000);
+
+		if (op.color)
+			item.color = agent_colour(op.color);
+
+		if (op.size && item.kind === "text")
+			item.font = Math.max(6, Math.min(400, agent_number(op.size, "size")));
+
+		state.items[item.id] = true;
+	},
+	delete_item: function(op, state)
+	{
+		const	found = agent_item(op.item, state.refs);
+
+		agent_not_locked(found.item, found.item.label || "It");
+
+		if (found.item.kind === "object")
+			agent_fail("This is an object: use remove_from_map or delete_object.");
+
+		found.map.items = found.map.items.filter(function(item) { return (item !== found.item); });
+	},
+	group: function(op, state)
+	{
+		const	id = uid();
+		const	map = agent_map(op.map, state.refs);
+		const	items = (Array.isArray(op.items) ? op.items : []).map(
+			function(one)
+			{
+				const	key = state.refs[one] || one;
+
+				return (map.items.find(function(item) { return (item.id === key); }) || agent_stand(agent_object(one, state.refs), map) || agent_fail("\"" + one + "\" does not stand on the map \"" + map.name + "\"."));
+			}
+		);
+
+		if (items.length < 2)
+			agent_fail("A group needs two \"items\" at least.");
+
+		items.forEach(
+			function(item)
+			{
+				item.group = id;
+				delete item.group_name;
+
+				if (typeof(op.name) === "string" && op.name.trim())
+					item.group_name = op.name.trim().slice(0, 200);
+
+				state.items[item.id] = true;
+			}
+		);
+	},
+	add_map: function(op, state)
+	{
+		const	map = {id: uid(), name: String(op.name || "").trim().slice(0, 200) || t(167, app.doc.maps.length + 1), kind: "floor", items: [], links: []};
+
+		app.doc.maps.push(map);
+		agent_made(state, op, map.id, "map", map.name);
+	},
+	rename_map: function(op, state)
+	{
+		const	map = agent_map(op.map, state.refs);
+
+		map.name = String(op.name || "").trim().slice(0, 200) || agent_fail("A map needs a \"name\".");
+	},
+	delete_map: function(op, state)
+	{
+		if (!op.map)
+			agent_fail("Say which \"map\".");
+
+		const	map = agent_map(op.map, state.refs);
+
+		if (app.doc.maps.length < 2)
+			agent_fail("The last map can not be deleted.");
+
+		app.doc.maps = app.doc.maps.filter(function(one) { return (one !== map); });
+
+		if (state.map === map.id)
+			state.map = app.doc.maps[0].id;
+
+		app.map_id = state.map;
+	},
+	add_log: function(op, state)
+	{
+		const	object = agent_object(op.object, state.refs);
+
+		agent_log(object, op.name, op.text, op.date, []);
+		state.objects[object.id] = true;
+	}
+};
+
+/* A LINE IN AN OBJECT'S SERVICE LOG */
+function
+	agent_log(object, title, text, date, photos)
+{
+	if (!String(title || "").trim())
+		agent_fail("A service log line needs a title: what was done.");
+
+	if (date && !/^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(date))
+		agent_fail("The date is YYYY-MM-DD, not \"" + date + "\".");
+
+	object.log = (object.log || []).concat([{id: uid(), at: date || today_text(), title: String(title).trim().slice(0, 200), body: (text ? [{t: String(text).slice(0, 20000)}] : []).concat(photos.map(function(id) { return ({p: id}); }))}]);
+}
+
+/*
+** ALL OF work IS ONE STEP, OR NOTHING OF IT: WHAT FAILS IN THE MIDDLE PUTS EVERYTHING
+** BACK. THE USER MAY BE TYPING OR DRAGGING MEANWHILE: sync_redraw WAITS FOR THAT.
+*/
+function
+	agent_step(title, work)
+{
+	const	state = {refs: {}, made: [], notes: [], items: {}, objects: {}, links: {}, spots: {}, map: app.map_id};
+	const	undo_was = app.undo.slice();
+	const	redo_was = app.redo;
+
+	history_keep();
+
+	const	kept = app.undo[app.undo.length - 1];
+
+	try
+	{
+		work(state);
+	}
+	catch (error)
+	{
+		app.doc = JSON.parse(kept).doc;
+		app.map_id = JSON.parse(kept).map;
+		app.undo = undo_was;
+		app.redo = redo_was;
+		types_load();
+		editor_selection_clean();
+		sync_redraw();
+		throw error;
+	}
+
+	Object.keys(state.objects).forEach(function(id) { if (object_of(id)) object_note_history(object_of(id), "ai:" + AGENT.client); });
+	variant_auto();
+	types_load();
+	editor_selection_clean();
+	mark_dirty();
+	sync_redraw();
+	AGENT.steps = AGENT.steps.concat([kept]).slice(-20);
+	agent_glow(state);
+	toast(t(1651, AGENT.client, String(title || "").slice(0, 160) || t(1652)), "agent");
+	return (state);
+}
+
+/* WHAT IT CHANGED LIGHTS UP ON THE MAP FOR A MOMENT */
+function
+	agent_glow(state)
+{
+	const	nodes = Object.keys(state.links).map(function(id) { return (ed.link_nodes[id]); });
+
+	(current_map() ? current_map().items : []).forEach(function(item) { if (state.items[item.id] || state.objects[item.object]) nodes.push(ed.nodes[item.id]); });
+	nodes.filter(Boolean).forEach(
+		function(node)
+		{
+			node.classList.remove("agent_glow");
+			void node.getBoundingClientRect();
+			node.classList.add("agent_glow");
+			setTimeout(function() { node.classList.remove("agent_glow"); }, 3200);
+		}
+	);
+}
+
+function
+	agent_edit_project(args)
+{
+	agent_may_change();
+
+	const	list = Array.isArray(args.operations) ? args.operations : [];
+
+	if (!list.length || list.length > 500)
+		agent_fail("\"operations\" is a list of 1 to 500 operations.");
+
+	const	state = agent_step(
+		args.title,
+		function(now)
+		{
+			list.forEach(
+				function(op, index)
+				{
+					const	run = op && Object.prototype.hasOwnProperty.call(AGENT_OPS, op.do) ? AGENT_OPS[op.do] : null;
+
+					try
+					{
+						if (!run)
+							agent_fail("There is no operation \"" + (op && op.do) + "\". There are: " + Object.keys(AGENT_OPS).join(", "));
+
+						run(op, now);
+					}
+					catch (error)
+					{
+						agent_fail("Operation " + (index + 1) + " (" + (op && op.do) + "): " + error.message.replace(/([^.!?])$/, "$1.") + " Nothing was changed.");
+					}
+				}
+			);
+		}
+	);
+
+	return ({done: list.length, made: state.made, notes: state.notes.length ? state.notes : undefined, saved: false});
+}
+
+/* PHOTOS AND DOCUMENTS FROM THIS PC INTO AN OBJECT */
+async function
+	agent_add_files(args)
+{
+	agent_may_change();
+
+	const	object = agent_object(args.object);
+	const	paths = Array.isArray(args.paths) ? args.paths.map(String) : [];
+	const	photos = [];
+	const	papers = [];
+	var		index;
+
+	if (!paths.length || paths.length > 20)
+		agent_fail("\"paths\" is a list of 1 to 20 files.");
+
+	for (index = 0; index < paths.length; index++)
+	{
+		const	name = paths[index].split(/[\\/]/).pop();
+		const	ending = name.split(".").pop().toLowerCase();
+
+		if (AGENT_PICTURES[ending])
+		{
+			const	read = await call("disk.read_picture", {path: paths[index]});
+			const	small = read.ok ? await photo_shrink(read.data, AGENT_PICTURES[ending]) : null;
+			const	kept = small ? await call("file.add_data", {name: name.replace(/\.[^.]+$/, "") + ".jpg", data: small}) : read;
+
+			if (!small || !kept.ok)
+				agent_fail(name + " could not be added: " + (kept.error || "it is not a picture") + ". Nothing was changed.");
+
+			photo_cache[kept.data.id] = "data:image/jpeg;base64," + small;
+			photos.push({id: kept.data.id, name: name.replace(/\.[^.]+$/, "") + ".jpg", size: kept.data.size, added: now_text()});
+		}
+		else if (AGENT_PAPERS.indexOf(ending) >= 0)
+		{
+			const	kept = await call("file.add", {path: paths[index]});
+
+			if (!kept.ok)
+				agent_fail(name + " could not be added: " + kept.error + ". Nothing was changed.");
+
+			papers.push({id: kept.data.id, name: kept.data.name, size: kept.data.size, added: now_text()});
+		}
+		else
+			agent_fail(name + ": only pictures (" + Object.keys(AGENT_PICTURES).join(", ") + ") and documents (" + AGENT_PAPERS.join(", ") + "). Nothing was changed.");
+	}
+
+	agent_step(
+		args.log_title || t(1653, paths.length, object_label(object)),
+		function(state)
+		{
+			const	now = object_of(object.id) || agent_fail("The object was deleted meanwhile.");
+
+			photos.concat(papers).forEach(function(file) { app.doc.files[file.id] = file; });
+			papers.forEach(function(file) { variant_list_add(now, "files", file.id); });
+
+			if (args.log_title)
+				agent_log(now, args.log_title, args.log_text, args.date, photos.map(function(file) { return (file.id); }));
+			else if (photos.length)
+				now.photos = (now.photos || []).concat(photos.map(function(file) { return (file.id); }));
+
+			state.objects[now.id] = true;
+		}
+	);
+	return ({object: object.id, photos: photos.length, files: papers.length, saved: false});
+}
+
+function
+	agent_undo_edit()
+{
+	agent_may_change();
+
+	if (!AGENT.steps.length || app.undo[app.undo.length - 1] !== AGENT.steps[AGENT.steps.length - 1])
+		agent_fail("Your last change can not be taken back: the user, or somebody else, changed something after it.");
+
+	AGENT.steps.pop();
+	undo();
+	toast(t(1651, AGENT.client, t(1654)), "agent");
+	return ({undone: true});
+}
+
+/* MOVES THE USER'S VIEW: ONLY WHEN THE AI IS ASKED TO SHOW SOMETHING */
+function
+	agent_show_objects(args)
+{
+	agent_open();
+
+	const	objects = (Array.isArray(args.objects) ? args.objects : []).map(function(one) { return (agent_object(one)); });
+	const	map = args.map || !objects.length ? agent_map(args.map) : object_maps(objects[0].id)[0];
+
+	if (!map)
+		agent_fail(object_label(objects[0]) + " does not stand on a map.");
+
+	const	items = objects.map(function(object) { return (agent_stand(object, map)); }).filter(Boolean);
+
+	if (modal_is_open())
+		agent_fail("The user has a window open in Quantum Plan: the map is behind it.");
+
+	settings_close(true);
+
+	if (app.view !== "map")
+		view_show("map");
+
+	if (app.map_id !== map.id)
+		map_show(map.id);
+
+	select_exact(items.map(function(item) { return (item.id); }), false);
+
+	if (items.length)
+		zoom_selection();
+	else
+		zoom_fit();
+
+	return ({map: map.name, shown: items.length, not_on_this_map: objects.length - items.length || undefined});
+}
+
+async function
+	agent_save_project()
+{
+	agent_may_change();
+
+	if (app.untitled)
+		agent_fail("The project was never saved: the user has to press Ctrl + S on the PC and pick a place for it.");
+
+	await project_save();
+
+	if (app.dirty)
+		agent_fail("It could not be saved. Quantum Plan shows the user why.");
+
+	return ({saved: true, path: app.path});
+}
+
+/* started: THE HELPER JUST STARTED THIS WINDOW: IT SHOWS THE START SCREEN */
+async function
+	agent_open_project(args, started)
+{
+	const	path = String(args.path || "").trim();
+	var		waited = 0;
+
+	if (app.doc && (!path || (app.path || "").toLowerCase() === path.toLowerCase()))
+		return (agent_get_project());
+
+	if (!path)
+		return (Object.assign({just_started: started || undefined}, agent_get_project()));
+
+	if (!/\.png$|\.qplan$/i.test(path))
+		agent_fail("A project file is NAME.qplan.png.");
+
+	if (app.doc && app.dirty)
+		agent_fail("The project \"" + app.doc.name + "\" is open and has changes that are not saved. Ask the user, then save_project first.");
+
+	if (app.doc)
+		await project_close();
+
+	start_show();
+	project_open_path(path);
+
+	while (!app.doc && waited < 12000)
+	{
+		await new Promise(function(resolve) { setTimeout(resolve, 250); });
+		waited += 250;
+	}
+
+	if (!app.doc)
+		agent_fail("Quantum Plan waits for the user: the project may need its password, or the file could not be opened.");
+
+	return (agent_get_project());
+}
+
+/* THE NAMES IN MODULES\AGENT_TOOLS.H */
+const	AGENT_TOOLS = {
+	get_project: agent_get_project,
+	list_types: agent_list_types,
+	find_objects: agent_find_objects,
+	get_object: agent_get_object,
+	get_map: agent_get_map,
+	see_map: agent_see_map,
+	edit_project: agent_edit_project,
+	add_files: agent_add_files,
+	undo_edit: agent_undo_edit,
+	show_objects: agent_show_objects,
+	save_project: agent_save_project,
+	open_project: agent_open_project
+};

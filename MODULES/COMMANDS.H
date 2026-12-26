@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -89,6 +89,13 @@
  * static char	*SESSION_LIST(wv_value *);
  * static char	*SESSION_DROP(wv_value *);
  * static char	*SESSION_LEAVE(wv_value *);
+ */
+#include "AGENT.H"
+/******* "^^^^^^^"
+ * static char	*AGENT_START(wv_value *);
+ * static char	*AGENT_STOP(wv_value *);
+ * static char	*AGENT_ANSWER(wv_value *);
+ * static char	*AGENT_WHERE(wv_value *);
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
@@ -187,6 +194,10 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{"session.list", &SESSION_LIST},
 	{"session.drop", &SESSION_DROP},
 	{"session.leave", &SESSION_LEAVE},
+	{"agent.start", &AGENT_START},
+	{"agent.stop", &AGENT_STOP},
+	{"agent.answer", &AGENT_ANSWER},
+	{"agent.where", &AGENT_WHERE},
 	{"settings.page", &LOCALFUNCTION__SETTINGS_PAGE},
 	{"app.icon", &LOCALFUNCTION__APP_ICON},
 	{NULL, NULL}

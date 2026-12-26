@@ -2853,7 +2853,7 @@ function
 ** PROJECT'S (THE DOCK).
 */
 const	SETTINGS_SECTIONS = {
-	app: [["general", 610, "settings"], ["look", 1140, "image"], ["about", 640, "info"]],
+	app: [["general", 610, "settings"], ["look", 1140, "image"], ["agent", 1655, "spark"], ["about", 640, "info"]],
 	project: [["project", 630, "map"], ["protection", 1000, "shield"]]
 };
 
@@ -3507,6 +3507,22 @@ function
 		if (app.page.cursor_drawn !== false)
 			box.appendChild(setting_row(t(1419), t(1420), switch_control(app.page.cursor_swing !== false, function(on) { app.page.cursor_swing = on; page_save(); look_apply(); })));
 	}
+	else if (open.section === "agent")
+	{
+		const	box = group(null);
+		const	on = app.page.agent === true;
+
+		box.appendChild(setting_row(t(1656), t(1657), switch_control(on, function(now) { app.page.agent = now; page_save(); agent_apply(); settings_draw(); })));
+
+		if (on)
+		{
+			box.appendChild(setting_row(t(1658), t(1659), switch_control(app.page.agent_look === true, function(now) { app.page.agent_look = now; page_save(); })));
+			box.appendChild(setting_row(t(1660), t(1661), switch_control(app.page.agent_awake === true, function(now) { app.page.agent_awake = now; page_save(); })));
+			agent_ways(group(t(1662)));
+		}
+
+		group(t(1669)).appendChild(el("p", "setting_text", t(1670)));
+	}
 	else if (open.section === "about")
 	{
 		const	about = add(el("div", "about"));
@@ -3545,6 +3561,34 @@ function
 		protect_card_fill(group(null));
 
 	body.scrollTop = scroll;
+}
+
+/* WHAT AN AI APP HAS TO BE TOLD ONCE, EACH WITH A COPY BUTTON */
+async function
+	agent_ways(box)
+{
+	const	answer = await call("agent.where", {});
+	const	path = answer.ok ? answer.data : "C:\\...\\QUANTUM_PLAN.exe";
+
+	[
+		["Claude", t(1663), JSON.stringify({mcpServers: {quantum_plan: {command: path, args: ["--mcp"]}}}, null, 2)],
+		["Claude Code", t(1664), "claude mcp add --scope user quantum_plan -- \"" + path + "\" --mcp"],
+		[t(1665), t(1666), "\"" + path + "\" --mcp"]
+	].forEach(
+		function(way)
+		{
+			const	row = el("div", "agent_way");
+			const	head = el("div", "agent_way_head");
+			const	copy = button("button", "copy", t(1667), async function() { await navigator.clipboard.writeText(way[2]); toast(t(1668), "good"); });
+
+			head.appendChild(el("b", null, way[0]));
+			head.appendChild(copy);
+			row.appendChild(head);
+			row.appendChild(el("small", null, way[1]));
+			row.appendChild(el("pre", null, way[2]));
+			box.appendChild(row);
+		}
+	);
 }
 
 async function

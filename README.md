@@ -41,6 +41,7 @@ I had the network in a Visual Paradigm drawing, the IPs in my head and the repor
   - [Protection](#protection)
   - [The Vault](#the-vault)
   - [The Icon](#the-icon)
+  - [AI](#ai)
   - [Appearance](#appearance)
 - [The Project File](#the-project-file)
 - [Types](#types)
@@ -349,6 +350,49 @@ A **recovery code** is shown once when it is made. **Without one, a lost USB key
 **Project settings > This project > Icon**: pick any picture and **crop it before it is used**: drag it under the square frame, zoom with the wheel or the slider (zoom out for room around a logo), turn it by 90 degrees, and pick what is behind it (nothing, white or dark). The previews show it as Explorer and the recent list will; **Use this icon** makes it 256 x 256. It is the file's picture in Explorer and on the start screen's recent projects (with a lock when the project is protected). **Anyone sees it without the password.**
 
 
+## AI
+
+I can say "add the new printer to Accounting and connect it to the switch", send a photo of its label from my phone, and it is on the map. **Settings > AI > Let an AI work here** opens the door; it is shut until you do.
+
+It works with every AI app that speaks **MCP** (Model Context Protocol): Claude, Claude Code, Cursor, Codex ... **Tell the app once** how to start its helper, which is the same exe without a window. The settings page has this ready to copy:
+
+```json
+{
+  "mcpServers": {
+    "quantum_plan": {
+      "command": "C:\\IT\\QUANTUM_PLAN.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| Tool           | What it does                                                               |
+| -------------- | -------------------------------------------------------------------------- |
+| `get_project`  | What is open: maps, how many of what, what is selected, what expires soon  |
+| `list_types`   | Every type and cable; the fields and ports of one type                     |
+| `find_objects` | Finds devices, people and programs by words, type, map or what they are in |
+| `get_object`   | Everything about one: fields, ports, what is plugged in, service log       |
+| `get_map`      | What stands on a map, with its places, frames and cables                   |
+| `see_map`      | A picture of a map, so it can check its own work                           |
+| `edit_project` | Up to 500 changes in one step: add, move, connect, fill in, delete         |
+| `add_files`    | Photos and documents of this PC into an object, or into its service log    |
+| `undo_edit`    | Takes its own last change back                                             |
+| `show_objects` | Moves your view to something                                               |
+| `save_project` | Saves                                                                      |
+| `open_project` | Starts Quantum Plan, opens a project                                       |
+
+* **You see what it does.** What it changed lights up, a note in the corner says who did what, and the object's history says so too. **Each step is one `CTRL` + `Z`**. If one part of a step fails, nothing of it happens. Nothing is saved until somebody saves.
+* **It never gets a password.** Not the secret fields, not [the vault](#the-vault), also not while the vault is open. It can not fill them in either.
+* **What you locked stays put**, and it can not add commands or programs to run.
+* **Look only** lets it read and nothing else.
+* **Only AI apps of your own Windows account, on this PC.** Nothing listens on the network.
+* **From your phone:** Quantum Plan and the AI app stay open on the PC. **Stay open while Windows is locked** keeps the project open when the screen locks; without it the project is saved and closed, as always. The vault locks either way.
+
+With more than one Quantum Plan open, it works in the one you looked at last.
+
+> **Building it yourself:** an AI app keeps the exe it started open, and `gcc` can not write over an open exe. Give the AI app a copy outside `bin\`.
+
 ## Appearance
 
 **Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
@@ -519,6 +563,8 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `MODULES/DISK.H`         | Text, .csv, .svg, .xlsx and .docx out, a type file in                |
 | `MODULES/ANSWER.H`       | The {ok, code, error, data} answers                                  |
 | `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
+| `MODULES/AGENT.H`        | AI agents: the pipe to the window, and the helper that speaks MCP    |
+| `MODULES/AGENT_TOOLS.H`  | What an AI is told, and the tools it has                             |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
 | `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
 | `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |

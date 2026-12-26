@@ -3348,6 +3348,19 @@ async function
 	show_title();
 }
 
+/*
+** WIN + L, OR WINDOWS LOCKED ITSELF: THE PROJECT LOCKS TOO. UNLESS THE USER WANTS AN AI
+** TO GO ON IN IT MEANWHILE (SETTINGS > AI): THEN ONLY THE VAULT LOCKS.
+*/
+function
+	windows_locked()
+{
+	if (app.page.agent === true && app.page.agent_awake === true)
+		return (vault_lock());
+
+	return (project_lock());
+}
+
 /* LOCKS: SAVES WHAT CAN BE SAVED, CLOSES, AND ASKS FOR THE PASSWORD AGAIN */
 async function
 	project_lock()
