@@ -1719,6 +1719,7 @@ function
 	layer.querySelectorAll("[data-peer]").forEach(function(node) { if (!keep["c:" + node.dataset.peer]) node.remove(); });
 	layer.querySelectorAll("[data-peer-sel]").forEach(function(node) { if (!keep["s:" + node.dataset.peerSel]) node.remove(); });
 	session_count_draw();
+	agent_cursor_draw();
 
 	if (FOLLOW.id)
 		follow_cursor();
@@ -3336,6 +3337,11 @@ async function
 	app.dirty = false;
 	app.undo = [];
 	app.redo = [];
+	AGENT_EYE.way = [];
+	AGENT_EYE.now = null;
+	AGENT_EYE.at = null;
+	agent_follow(false);
+	agent_here_draw();
 	ed.selection = [];
 	ed.link = null;
 	pe_close(true);

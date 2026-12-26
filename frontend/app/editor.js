@@ -3534,6 +3534,7 @@ function
 
 	menu_close();
 	viewport.focus();
+	agent_follow(false);
 
 	const	point = screen_point(event);
 	const	world = to_world(point);
@@ -4512,6 +4513,9 @@ function
 
 	if (ed.gesture && ed.gesture.kind === "pan")
 		return ;
+
+	/* THE USER LEADS AGAIN */
+	agent_follow(false);
 
 	/* deltaMode: IN LINES, OR IN PAGES */
 	const	unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? viewport.clientHeight : 1);

@@ -294,6 +294,8 @@ function
 		}
 		else if (modal_is_open())
 			modal_close();
+		else if (AGENT_EYE.follow && !ed.gesture)
+			agent_follow(false);
 		else if (ed.gesture)
 		{
 			ed.gesture = null;

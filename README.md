@@ -382,7 +382,7 @@ It works with every AI app that speaks **MCP** (Model Context Protocol): Claude,
 | `save_project` | Saves                                                                      |
 | `open_project` | Starts Quantum Plan, opens a project                                       |
 
-* **You see what it does.** What it changed lights up, a note in the corner says who did what, and the object's history says so too. **Each step is one `CTRL` + `Z`**. If one part of a step fails, nothing of it happens. Nothing is saved until somebody saves.
+* **You see it work.** Its name is at the top left with what it is doing, and it has a cursor of its own on the map: new things appear one after the other as it gets to them, cables draw themselves. **Click its name and your map goes where it goes**, until you move the map yourself (or `ESC`). A note in the corner says what it did, and the object's history says so too. **Each step is one `CTRL` + `Z`**. If one part of a step fails, nothing of it happens. Nothing is saved until somebody saves.
 * **It never gets a password.** Not the secret fields, not [the vault](#the-vault), also not while the vault is open. It can not fill them in either.
 * **What you locked stays put**, and it can not add commands or programs to run.
 * **Look only** lets it read and nothing else.

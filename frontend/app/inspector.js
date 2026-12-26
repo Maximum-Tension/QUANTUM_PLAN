@@ -2250,7 +2250,7 @@ function
 		return (t(1645));
 
 	if (text.indexOf("ai:") === 0)
-		return (t(1671, text.slice(3)));
+		return (t(1671, agent_name(text.slice(3))));
 
 	if (text.indexOf("Found by Scope on ") === 0)
 		return (t(1646, text.slice(18)));

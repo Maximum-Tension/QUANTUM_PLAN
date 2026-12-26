@@ -766,6 +766,7 @@ async function
 	}
 
 	agent_chip_draw(false);
+	agent_cursor_draw();
 }
 
 /* THE SMALL SIGN IN THE TITLE BAR: AN AI MAY COME IN; LIT WHILE ONE WORKS */
@@ -780,6 +781,8 @@ function
 	chip.classList.toggle("here", !!here);
 	chip.classList.toggle("working", !!working);
 	chip.title = here ? t(1649, AGENT.client) : t(1650);
+
+	agent_here_draw();
 
 	if (here)
 		AGENT.timer = setTimeout(function() { agent_chip_draw(false); }, 60000);
@@ -802,14 +805,26 @@ function
 	AGENT.line = AGENT.line.then(function() { return (agent_work(message)); });
 }
 
+/* WHAT AN AI APP CALLS ITSELF, AS PEOPLE KNOW IT ("local-agent-mode-...": THE CLAUDE APP) */
+function
+	agent_name(name)
+{
+	if (/claude.*code/i.test(name))
+		return ("Claude Code");
+
+	if (/claude|anthropic|^local-agent-mode/i.test(name))
+		return ("Claude");
+
+	return (String(name || "").slice(0, 40) || "AI");
+}
+
 async function
 	agent_work(message)
 {
 	const	asked = message.call || {};
-	const	name = String(asked.client || "");
 	var		result;
 
-	AGENT.client = /claude.*code/i.test(name) ? "Claude Code" : /claude|anthropic/i.test(name) ? "Claude" : name.slice(0, 40) || "AI";
+	AGENT.client = agent_name(asked.client);
 	AGENT.last = Date.now();
 	agent_chip_draw(true);
 
@@ -821,6 +836,13 @@ async function
 			agent_fail("There is no tool " + asked.tool + ".");
 
 		const	out = await run(asked.args || {}, !!asked.started);
+
+		try
+		{
+			if (["get_object", "find_objects", "get_map", "see_map"].indexOf(asked.tool) >= 0)
+				agent_looked(asked.tool, asked.args || {}, out);
+		}
+		catch (error) {}
 
 		result = out.content ? out : {content: [{type: "text", text: JSON.stringify(out)}]};
 	}
@@ -2022,7 +2044,7 @@ function
 function
 	agent_step(title, work)
 {
-	const	state = {refs: {}, made: [], notes: [], items: {}, objects: {}, links: {}, spots: {}, map: app.map_id};
+	const	state = {refs: {}, made: [], notes: [], items: {}, objects: {}, links: {}, spots: {}, acts: [], shown: {}, done: {}, map: app.map_id};
 	const	undo_was = app.undo.slice();
 	const	redo_was = app.redo;
 
@@ -2046,33 +2068,531 @@ function
 		throw error;
 	}
 
-	Object.keys(state.objects).forEach(function(id) { if (object_of(id)) object_note_history(object_of(id), "ai:" + AGENT.client); });
+	Object.keys(state.objects).forEach(function(id) { if (object_of(id)) agent_note(object_of(id)); });
 	variant_auto();
 	types_load();
 	editor_selection_clean();
 	mark_dirty();
 	sync_redraw();
 	AGENT.steps = AGENT.steps.concat([kept]).slice(-20);
-	agent_glow(state);
+
+	/* ONLY WHAT IS SEEN: IT MUST NEVER BREAK WHAT WAS DONE */
+	try
+	{
+		agent_play(state.acts);
+	}
+	catch (error) {}
+
 	toast(t(1651, AGENT.client, String(title || "").slice(0, 160) || t(1652)), "agent");
 	return (state);
 }
 
-/* WHAT IT CHANGED LIGHTS UP ON THE MAP FOR A MOMENT */
+/* A LINE IN THE OBJECT'S HISTORY. SEVERAL STEPS IN A ROW ARE ONE LINE, NOT TEN */
 function
-	agent_glow(state)
+	agent_note(object)
 {
-	const	nodes = Object.keys(state.links).map(function(id) { return (ed.link_nodes[id]); });
+	const	last = (object.history || [])[(object.history || []).length - 1];
 
-	(current_map() ? current_map().items : []).forEach(function(item) { if (state.items[item.id] || state.objects[item.object]) nodes.push(ed.nodes[item.id]); });
-	nodes.filter(Boolean).forEach(
-		function(node)
+	if (last && last.text === "ai:" + AGENT.client && Date.now() - new Date(last.at).getTime() < 600000)
+		last.at = now_text();
+	else
+		object_note_history(object, "ai:" + AGENT.client);
+}
+
+/* ------------------------ SEEING IT AT WORK --------------------------- */
+
+/*
+** IT IS HERE LIKE SOMEBODY ELSE ON ANOTHER PC WOULD BE: ITS NAME AT THE TOP LEFT, AND
+** A CURSOR OF ITS OWN ON THE MAP. ITS CHANGES ARE IN THE PROJECT AT ONCE; WHAT IS SEEN
+** IS SLOWER: THE CURSOR GOES FROM ONE THING TO THE NEXT, WHAT IS NEW APPEARS AS IT GETS
+** THERE, A CABLE DRAWS ITSELF. A CLICK ON ITS NAME: OUR MAP GOES WHERE IT GOES, UNTIL WE
+** MOVE THE MAP OURSELVES.
+**
+** AGENT_EYE.way IS WHERE THE CURSOR HAS TO BE AND WHEN: [{map, x, y, when, text, items}].
+*/
+const	AGENT_EYE = {follow: false, map: null, way: [], at: null, frame: 0};
+const	AGENT_COLOUR = "#F0966B";
+const	AGENT_REST = 25000; /* ms: ITS CURSOR GOES WHEN NOTHING HAPPENED FOR SO LONG */
+const	AGENT_SAYS = {connect: 1674, delete_object: 1675, delete_item: 1675, delete_cable: 1675, delete_map: 1675, remove_from_map: 1675, add_object: 1673, add_frame: 1673, add_text: 1673, add_line: 1673, add_map: 1673, group: 1676, add_log: 1677};
+
+/* THE THING ON A MAP AN OBJECT IS SEEN AS: ITSELF, OR WHAT IT IS INSIDE. THE MAP ON THE SCREEN FIRST */
+function
+	agent_seen_as(object)
+{
+	var		one = object;
+	var		count;
+
+	for (count = 0; one && count < 20; count++)
+	{
+		const	maps = object_maps(one.id);
+		const	map = maps.find(function(each) { return (each.id === app.map_id); }) || maps[0];
+
+		if (map)
+			return ({map: map.id, item: agent_stand(one, map).id});
+
+		one = object_of(one.parent);
+	}
+
+	return (null);
+}
+
+/* WHAT ONE OPERATION TOUCHED, IN ORDER: [{map, item OR link, fresh, text}] INTO state.acts */
+function
+	agent_acts(state, op, gone)
+{
+	const	text = gone && gone.name ? gone.name : "";
+	const	add = function(act)
+	{
+		const	key = act.link || act.item;
+
+		if (!key || state.shown[key + op.do])
+			return ;
+
+		state.shown[key + op.do] = true;
+		act.fresh = state.made.some(function(one) { return (one.id === key || one.id === act.object); });
+		state.acts.push(act);
+	};
+	const	fresh = function(set) { return (Object.keys(set).filter(function(id) { return (!state.done[id]); })); };
+	const	links = fresh(state.links);
+	const	objects = fresh(state.objects);
+	const	items = fresh(state.items);
+
+	if (gone && gone.x !== null)
+		state.acts.push({map: gone.map, x: gone.x, y: gone.y, text: t(1675, text)});
+
+	objects.forEach(
+		function(id)
 		{
-			node.classList.remove("agent_glow");
-			void node.getBoundingClientRect();
-			node.classList.add("agent_glow");
-			setTimeout(function() { node.classList.remove("agent_glow"); }, 3200);
+			const	object = object_of(id);
+			const	seen = object ? agent_seen_as(object) : null;
+
+			if (seen)
+				add({map: seen.map, item: seen.item, object: id, text: t(AGENT_SAYS[op.do] || 1676, object_label(object))});
 		}
+	);
+	items.forEach(
+		function(id)
+		{
+			const	map = app.doc.maps.find(function(one) { return (one.items.some(function(item) { return (item.id === id); })); });
+			const	item = map ? map.items.find(function(one) { return (one.id === id); }) : null;
+
+			/* A THING A FRAME TOOK ALONG, OR ONE THAT IS SHOWN AS ITS OBJECT ALREADY */
+			if (item && !state.acts.some(function(act) { return (act.item === id); }) && !(op.do === "move" && item.kind === "object"))
+				add({map: map.id, item: id, object: item.object, text: t(AGENT_SAYS[op.do] || 1676, item.kind === "object" ? object_label(object_of(item.object)) : item.label || "")});
+		}
+	);
+	links.forEach(
+		function(id)
+		{
+			const	map = app.doc.maps.find(function(one) { return (one.links.some(function(link) { return (link.id === id); })); });
+			const	link = map ? map.links.find(function(one) { return (one.id === id); }) : null;
+			const	end = function(which) { return ((agent_end(map, link, which) || {name: "?"}).name); };
+
+			if (link)
+				add({map: map.id, link: id, from: link.from, to: link.to, text: t(op.do === "connect" ? 1674 : 1676, end("from") + " > " + end("to"))});
+		}
+	);
+	[state.objects, state.items, state.links].forEach(function(set) { Object.keys(set).forEach(function(id) { state.done[id] = true; }); });
+}
+
+/* WHERE SOMETHING IS THAT IS ABOUT TO GO: IT CAN NOT BE LOOKED UP AFTERWARDS */
+function
+	agent_before(op, refs)
+{
+	const	middle = function(map, item, name) { return ({map: map.id, x: item.x + item.w / 2, y: item.y + item.h / 2, name: name}); };
+
+	try
+	{
+		if (op.do === "delete_object" || op.do === "remove_from_map")
+		{
+			const	object = agent_object(op.object, refs);
+			const	seen = agent_seen_as(object);
+			const	found = seen ? agent_item(seen.item, refs) : null;
+
+			return (found ? middle(found.map, found.item, object_label(object)) : null);
+		}
+
+		if (op.do === "delete_item")
+		{
+			const	found = agent_item(op.item, refs);
+
+			return (middle(found.map, found.item, found.item.label || ""));
+		}
+
+		if (op.do === "delete_cable")
+		{
+			const	found = agent_link(op.cable, refs);
+			const	item = found.map.items.find(function(one) { return (one.id === (found.link.to || found.link.from)); });
+
+			return (item ? middle(found.map, item, found.link.label || "") : null);
+		}
+	}
+	catch (error) {}
+
+	return (null);
+}
+
+/* THE MIDDLE OF AN ITEM OF A MAP ON THAT MAP, OR null */
+function
+	agent_spot_of(map, id)
+{
+	const	item = map.items.find(function(one) { return (one.id === id); });
+
+	return (item ? {x: item.x + item.w / 2, y: item.y + item.h / 2} : null);
+}
+
+/*
+** PLAYS WHAT WAS DONE. SOMETHING IS STILL PLAYING: IT COMES AFTER IT, BUT WHO WORKS FAST
+** IS NOT KEPT WAITING FOR MORE THAN A FEW SECONDS.
+*/
+function
+	agent_play(acts)
+{
+	const	now = performance.now();
+	const	still = app.page.motion === false;
+	const	eye = AGENT_EYE;
+	const	list = acts.filter(function(act) { return (app.doc.maps.some(function(map) { return (map.id === act.map); })); });
+
+	if (!list.length)
+		return ;
+
+	agent_goes(list);
+
+	const	last = eye.way.length ? eye.way[eye.way.length - 1].when : now;
+	const	late = last - now > 5000;
+	const	begin = late ? now : Math.max(now, last) + (eye.follow ? 420 : 120);
+	const	pace = still ? 0 : clamp(4200 / list.length, 45, 460);
+
+	if (late || still)
+		eye.way = [];
+
+	list.forEach(
+		function(act, index)
+		{
+			const	map = app.doc.maps.find(function(one) { return (one.id === act.map); });
+			const	when = begin + (index + 1) * pace;
+			const	a = act.link ? agent_spot_of(map, act.from) : null;
+			const	b = act.link ? agent_spot_of(map, act.to) : null;
+			const	spot = act.link ? b || a : act.item ? agent_spot_of(map, act.item) : {x: act.x, y: act.y};
+
+			if (!spot)
+				return ;
+
+			/* A CABLE: FIRST TO WHERE IT STARTS, THEN ALONG IT */
+			if (a && b)
+				eye.way.push({map: act.map, x: a.x, y: a.y, when: when - pace * 0.55, text: act.text, items: [act.from]});
+
+			eye.way.push({map: act.map, x: spot.x, y: spot.y, when: when, text: act.text, items: act.link ? [act.to] : act.item ? [act.item] : []});
+
+			if (act.map === app.map_id && !still)
+				agent_reveal(act, Math.max(0, when - now - (act.link ? pace * 0.5 : 60)), pace);
+		}
+	);
+
+	if (!eye.frame)
+		eye.frame = requestAnimationFrame(agent_eye_step);
+
+	agent_here_draw();
+}
+
+/* A NEW THING APPEARS WHEN THE CURSOR GETS THERE; A CHANGED ONE LIGHTS UP. ENDS BY ITSELF, WHATEVER HAPPENS */
+function
+	agent_reveal(act, wait, pace)
+{
+	const	node = act.link ? ed.link_nodes[act.link] : ed.nodes[act.item];
+	const	line = act.link && node ? node.querySelector(".link_line") : null;
+	const	glow = "drop-shadow(0 0 9px " + AGENT_COLOUR + ")";
+	const	dark = "drop-shadow(0 0 0 transparent)";
+
+	if (!node || typeof(node.animate) !== "function")
+		return ;
+
+	if (act.fresh)
+		node.animate([{opacity: 0}, {opacity: 1}], {delay: wait, duration: act.link ? 90 : 260, fill: "backwards", easing: "ease-out"});
+
+	node.animate([{filter: dark}, {filter: glow, offset: 0.14}, {filter: glow, offset: 0.4}, {filter: dark}], {delay: wait, duration: 1900, easing: "ease-out"});
+
+	/* A WHOLE CABLE GROWS FROM ITS START TO ITS END (ONE IN PIECES, WI-FI, HAS ITS OWN DASHES) */
+	if (line && act.fresh && getComputedStyle(line).strokeDasharray === "none")
+	{
+		const	length = line.getTotalLength();
+
+		line.animate([{strokeDasharray: length + " " + length, strokeDashoffset: length}, {strokeDasharray: length + " " + length, strokeDashoffset: 0}], {delay: wait, duration: Math.max(140, pace * 0.6), fill: "backwards", easing: "ease-in-out"});
+	}
+}
+
+/* EVERY FRAME WHILE IT IS ON ITS WAY: ITS CURSOR BETWEEN TWO SPOTS, FAST AND THEN SOFT */
+function
+	agent_eye_step(now)
+{
+	const	eye = AGENT_EYE;
+
+	eye.frame = 0;
+
+	while (eye.way.length && eye.way[0].when <= now)
+		eye.at = eye.way.shift();
+
+	const	next = eye.way[0];
+
+	if (!next)
+		eye.now = eye.at;
+	else if (!eye.at || eye.at.map !== next.map)
+		eye.now = next;
+	else
+	{
+		const	part = clamp(1 - (next.when - now) / Math.max(1, next.when - Math.max(eye.at.when, next.when - 460)), 0, 1);
+		const	soft = part * part * (3 - 2 * part);
+
+		eye.now = {map: next.map, x: eye.at.x + (next.x - eye.at.x) * soft, y: eye.at.y + (next.y - eye.at.y) * soft, text: next.text, items: part > 0.8 ? next.items : []};
+	}
+
+	agent_cursor_draw();
+	agent_here_draw();
+
+	if (eye.way.length)
+	{
+		eye.frame = requestAnimationFrame(agent_eye_step);
+		return ;
+	}
+
+	/* DONE: ITS WORDS GO SOON, ITS CURSOR A WHILE LATER */
+	clearTimeout(eye.timer);
+	eye.timer = setTimeout(
+		function()
+		{
+			if (eye.now)
+				eye.now = Object.assign({}, eye.now, {text: "", items: []});
+
+			agent_cursor_draw();
+			agent_here_draw();
+			eye.timer = setTimeout(function() { eye.now = null; agent_cursor_draw(); }, AGENT_REST);
+		},
+		1600
+	);
+}
+
+/* ITS CURSOR, NAME AND WHAT IT IS ON. ALSO CALLED WHEN THE VIEW MOVES (session_draw) */
+function
+	agent_cursor_draw()
+{
+	const	layer = session_layer();
+	const	now = AGENT_EYE.now;
+	const	here = !!now && !!app.doc && AGENT.on && now.map === app.map_id && app.view === "map";
+	var		node = layer ? layer.querySelector(".agent_cursor") : null;
+
+	if (!layer)
+		return ;
+
+	layer.querySelectorAll(".agent_sel").forEach(function(one) { one.remove(); });
+
+	if (!here)
+	{
+		if (node)
+			node.remove();
+
+		return ;
+	}
+
+	if (!node)
+	{
+		node = el("div", "peer_cursor agent_cursor");
+		node.appendChild(el("div", "peer_art"));
+		node.appendChild(el("span", "peer_name"));
+		node.style.setProperty("--peer", AGENT_COLOUR);
+		layer.appendChild(node);
+	}
+
+	const	at = to_screen(now);
+	const	name = AGENT.client + (now.text ? " \u00B7 " + now.text : "");
+
+	peer_art_set(node, "default");
+
+	if (node.lastChild.textContent !== name)
+		node.lastChild.textContent = name;
+
+	node.style.transform = "translate(" + Math.round(at.x) + "px, " + Math.round(at.y) + "px)";
+
+	/* AT THE RIGHT EDGE ITS WORDS STAND ON THE OTHER SIDE OF IT */
+	node.classList.toggle("left", at.x + node.lastChild.offsetWidth + 28 > viewport.clientWidth);
+	(now.items || []).forEach(
+		function(id)
+		{
+			const	item = item_of(id);
+
+			if (!item)
+				return ;
+
+			const	box = screen_box(item_box(item));
+			const	frame_node = el("div", "peer_sel agent_sel");
+
+			frame_node.style.setProperty("--peer", AGENT_COLOUR);
+			frame_node.style.left = (box.x - 3) + "px";
+			frame_node.style.top = (box.y - 3) + "px";
+			frame_node.style.width = (box.w + 6) + "px";
+			frame_node.style.height = (box.h + 6) + "px";
+			layer.appendChild(frame_node);
+		}
+	);
+}
+
+/* ITS NAME AT THE TOP LEFT, NEXT TO THE OTHERS, WITH WHAT IT IS DOING */
+function
+	agent_here_draw()
+{
+	const	here = AGENT.on && !!app.doc && AGENT.last && Date.now() - AGENT.last < 600000;
+	const	text = here && AGENT_EYE.now && AGENT_EYE.now.text ? AGENT_EYE.now.text : "";
+	var		box = DOM.GET.ID("agent_here");
+
+	if (!here)
+	{
+		if (box)
+			box.remove();
+
+		agent_follow(false);
+		return ;
+	}
+
+	if (!box)
+	{
+		box = el("div", "session_people agent_here");
+		box.id = "agent_here";
+		box.appendChild(button("session_person", "spark", " ", function() { agent_follow(!AGENT_EYE.follow); }));
+		box.firstChild.style.setProperty("--peer", AGENT_COLOUR);
+		box.appendChild(el("span", "agent_doing"));
+		(DOM.GET.ID("session_count") || DOM.GET.ID("project_readonly")).insertAdjacentElement("afterend", box);
+	}
+
+	const	name = box.firstChild.lastChild;
+
+	if (name.textContent !== AGENT.client)
+		name.textContent = AGENT.client;
+
+	if (box.lastChild.textContent !== text)
+		box.lastChild.textContent = text;
+
+	box.firstChild.title = t(AGENT_EYE.follow ? 1679 : 1678, AGENT.client);
+	box.firstChild.classList.toggle("on", AGENT_EYE.follow);
+}
+
+/* OUR MAP GOES WHERE IT GOES, OR NOT ANY MORE */
+function
+	agent_follow(on)
+{
+	const	eye = AGENT_EYE;
+	const	old = DOM.GET.ID("agent_following");
+
+	if (eye.follow === !!on)
+		return ;
+
+	eye.follow = !!on;
+	viewport.classList.toggle("agent_followed", eye.follow);
+
+	if (old)
+		old.remove();
+
+	if (eye.follow)
+	{
+		const	bar = el("div", "agent_following", t(1680, AGENT.client));
+
+		bar.id = "agent_following";
+		viewport.appendChild(bar);
+		eye.map = null;
+
+		/* TO WHERE IT IS OR WAS */
+		const	spot = eye.way[eye.way.length - 1] || eye.now || eye.at;
+
+		if (spot && app.doc.maps.some(function(map) { return (map.id === spot.map); }))
+			agent_goes([{map: spot.map, x: spot.x, y: spot.y}]);
+	}
+
+	agent_here_draw();
+}
+
+/* FOLLOWING: THE MAP IT WORKS ON, AND ALL OF WHAT IT IS DOING IN SIGHT */
+function
+	agent_goes(acts)
+{
+	const	eye = AGENT_EYE;
+	const	map = app.doc.maps.find(function(one) { return (one.id === acts[acts.length - 1].map); });
+
+	if (!eye.follow || modal_is_open() || app.settings)
+		return ;
+
+	/* THE USER WENT SOMEWHERE ELSE MEANWHILE: THEY LEAD THEMSELVES NOW */
+	if (eye.map && (app.view !== "map" || app.map_id !== eye.map))
+	{
+		agent_follow(false);
+		return ;
+	}
+
+	if (app.view !== "map")
+		view_show("map");
+
+	if (app.map_id !== map.id)
+		map_show(map.id);
+
+	eye.map = map.id;
+
+	const	boxes = [];
+
+	acts.filter(function(act) { return (act.map === map.id); }).forEach(
+		function(act)
+		{
+			[act.item, act.from, act.to].forEach(function(id) { const item = id ? item_of(id) : null; if (item) boxes.push(item_box(item)); });
+
+			if (!act.item && !act.link)
+				boxes.push({x: act.x - 60, y: act.y - 60, w: 120, h: 120});
+		}
+	);
+
+	const	box = bounds_of(boxes);
+	const	wide = viewport.clientWidth;
+	const	high = viewport.clientHeight;
+
+	if (!box || !wide || !high)
+		return ;
+
+	const	a = to_screen(box);
+	const	b = to_screen({x: box.x + box.w, y: box.y + box.h});
+
+	/* IT IS ALL IN SIGHT ALREADY, AND NOT TOO SMALL TO SEE */
+	if (a.x > 60 && a.y > 90 && b.x < wide - 60 && b.y < high - 110 && ed.cam.z >= 0.45)
+		return ;
+
+	const	z = clamp(Math.min((wide - 260) / box.w, (high - 300) / box.h, Math.max(ed.cam.z, 0.9)), ZOOM_MIN, 1.4);
+
+	camera_glide({kind: "place", x: wide / 2 - (box.x + box.w / 2) * z, y: (high - 20) / 2 - (box.y + box.h / 2) * z, z: z});
+}
+
+/* LOOKING IS WORK TOO: WHERE IT LOOKS */
+function
+	agent_looked(tool, args, out)
+{
+	const	found = tool === "find_objects" ? (out.objects || []).slice(0, 8).map(function(row) { return (object_of(row.id)); }) : tool === "get_object" ? [object_of(out.id)] : [];
+
+	if (!app.doc || app.viewer)
+		return ;
+
+	if (tool === "get_map" || tool === "see_map")
+	{
+		const	map = agent_map(args.map);
+		const	box = bounds_of(map.items);
+
+		if (box)
+			agent_play([{map: map.id, x: box.x + box.w / 2, y: box.y + box.h / 2, text: t(1672, map.name)}]);
+
+		return ;
+	}
+
+	agent_play(
+		found.filter(Boolean).map(
+			function(object)
+			{
+				const	seen = agent_seen_as(object);
+
+				return (seen ? {map: seen.map, item: seen.item, text: t(1672, object_label(object))} : null);
+			}
+		).filter(Boolean)
 	);
 }
 
@@ -2100,7 +2620,10 @@ function
 						if (!run)
 							agent_fail("There is no operation \"" + (op && op.do) + "\". There are: " + Object.keys(AGENT_OPS).join(", "));
 
+						const	gone = agent_before(op, now.refs);
+
 						run(op, now);
+						agent_acts(now, op, gone);
 					}
 					catch (error)
 					{
@@ -2174,6 +2697,7 @@ async function
 				now.photos = (now.photos || []).concat(photos.map(function(file) { return (file.id); }));
 
 			state.objects[now.id] = true;
+			agent_acts(state, {do: args.log_title ? "add_log" : "update_object"}, null);
 		}
 	);
 	return ({object: object.id, photos: photos.length, files: papers.length, saved: false});

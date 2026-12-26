@@ -833,7 +833,16 @@ const	lang_table = {
 		1668: "Copied",
 		1669: "What it never gets",
 		1670: "Passwords and the vault, not even while the vault is open. It can not add commands or programs to run. Only AI apps of your own Windows account on this PC get in, never another PC.",
-		1671: "Changed by {0} (AI)"
+		1671: "Changed by {0} (AI)",
+		1672: "looking at {0}",
+		1673: "adding {0}",
+		1674: "connecting {0}",
+		1675: "removing {0}",
+		1676: "changing {0}",
+		1677: "writing in the service log of {0}",
+		1678: "{0} is working here. Click: go where it goes",
+		1679: "You follow {0}. Click: stop",
+		1680: "Following {0} · move the map to stop"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1646,6 +1655,15 @@ const	lang_table = {
 		1668: "Kopyalandı",
 		1669: "Asla alamadıkları",
 		1670: "Parolalar ve kasa, kasa açıkken bile. Çalıştırılacak komut veya program ekleyemez. Yalnızca bu bilgisayardaki kendi Windows hesabınızın yapay zeka uygulamaları girebilir, başka bir bilgisayar asla.",
-		1671: "{0} (yapay zeka) değiştirdi"
+		1671: "{0} (yapay zeka) değiştirdi",
+		1672: "{0} inceleniyor",
+		1673: "{0} ekleniyor",
+		1674: "{0} bağlanıyor",
+		1675: "{0} kaldırılıyor",
+		1676: "{0} değiştiriliyor",
+		1677: "{0} servis kaydına yazılıyor",
+		1678: "{0} burada çalışıyor. Tıklayın: gittiği yere gidin",
+		1679: "{0} takip ediliyor. Tıklayın: bırakın",
+		1680: "{0} takip ediliyor · durdurmak için haritayı oynatın"
 	} /* tr */
 };
