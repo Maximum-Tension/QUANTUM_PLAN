@@ -532,15 +532,21 @@ static char *
 /*
  * session.runs {pid}: IS THAT WINDOW OF THIS COMPUTER STILL THERE? ONE THAT WAS
  * ENDED LEAVES ITS FILES BEHIND AND LOOKS ALIVE FOR A WHILE. THE NUMBER MAY
- * BELONG TO ANOTHER PROGRAM BY NOW: ITS EXE MUST HAVE OUR NAME.
+ * BELONG TO ANOTHER PROGRAM BY NOW: ITS EXE MUST HAVE OUR NAME, OR BE ANOTHER
+ * QUANTUM_PLAN (THE 32-BIT ONE). IF IN DOUBT IT IS THERE.
+ *
+ * QueryFullProcessImageNameW IS LOADED BY NAME: 32-BIT MINGW'S KERNEL32 LIBRARY
+ * DOES NOT HAVE IT.
  */
 static char *
 	SESSION_RUNS(wv_value *ARGS)
 {
+	typedef BOOL	(WINAPI *T_NAME)(HANDLE, DWORD, LPWSTR, PDWORD);
 	WCHAR			THEIRS[1024];
 	WCHAR			OURS[1024];
 	const WCHAR		*NAME;
 	const WCHAR		*OUR_NAME;
+	T_NAME			ASK_NAME;
 	HANDLE			PROCESS;
 	DWORD			SIZE;
 	DWORD			CODE;
@@ -561,7 +567,12 @@ static char *
 	SIZE = 1024;
 	GetExitCodeProcess(PROCESS, &CODE);
 
-	if (!QueryFullProcessImageNameW(PROCESS, 0, THEIRS, &SIZE))
+	ASK_NAME = (T_NAME)(void *)GetProcAddress(
+		GetModuleHandleW(L"kernel32.dll"),
+		"QueryFullProcessImageNameW"
+	);
+
+	if ((ASK_NAME == NULL) || !ASK_NAME(PROCESS, 0, THEIRS, &SIZE))
 		THEIRS[0] = L'\0';
 
 	CloseHandle(PROCESS);
@@ -576,7 +587,8 @@ static char *
 	if (
 		(NAME != NULL) &&
 		(OUR_NAME != NULL) &&
-		(lstrcmpiW(NAME, OUR_NAME) != 0)
+		(lstrcmpiW(NAME, OUR_NAME) != 0) &&
+		(_wcsnicmp(NAME, L"\\QUANTUM_PLAN", 13) != 0)
 	)
 		return (ANSWER_OK_RAW("false"));
 
