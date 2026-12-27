@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -124,10 +124,591 @@ function
 	if (!app.state || !app.state.alpha)
 		return ;
 
+	/* WHILE IT UNFOLDS OR FOLDS UP THE GLASS IS WHERE IT IS (scene_open_set) */
+	if (SCENE.folding)
+		return ;
+
 	if (html.dataset.maximized === "1")
 		corner = 0;
 
 	send("win:glass:" + [box.left, box.top, box.width, box.height, corner].map(function(value) { return (Math.round(value * ratio)); }).join(","));
+}
+
+/* ************************** COMING AND GOING ************************** */
+
+/*
+** THE APP'S ICON WITH ELECTRONS AROUND IT. IT IS THERE BEFORE THE PAGE IS
+** (SPLASH.H), THE WINDOW UNFOLDS OUT OF IT AND IT FLIES TO ITS PLACE. ON THE WAY
+** OUT IT COMES BACK TO THE MIDDLE, WAITS THERE WHILE SOMETHING IS WRITTEN, AND
+** THE WINDOW FOLDS UP INTO IT. IT ALSO SHOWS WHAT IS GOING ON WHENEVER THE WHOLE
+** APP HAS TO WAIT (wait_show).
+**
+** x, y: ITS MIDDLE, size: ITS ICON IN PIXELS, wide: HOW FAR ITS ELECTRONS ARE OUT
+** (0 - 1), seen: 0 - 1. scene_draw DRAWS THE SAME ORBITS AS SPLASH.H.
+*/
+const	SCENE = {
+	box: null,
+	canvas: null,
+	icon: null,
+	raf: 0,
+	begin: 0, /* performance.now() OF ITS TIME 0 */
+	x: 0,
+	y: 0,
+	size: 96,
+	wide: 0,
+	seen: 1,
+	folding: false,
+	played: false, /* THE WAY IN IS OVER (OR THERE WAS NONE) */
+	wait: null
+};
+const	SCENE_SIDE = 240;
+const	SCENE_ICON = 96;
+
+/* "ANIMATIONS" OFF, WINDOWS' OWN SETTING FOR IT, OR NOBODY IS LOOKING */
+function
+	scene_still()
+{
+	return (
+		(app.page && app.page.motion === false) ||
+		(app.state && app.state.alpha === false) || /* A WINDOW THAT CAN NOT BE SEEN THROUGH */
+		document.hidden ||
+		(!!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+	);
+}
+
+function
+	scene_make()
+{
+	if (SCENE.box)
+		return ;
+
+	SCENE.box = el("div", "scene");
+	SCENE.canvas = el("canvas", "scene_mark");
+	SCENE.canvas.width = SCENE_SIDE * 2;
+	SCENE.canvas.height = SCENE_SIDE * 2;
+	SCENE.box.setAttribute("aria-hidden", "true");
+	SCENE.box.appendChild(SCENE.canvas);
+	document.body.appendChild(SCENE.box);
+	SCENE.raf = requestAnimationFrame(scene_loop);
+}
+
+function
+	scene_drop()
+{
+	cancelAnimationFrame(SCENE.raf);
+
+	if (SCENE.box)
+		SCENE.box.remove();
+
+	SCENE.box = null;
+	SCENE.canvas = null;
+}
+
+function
+	scene_loop(now)
+{
+	SCENE.raf = requestAnimationFrame(scene_loop);
+	scene_draw(now - SCENE.begin);
+}
+
+/* HALF OF THE RINGS AND ELECTRONS: BEHIND THE ICON, OR BEFORE IT */
+function
+	scene_orbits(context, time, front)
+{
+	const	middle = SCENE_SIDE / 2;
+
+	function
+		spot(orbit, angle)
+	{
+		const	tilt = orbit * Math.PI / 3;
+		const	along = Math.cos(angle) * 98 * SCENE.wide;
+		const	across = Math.sin(angle) * 33 * SCENE.wide;
+
+		return ([middle + along * Math.cos(tilt) - across * Math.sin(tilt), middle + along * Math.sin(tilt) + across * Math.cos(tilt)]);
+	}
+
+	for (let orbit = 0; orbit < 3; orbit++)
+	{
+		context.globalAlpha = 0.16 * SCENE.wide;
+		context.strokeStyle = "#F5B731";
+		context.lineWidth = 1.2;
+		context.beginPath();
+		context.ellipse(middle, middle, 98 * SCENE.wide, 33 * SCENE.wide, orbit * Math.PI / 3, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+		context.stroke();
+
+		for (let dot = 52; dot >= 0; dot--)
+		{
+			const	angle = time / 1500 * 2 * Math.PI + orbit * 2 * Math.PI / 3 - dot * 0.025;
+			const	how = 1 - dot / 53;
+
+			if ((Math.sin(angle) >= 0) !== front)
+				continue ;
+
+			const	at = spot(orbit, angle);
+
+			if (dot === 0)
+			{
+				const	glow = context.createRadialGradient(at[0], at[1], 0, at[0], at[1], 10);
+
+				glow.addColorStop(0, "rgba(245, 183, 49, 0.55)");
+				glow.addColorStop(0.5, "rgba(245, 183, 49, 0.14)");
+				glow.addColorStop(1, "rgba(245, 183, 49, 0)");
+				context.globalAlpha = SCENE.wide;
+				context.fillStyle = glow;
+				context.beginPath();
+				context.arc(at[0], at[1], 10, 0, Math.PI * 2);
+				context.fill();
+			}
+
+			context.globalAlpha = how * how * SCENE.wide;
+			context.fillStyle = dot === 0 ? "#FFF3D0" : "#F5B731";
+			context.beginPath();
+			context.arc(at[0], at[1], 0.8 + 2.4 * how, 0, Math.PI * 2);
+			context.fill();
+		}
+	}
+}
+
+/* THE MARK, TIME MS AFTER IT BEGAN, AND WHERE IT IS */
+function
+	scene_draw(time)
+{
+	const	context = SCENE.canvas.getContext("2d");
+	const	from = (SCENE_SIDE - SCENE_ICON) / 2;
+	const	scale = SCENE.size / SCENE_ICON;
+
+	context.setTransform(2, 0, 0, 2, 0, 0);
+	context.clearRect(0, 0, SCENE_SIDE, SCENE_SIDE);
+
+	if (SCENE.wide > 0.01)
+		scene_orbits(context, time, false);
+
+	context.globalAlpha = 1;
+
+	if (SCENE.icon)
+		context.drawImage(SCENE.icon, from, from, SCENE_ICON, SCENE_ICON);
+	else
+	{
+		context.fillStyle = "#F5B731";
+		context.beginPath();
+		context.roundRect(from, from, SCENE_ICON, SCENE_ICON, 24);
+		context.fill();
+	}
+
+	if (SCENE.wide > 0.01)
+		scene_orbits(context, time, true);
+
+	SCENE.canvas.style.transform = "translate(" + (SCENE.x - SCENE_SIDE / 2) + "px, " + (SCENE.y - SCENE_SIDE / 2) + "px) scale(" + scale + ")";
+	SCENE.canvas.style.opacity = SCENE.seen;
+}
+
+/*
+** HOW FAR THE WINDOW IS UNFOLDED: 0 IS AS SMALL AS THE ICON IN ITS MIDDLE, 1 IS
+** ALL OF IT. WINDOWS' GLASS BEHIND IT GOES ALONG. inside: HOW MUCH OF WHAT IS IN
+** IT IS THERE (0 - 1), ITS PARTS ONE AFTER THE OTHER.
+*/
+function
+	scene_open_set(open, inside)
+{
+	const	box = frame.getBoundingClientRect();
+	const	ratio = window.devicePixelRatio || 1;
+	const	whole = html.dataset.maximized === "1" ? 0 : 16;
+	const	small = SCENE_ICON - 6;
+	const	wide = small + (box.width - small) * open;
+	const	high = small + (box.height - small) * Math.pow(open, 1.15);
+	const	left = (box.width - wide) / 2;
+	const	top = (box.height - high) / 2;
+	const	corner = 22 + (whole - 22) * open;
+
+	SCENE.folding = open < 1;
+	html.dataset.scene = "1";
+	[["--in_a", 0], ["--in_b", 0.18], ["--in_c", 0.36]].forEach(function(part) { frame.style.setProperty(part[0], Math.max(0, Math.min(1, (inside - part[1]) / 0.64))); });
+	frame.style.clipPath = open < 1 ? "inset(" + top + "px " + left + "px " + top + "px " + left + "px round " + corner + "px)" : "";
+
+	if (app.state && app.state.alpha)
+		send("win:glass:" + (open > 0.02 ? [box.left + left, box.top + top, wide, high, corner].map(function(value) { return (Math.round(value * ratio)); }).join(",") : ""));
+
+	if (open >= 1 && inside >= 1)
+	{
+		delete html.dataset.scene;
+		["--in_a", "--in_b", "--in_c"].forEach(function(name) { frame.style.removeProperty(name); });
+		glass_send();
+	}
+}
+
+/*
+** step(0 - 1) ON EVERY PICTURE FOR SOME TIME. RESOLVES WHEN IT IS OVER, ALSO WHEN
+** NO PICTURE COMES ANY MORE (THE WINDOW WAS MINIMIZED MEANWHILE).
+*/
+function
+	scene_play(length, step)
+{
+	return (new Promise(
+		function(resolve)
+		{
+			const	begin = performance.now();
+			var		over = false;
+
+			function
+				end()
+			{
+				if (over)
+					return ;
+
+				over = true;
+				clearTimeout(late);
+				step(1);
+				resolve();
+			}
+
+			function
+				next()
+			{
+				const	now = (performance.now() - begin) / length;
+
+				if (over)
+					return ;
+
+				if (now >= 1)
+				{
+					end();
+					return ;
+				}
+
+				step(Math.max(0, now));
+				requestAnimationFrame(next);
+			}
+
+			const	late = setTimeout(end, length + 400);
+
+			next();
+		}
+	));
+}
+
+/* A PART OF A TIME: 0 BEFORE from, 1 AFTER to, AND SOFT AT BOTH ENDS OR ONLY AT THE LAST ONE */
+function
+	scene_part(now, from, to, both)
+{
+	const	at = Math.max(0, Math.min(1, (now - from) / (to - from)));
+
+	if (both)
+		return (at < 0.5 ? 4 * at * at * at : 1 - Math.pow(2 - 2 * at, 3) / 2);
+
+	return (1 - Math.pow(1 - at, 4));
+}
+
+/* WHERE THE ICON LIVES NOW: ON THE START'S CARD, OR IN THE TITLE BAR */
+function
+	scene_home()
+{
+	const	big = start_box.querySelector(".app_logo");
+
+	if (!start_box.hidden && !start_box.classList.contains("leaving") && !big.hidden)
+		return (big);
+
+	return (DOM.GET.ID("title_bar").querySelector(".app_logo"));
+}
+
+function
+	scene_middle()
+{
+	const	box = frame.getBoundingClientRect();
+
+	return ({x: box.left + box.width / 2, y: box.top + box.height / 2});
+}
+
+/* THE MARK ON ITS WAY: how 0 IS THE MIDDLE, 1 IS ITS HOME (THE REAL ONE HIDES MEANWHILE) */
+function
+	scene_fly(home, how)
+{
+	var		box = home.getBoundingClientRect();
+	const	middle = scene_middle();
+
+	/* IT WENT AWAY MEANWHILE (THE START WAS LEFT) */
+	if (!box.width)
+		box = DOM.GET.ID("title_bar").querySelector(".app_logo").getBoundingClientRect();
+
+	SCENE.x = middle.x + (box.left + box.width / 2 - middle.x) * how;
+	SCENE.y = middle.y + (box.top + box.height / 2 - middle.y) * how;
+	SCENE.size = SCENE_ICON + (box.width - SCENE_ICON) * how;
+}
+
+/*
+** THE PAGE IS DRAWN: THE WINDOW MAY BE SEEN ("shown" COMES WHEN IT IS). BY THEN IT
+** IS FOLDED UP BEHIND THE ICON, SO THE FIRST PICTURE IS ALREADY RIGHT. html HAS
+** data-coming FROM THE START: NOTHING ELSE WAS EVER DRAWN.
+*/
+function
+	scene_ready()
+{
+	if (!scene_still())
+	{
+		scene_make();
+		SCENE.begin = performance.now();
+		SCENE.wide = 1;
+		scene_fly(scene_home(), 0);
+		scene_open_set(0, 0);
+	}
+
+	delete html.dataset.coming;
+	send("win:ready");
+	setTimeout(function() { scene_in(0); }, 1500);
+}
+
+/*
+** THE WAY IN. THE WINDOW IS SEEN FROM NOW ON, FOLDED UP BEHIND THE ICON THAT WAS
+** THERE ALREADY; time: HOW LONG THAT ONE HAS BEEN TURNING.
+*/
+async function
+	scene_in(time)
+{
+	if (SCENE.played)
+		return ;
+
+	SCENE.played = true;
+	SCENE.begin = performance.now() - (time || 0);
+
+	if (scene_still())
+	{
+		scene_drop();
+		scene_open_set(1, 1);
+		return ;
+	}
+
+	const	home = scene_home();
+
+	scene_make();
+	scene_fly(home, 0);
+	SCENE.wide = 1;
+	SCENE.seen = 1;
+	home.style.visibility = "hidden";
+	scene_open_set(0, 0);
+	scene_draw(time || 0);
+	await scene_play(
+		900,
+		function(now)
+		{
+			scene_open_set(scene_part(now, 0.1, 0.82), Math.max(0, Math.min(1, (now - 0.3) / 0.7)));
+			scene_fly(home, scene_part(now, 0.12, 0.72, true));
+			SCENE.wide = 1 - scene_part(now, 0.08, 0.5, true);
+		}
+	);
+	home.style.visibility = "";
+
+	/* SOMETHING IS BEING WAITED FOR ALREADY: IT HAS THE MARK NOW */
+	if (!SCENE.wait)
+		scene_drop();
+}
+
+/* THE WAY OUT: EVERYTHING GOES INTO THE ICON, AND THE ICON IS GONE */
+async function
+	scene_out()
+{
+	const	wait = SCENE.wait;
+
+	/* NOT SEEN YET: IT IS NOT NEEDED ANY MORE. ON ITS WAY TO THE MIDDLE: IT ARRIVES FIRST */
+	if (wait)
+	{
+		clearTimeout(wait.timer);
+		clearInterval(wait.clock);
+		await wait.flight;
+	}
+
+	if (scene_still())
+		return ;
+
+	const	waited = !!wait && wait.shown;
+	const	home = scene_home();
+
+	if (!waited)
+	{
+		scene_make();
+		SCENE.begin = performance.now();
+		home.style.visibility = "hidden";
+	}
+
+	html.dataset.leaving = "1";
+
+	if (wait)
+		wait.box.classList.add("going");
+
+	await scene_play(
+		waited ? 480 : 560,
+		function(now)
+		{
+			SCENE.size = SCENE_ICON;
+
+			if (!waited)
+			{
+				scene_fly(home, 1 - scene_part(now, 0, 0.62, true));
+				SCENE.wide = scene_part(now, 0.25, 0.6) * (1 - scene_part(now, 0.7, 1, true));
+			}
+			else
+				SCENE.wide = 1 - scene_part(now, 0.35, 0.95, true);
+
+			scene_open_set(Math.min(0.999, 1 - scene_part(now, 0.08, 0.78, true)), 1 - Math.min(1, now / 0.4));
+
+			const	gone = scene_part(now, 0.78, 1, true);
+
+			SCENE.size = SCENE.size * (1 - gone * 0.3);
+			SCENE.seen = 1 - gone;
+			frame.style.opacity = Math.max(0, 1 - gone * 1.8);
+
+			if (gone > 0.3 && app.state && app.state.alpha)
+				send("win:glass:");
+		}
+	);
+}
+
+/* ****************************** WAITING ******************************* */
+
+/*
+** THE WHOLE APP WAITS FOR SOMETHING SLOW (A SAVE ON A SHARE, LEAVING IT): WHAT IT
+** IS, WHERE, AND FOR HOW LONG ALREADY. NOTHING IS SHOWN IF IT IS OVER IN A
+** MOMENT. more: ANOTHER WORD ABOUT IT (THE FOLDER). way_out: {text, action}, A
+** BUTTON THAT COMES WHEN IT TAKES VERY LONG.
+*/
+function
+	wait_show(text, more, way_out)
+{
+	var		wait = SCENE.wait;
+
+	if (!wait)
+	{
+		wait = {box: el("div", "wait_veil"), begin: performance.now(), shown: false};
+		wait.box.setAttribute("role", "status");
+		wait.text = el("b", "wait_text");
+		wait.more = el("small", "wait_more");
+		wait.bar = el("i", "wait_bar");
+		wait.foot = el("div", "wait_foot");
+		[wait.text, wait.more, wait.bar, wait.foot].forEach(function(node) { wait.box.appendChild(node); });
+		wait.box.addEventListener("pointerdown", function(event) { event.stopPropagation(); });
+		wait.timer = setTimeout(wait_open, 180);
+		wait.clock = setInterval(wait_tick, 500);
+		SCENE.wait = wait;
+
+		/* NOTHING CAN BE CHANGED UNDER IT, NOT EVEN BEFORE IT IS SEEN */
+		html.dataset.waiting = "1";
+
+		if (document.activeElement && document.activeElement !== document.body)
+			document.activeElement.blur();
+	}
+
+	wait.text.textContent = text;
+	wait.where = more || "";
+	wait.way_out = way_out || null;
+	wait.step = performance.now();
+	wait.foot.innerHTML = "";
+	wait_tick();
+}
+
+/* IT TAKES LONGER THAN A MOMENT: THE ICON COMES TO THE MIDDLE, THE REST GOES DIM */
+function
+	wait_open()
+{
+	const	wait = SCENE.wait;
+
+	if (!wait)
+		return ;
+
+	const	home = scene_home();
+
+	wait.shown = true;
+	wait.home = home;
+	frame.appendChild(wait.box);
+	scene_make();
+	SCENE.begin = performance.now();
+	SCENE.seen = 1;
+	home.style.visibility = "hidden";
+
+	if (scene_still())
+	{
+		scene_fly(home, 0);
+		SCENE.wide = 1;
+		return ;
+	}
+
+	SCENE.wide = 0;
+	wait.flight = scene_play(
+		460,
+		function(now)
+		{
+			if (SCENE.wait !== wait)
+				return ;
+
+			scene_fly(home, 1 - scene_part(now, 0, 1, true));
+			SCENE.wide = scene_part(now, 0.4, 1);
+		}
+	);
+}
+
+function
+	wait_tick()
+{
+	const	wait = SCENE.wait;
+
+	if (!wait)
+		return ;
+
+	const	seconds = Math.floor((performance.now() - wait.step) / 1000);
+
+	wait.more.textContent = seconds >= 5 ? t(1687, seconds) : wait.where;
+
+	if (seconds >= 12 && wait.way_out && !wait.foot.firstChild)
+		wait.foot.appendChild(button("button", null, wait.way_out.text, wait.way_out.action));
+}
+
+/* IT IS OVER, AND THE APP GOES ON: THE ICON GOES HOME */
+function
+	wait_hide()
+{
+	const	wait = SCENE.wait;
+
+	if (!wait)
+		return ;
+
+	clearTimeout(wait.timer);
+	clearInterval(wait.clock);
+	SCENE.wait = null;
+	delete html.dataset.waiting;
+
+	if (!wait.shown)
+		return ;
+
+	wait.home.style.visibility = "";
+
+	if (scene_still())
+	{
+		wait.box.remove();
+		scene_drop();
+		return ;
+	}
+
+	const	home = scene_home();
+
+	home.style.visibility = "hidden";
+	wait.box.classList.add("going");
+	scene_play(
+		360,
+		function(now)
+		{
+			if (SCENE.wait)
+				return ;
+
+			scene_fly(home, scene_part(now, 0, 1, true));
+			SCENE.wide = 1 - scene_part(now, 0, 0.6);
+		}
+	).then(
+		function()
+		{
+			home.style.visibility = "";
+			wait.box.remove();
+
+			if (!SCENE.wait)
+				scene_drop();
+		}
+	);
 }
 
 /* THE BUTTON SAYS WHAT A CLICK DOES: BIGGER, OR BACK */
@@ -232,6 +813,7 @@ function
 	listen("session_lock", windows_locked);
 	listen("agent", agent_asked);
 	listen("close_request", window_close);
+	listen("shown", function(data) { scene_in(data && data.time); });
 	listen("dropped", files_dropped);
 	listen("session", session_changed);
 
@@ -667,10 +1249,27 @@ async function
 	main()
 {
 	bridge_start();
+
+	if (!bridge.native && !/scene/.test(window.location.hash))
+		delete html.dataset.coming;
+
 	editor_start();
 	views_start();
 	window_start();
 	drop_start();
+	/* THE WHOLE APP WAITS: NO KEY REACHES ANYTHING */
+	document.addEventListener(
+		"keydown",
+		function(event)
+		{
+			if (html.dataset.waiting !== "1" && html.dataset.leaving !== "1")
+				return ;
+
+			event.stopPropagation();
+			event.preventDefault();
+		},
+		true
+	);
 	document.addEventListener("keydown", key_full, true);
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
@@ -758,16 +1357,21 @@ async function
 		window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", look_apply);
 
 	/* THE APP'S OWN ICON IN THE TITLE BAR (THE BROWSER PREVIEW HAS NONE) */
-	call("app.icon", {}).then(
-		function(answer)
+	const	drawn = call("app.icon", {}).then(
+		async function(answer)
 		{
 			if (!answer.ok)
 				return ;
 
+			const	picture = new Image();
+
 			document.documentElement.style.setProperty("--app_icon", "url(\"data:image/png;base64," + answer.data + "\")");
 			document.documentElement.dataset.icon = "1";
+			picture.src = "data:image/png;base64," + answer.data;
+			await picture.decode();
+			SCENE.icon = picture;
 		}
-	);
+	).catch(function() {});
 	types_load();
 	render_all();
 	DOM.GET.ID("agent_chip").addEventListener("click", function() { settings_open("app", "agent"); });
@@ -781,6 +1385,16 @@ async function
 
 	if (app.state && app.state.updated)
 		toast(t(10, app.state.updated), "good");
+
+	/* THE BROWSER PREVIEW IS SEEN FROM THE BEGINNING: NOTHING TO UNFOLD */
+	if (!bridge.native && !/scene/.test(window.location.hash))
+	{
+		SCENE.played = true;
+		return ;
+	}
+
+	await Promise.race([drawn, new Promise(function(resolve) { setTimeout(resolve, 800); })]);
+	scene_ready();
 }
 
 DOM.START(main);

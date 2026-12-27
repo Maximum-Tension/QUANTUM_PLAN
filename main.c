@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -133,11 +133,20 @@
 #include "MODULES/WINDOW.H"
 /******* "^^^^^^^^^^^^^^^^^"
  * static struct S_WINDOW_FULL	G_WINDOW_FULL;
+ * static int					WINDOW_CLOAK(HWND, int);
+ * static HHOOK					WINDOW_UNSEEN(HHOOK);
  * static void					WINDOW_BUTTONS(HWND);
  * static void					WINDOW_MINMAX(HWND, MINMAXINFO *);
  * static void					WINDOW_HOLD(HWND, WINDOWPOS *);
  * static void					WINDOW_FIT(HWND);
  * static void					WINDOW_FULL(HWND);
+ */
+#include "MODULES/SPLASH.H"
+/******* "^^^^^^^^^^^^^^^^^"
+ * static void	SPLASH_START(const WCHAR *);
+ * static void	SPLASH_OVER(HWND);
+ * static LONG	SPLASH_TIME(void);
+ * static void	SPLASH_END(DWORD);
  */
 #include "MODULES/UPDATER.H"
 /******* "^^^^^^^^^^^^^^^^^^"
@@ -603,7 +612,7 @@ static int
 
 /*
  * {"glass", "alpha", "updated", "version", "settings", "page", "maximized",
- * "full", "computer", "user", "open"}
+ * "full", "computer", "user", "pid", "open"}
  */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -651,6 +660,9 @@ static char *
 		JSON_WSTRING(&JSON, NAME);
 	else
 		JSON_STRING(&JSON, "");
+
+	JSON_KEY(&JSON, "pid");
+	JSON_INT(&JSON, (long long)GetCurrentProcessId());
 
 	/* THE PAGE OPENS IT WHEN IT STARTS */
 	JSON_KEY(&JSON, "open");
@@ -1101,6 +1113,8 @@ static void
 #define LOCALMACRO__HELP L"mailto:help@maximum-tension.com"
 #define LOCALMACRO__MIN_WIDTH 1000
 #define LOCALMACRO__MIN_HEIGHT 640
+#define LOCALMACRO__REVEAL 0X5150 /* THE TIMER THAT SHOWS IT ANYWAY */
+#define LOCALMACRO__REVEAL_MS 15000 /* A PAGE THAT NEVER SAID IT IS READY */
 
 /*
  * "Check for updates" FOUND ONE: THIS EXE STARTS AGAIN, AND THE NEW ONE
@@ -1130,6 +1144,7 @@ static void
 
 	CloseHandle(PROCESS.hThread);
 	CloseHandle(PROCESS.hProcess);
+	WINDOW_CLOAK(WINDOW->priv.hwnd, 1);
 	G_MAY_CLOSE = 1;
 	webview_terminate(WINDOW);
 }
@@ -1247,6 +1262,34 @@ static void
 }
 
 /*
+ * THE PAGE IS DRAWN ("win:ready"): THE WINDOW IS SEEN FROM NOW ON. THE PAGE
+ * STARTS WITH THE SPLASH'S OWN PICTURE, AT ITS TIME, SO THE SPLASH CAN GO.
+ */
+static void
+	LOCALFUNCTION__REVEAL(HWND WINDOW)
+{
+	static int	DONE;
+	S_JSON		JSON;
+
+	if (DONE)
+		return ;
+
+	DONE = 1;
+	KillTimer(WINDOW, LOCALMACRO__REVEAL);
+	SPLASH_OVER(WINDOW);
+	WINDOW_CLOAK(WINDOW, 0);
+	SetForegroundWindow(WINDOW);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "time");
+	JSON_INT(&JSON, SPLASH_TIME());
+	JSON_OBJECT_END(&JSON);
+	webview_emit(&G_WINDOW, "shown", JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	SPLASH_END(120);
+}
+
+/*
  * THE WINDOW'S OWN MESSAGES, BEFORE THE LIBRARY'S:
  * - CLOSING (ALT+F4, THE TASKBAR) ASKS THE PAGE FIRST: IT MAY HAVE CHANGES
  *   THAT ARE NOT SAVED. THE PAGE ANSWERS "win:close" WHEN IT IS READY.
@@ -1279,6 +1322,12 @@ static LRESULT CALLBACK
 	if ((MESSAGE == WM_CLOSE) && !G_MAY_CLOSE)
 	{
 		webview_emit(&G_WINDOW, "close_request", "null");
+		return (0);
+	}
+
+	if ((MESSAGE == WM_TIMER) && (WP == LOCALMACRO__REVEAL))
+	{
+		LOCALFUNCTION__REVEAL(WINDOW);
 		return (0);
 	}
 
@@ -1433,8 +1482,12 @@ static void
 		ShowWindow(HWND_WINDOW, SW_MINIMIZE);
 	else if (strcmp(COMMAND, "win:state") == 0)
 		LOCALFUNCTION__SEND_STATE(WINDOW);
+	else if (strcmp(COMMAND, "win:ready") == 0)
+		LOCALFUNCTION__REVEAL(HWND_WINDOW);
 	else if (strcmp(COMMAND, "win:close") == 0)
 	{
+		/* NOBODY SEES IT BEING TAKEN APART */
+		WINDOW_CLOAK(HWND_WINDOW, 1);
 		G_MAY_CLOSE = 1;
 		webview_terminate(WINDOW);
 	}
@@ -1565,6 +1618,7 @@ int
 	int		DEBUG_MODE;
 	int		INDEX;
 	char	*PAGE;
+	HHOOK	UNSEEN;
 
 	ARGV = CommandLineToArgvW(GetCommandLineW(), &ARGC);
 	UPDATED = 0;
@@ -1600,10 +1654,14 @@ int
 	 * IT DOES NOT LOOK AGAIN, SO A BROKEN RELEASE CAN NOT GO ROUND.
 	 */
 	SETTINGS_LOAD();
+	SPLASH_START(L"" UPDATER_NAME L"-UPDATE");
 	UPDATER_CLEAN(UPDATED);
 
 	if (!UPDATED && !NO_UPDATE && G_SETTINGS.UPDATES && UPDATER_AT_START())
+	{
+		SPLASH_END(0);
 		return (0); /* THE NEW EXE RUNS NOW */
+	}
 
 	G_UPDATED = UPDATED;
 	PROJECT_INIT();
@@ -1641,10 +1699,14 @@ int
 	webview_prefer_transparent(1);
 	G_SESSION_CHANGED = &LOCALFUNCTION__SESSION_CHANGED;
 	G_AGENT_TELL = &LOCALFUNCTION__AGENT_TELL;
+	UNSEEN = WINDOW_UNSEEN(NULL);
 	STATUS = webview_init(&G_WINDOW);
+	WINDOW_UNSEEN(UNSEEN);
 
 	if (STATUS != 0)
 	{
+		SPLASH_END(0);
+
 		if (STATUS == -2)
 			MessageBoxW(
 				NULL,
@@ -1680,6 +1742,13 @@ int
 			96
 		)
 	);
+	SPLASH_OVER(G_WINDOW.priv.hwnd);
+	SetTimer(
+		G_WINDOW.priv.hwnd,
+		LOCALMACRO__REVEAL,
+		LOCALMACRO__REVEAL_MS,
+		NULL
+	);
 	WTSRegisterSessionNotification(G_WINDOW.priv.hwnd, NOTIFY_FOR_THIS_SESSION);
 
 	if (G_ALPHA)
@@ -1710,6 +1779,7 @@ int
 	while (webview_loop(&G_WINDOW, 1) == 0)
 		LOCALFUNCTION__HOOK_DROP();
 
+	SPLASH_END(0);
 	webview_exit(&G_WINDOW);
 	PROJECT_END();
 	return (0);

@@ -221,6 +221,7 @@ Every object has **Photos**: pictures of the device itself. **A photo is made sm
 * **Shared edits.** A change shows on every PC in about a second, a drag while it is still moving. Two people can edit the same device: each field is on its own, and when both change the same field the last one wins, the same way on every PC. `CTRL` + `Z` takes back only your own steps.
 * **See what they see.** Click a PC's name in the title bar and its whole window is in yours: the map where they are, their open panels, windows and menus, what they are typing and where their mouse is. `ESC` brings you back, at the place they were looking at. They are told when someone looks, and the one looking has an eye on its name. Passwords, recovery codes and what is in an open vault are never sent.
 * **One saves for all.** The one who opened it first has the lock and writes the file. `CTRL` + `S` works on every PC: it asks that one to save. When it leaves, it saves first and the next one takes over by itself.
+* **A slow share is seen, not guessed.** While a save, closing or logging out waits for the folder, the app's icon stands in the middle with what it is doing and for how long. A share that does not answer at all gets a **Close anyway** button: everything is saved or thrown away by then. `CTRL` + `S` turns a ring around the save button.
 * **The connection is lost.** A bar says so and work goes on. When the share is back, both sides' changes are put together.
 * **Nothing is lost.** Changes nobody saved yet wait in the hidden folder, even after a crash, and come back when the project is opened again.
 
@@ -396,7 +397,7 @@ With more than one Quantum Plan open, it works in the one you looked at last.
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations**, the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations** (also how the window unfolds out of the app's icon when it starts, and folds back into it when it closes), the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
 ---
 
 # The Project File
@@ -566,7 +567,8 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
 | `MODULES/AGENT.H`        | AI agents: the pipe to the window, and the helper that speaks MCP    |
 | `MODULES/AGENT_TOOLS.H`  | What an AI is told, and the tools it has                             |
-| `MODULES/WINDOW.H`       | Taskbar click, maximized up to the taskbar, `F11` the whole screen   |
+| `MODULES/WINDOW.H`       | Taskbar click, maximized to the taskbar, `F11`, unseen until ready   |
+| `MODULES/SPLASH.H`       | The icon and its electrons, on the screen before the page is         |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
 | `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
 | `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |

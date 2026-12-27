@@ -25,6 +25,10 @@
  *   ANSWER ABOVE IN PIXELS OF THE MAIN SCREEN, AND A SECOND ONE MAY DIFFER.
  * - WINDOW_FIT PUTS IT RIGHT WHEN THE TASKBAR MOVES OR THE SCREEN CHANGES.
  * - WINDOW_FULL IS THE WHOLE SCREEN ON PURPOSE.
+ *
+ * AND IF IT IS SEEN AT ALL. A CLOAKED WINDOW IS THERE FOR ITSELF, WINDOWS JUST
+ * DOES NOT DRAW IT: THE PAGE STARTS IN IT, AND NOBODY SEES IT BEFORE IT IS
+ * READY, OR WHILE IT IS TAKEN APART.
  */
 
 #ifndef WINDOW_H
@@ -36,6 +40,8 @@
  * typedef	MONITORINFO;
  * typedef	WINDOWPLACEMENT;
  * typedef	WINDOWPOS;
+ * typedef	CWPSTRUCT;
+ * HHOOK	SetWindowsHookExW(int, HOOKPROC, HINSTANCE, DWORD);
  * HMONITOR	MonitorFromWindow(HWND, DWORD);
  * HMONITOR	MonitorFromRect(LPCRECT, DWORD);
  * BOOL		GetMonitorInfoW(HMONITOR, LPMONITORINFO);
@@ -285,6 +291,72 @@ static void
 		SCREEN.right - SCREEN.left,
 		SCREEN.bottom - SCREEN.top,
 		SWP_NOACTIVATE
+	);
+}
+
+/* ON 1: WINDOWS DOES NOT DRAW IT. 1 = DONE (WINDOWS 8 AND NEWER) */
+static int
+	WINDOW_CLOAK(HWND WINDOW, int ON)
+{
+	typedef HRESULT	(WINAPI *T_SET)(HWND, DWORD, LPCVOID, DWORD);
+	static T_SET	SET;
+	HMODULE			DWM;
+	BOOL			VALUE;
+
+	if (SET == NULL)
+	{
+		DWM = LoadLibraryW(L"dwmapi.dll");
+
+		if (DWM != NULL)
+			SET = (T_SET)(void *)GetProcAddress(DWM, "DwmSetWindowAttribute");
+	}
+
+	VALUE = (ON != 0);
+	return (
+		(SET != NULL) &&
+		SUCCEEDED(SET(WINDOW, 13 /* DWMWA_CLOAK */, &VALUE, sizeof(VALUE)))
+	);
+}
+
+/* THE FIRST WINDOW THIS THREAD SHOWS IS CLOAKED JUST BEFORE IT IS THERE */
+static LRESULT CALLBACK
+	LOCALFUNCTION__WINDOW_FIRST(int CODE, WPARAM WP, LPARAM LP)
+{
+	const CWPSTRUCT	*SENT;
+
+	SENT = (const CWPSTRUCT *)LP;
+
+	if (
+		(CODE == HC_ACTION) &&
+		(SENT->message == WM_SHOWWINDOW) &&
+		(SENT->wParam != 0) &&
+		!(GetWindowLongW(SENT->hwnd, GWL_STYLE) & WS_CHILD)
+	)
+		WINDOW_CLOAK(SENT->hwnd, 1);
+
+	return (CallNextHookEx(NULL, CODE, WP, LP));
+}
+
+/*
+ * THE LIBRARY SHOWS ITS WINDOW INSIDE webview_init, BLACK, LONG BEFORE THE PAGE
+ * IS THERE. BEFORE IT: WINDOW_UNSEEN(NULL), AFTER IT: WINDOW_UNSEEN(THE HOOK).
+ */
+static HHOOK
+	WINDOW_UNSEEN(HHOOK HOOK)
+{
+	if (HOOK != NULL)
+	{
+		UnhookWindowsHookEx(HOOK);
+		return (NULL);
+	}
+
+	return (
+		SetWindowsHookExW(
+			WH_CALLWNDPROC,
+			&LOCALFUNCTION__WINDOW_FIRST,
+			NULL,
+			GetCurrentThreadId()
+		)
 	);
 }
 

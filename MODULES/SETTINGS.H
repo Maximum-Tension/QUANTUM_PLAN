@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -303,6 +303,40 @@ static void
 	RegCloseKey(KEY);
 }
 
+/* 1 = THE PAGE'S OWN SETTINGS HAVE THIS TEXT IN THEM (BEFORE THE PAGE IS UP) */
+static int
+	SETTINGS_PAGE_HAS(const WCHAR *TEXT)
+{
+	HKEY	KEY;
+	WCHAR	*WIDE;
+	DWORD	TYPE;
+	DWORD	SIZE;
+	int		HAS;
+
+	if (
+		RegOpenKeyExW(
+			HKEY_CURRENT_USER, LOCALMACRO__KEY, 0, KEY_READ, &KEY
+		) != ERROR_SUCCESS
+	)
+		return (0);
+
+	WIDE = (WCHAR *)calloc(SETTINGS_PAGE_MAX + 1, sizeof(WCHAR));
+	SIZE = SETTINGS_PAGE_MAX * sizeof(WCHAR);
+	HAS = (
+		(WIDE != NULL) &&
+		(
+			RegQueryValueExW(
+				KEY, L"Page", NULL, &TYPE, (BYTE *)WIDE, &SIZE
+			) == ERROR_SUCCESS
+		) &&
+		(TYPE == REG_SZ) &&
+		(wcsstr(WIDE, TEXT) != NULL)
+	);
+	free(WIDE);
+	RegCloseKey(KEY);
+	return (HAS);
+}
+
 /* 1 = SAVED */
 static int
 	SETTINGS_PAGE_SET(const char *TEXT)
@@ -361,6 +395,44 @@ static void
 	LOCALFUNCTION__SETTINGS_SAVE(L"Window", REG_BINARY, VALUES, sizeof(VALUES));
 }
 
+/* WHERE IT WAS LAST TIME (NOT MAXIMIZED), AND IF IT WAS. 0: NOTHING SAVED */
+static int
+	SETTINGS_WINDOW_LAST(RECT *PLACE, int *MAXIMIZED)
+{
+	LONG	VALUES[5];
+	HKEY	KEY;
+	DWORD	TYPE;
+	DWORD	SIZE;
+	LONG	STATUS;
+
+	if (
+		RegOpenKeyExW(
+			HKEY_CURRENT_USER, LOCALMACRO__KEY, 0, KEY_READ, &KEY
+		) != ERROR_SUCCESS
+	)
+		return (0);
+
+	SIZE = sizeof(VALUES);
+	TYPE = REG_NONE;
+	STATUS =
+		RegQueryValueExW(KEY, L"Window", NULL, &TYPE, (BYTE *)VALUES, &SIZE);
+	RegCloseKey(KEY);
+
+	if (
+		(STATUS != ERROR_SUCCESS) ||
+		(TYPE != REG_BINARY) ||
+		(SIZE != sizeof(VALUES))
+	)
+		return (0);
+
+	PLACE->left = VALUES[0];
+	PLACE->top = VALUES[1];
+	PLACE->right = VALUES[2];
+	PLACE->bottom = VALUES[3];
+	*MAXIMIZED = (VALUES[4] != 0);
+	return (1);
+}
+
 /*
 # PUTS THE WINDOW WHERE IT WAS LAST TIME. NO SAVED PLACE: IT STAYS AS IT IS.
 # NEVER SMALLER THAN THE PAGE NEEDS, AND A PLACE ON A SCREEN THAT IS GONE
@@ -372,42 +444,21 @@ static void
 	WINDOWPLACEMENT	PLACE;
 	MONITORINFO		SCREEN;
 	HMONITOR		MONITOR;
-	LONG			VALUES[5];
-	HKEY			KEY;
-	DWORD			TYPE;
-	DWORD			SIZE;
+	RECT			LAST;
+	int				MAXIMIZED;
 	LONG			WIDTH;
 	LONG			HEIGHT;
 
-	if (
-		RegOpenKeyExW(
-			HKEY_CURRENT_USER, LOCALMACRO__KEY, 0, KEY_READ, &KEY
-		) != ERROR_SUCCESS
-	)
-		return ;
-
-	SIZE = sizeof(VALUES);
-	TYPE = REG_NONE;
-
-	if (
-		(
-			RegQueryValueExW(
-				KEY, L"Window", NULL, &TYPE, (BYTE *)VALUES, &SIZE
-			) != ERROR_SUCCESS
-		) ||
-		(TYPE != REG_BINARY) ||
-		(SIZE != sizeof(VALUES))
-	)
-		SIZE = 0;
-
-	RegCloseKey(KEY);
 	PLACE.length = sizeof(PLACE);
 
-	if ((SIZE == 0) || !GetWindowPlacement(WINDOW, &PLACE))
+	if (
+		!SETTINGS_WINDOW_LAST(&LAST, &MAXIMIZED) ||
+		!GetWindowPlacement(WINDOW, &PLACE)
+	)
 		return ;
 
-	WIDTH = VALUES[2] - VALUES[0];
-	HEIGHT = VALUES[3] - VALUES[1];
+	WIDTH = LAST.right - LAST.left;
+	HEIGHT = LAST.bottom - LAST.top;
 
 	if (WIDTH < MIN_WIDTH)
 		WIDTH = MIN_WIDTH;
@@ -415,10 +466,10 @@ static void
 	if (HEIGHT < MIN_HEIGHT)
 		HEIGHT = MIN_HEIGHT;
 
-	PLACE.rcNormalPosition.left = VALUES[0];
-	PLACE.rcNormalPosition.top = VALUES[1];
-	PLACE.rcNormalPosition.right = VALUES[0] + WIDTH;
-	PLACE.rcNormalPosition.bottom = VALUES[1] + HEIGHT;
+	PLACE.rcNormalPosition.left = LAST.left;
+	PLACE.rcNormalPosition.top = LAST.top;
+	PLACE.rcNormalPosition.right = LAST.left + WIDTH;
+	PLACE.rcNormalPosition.bottom = LAST.top + HEIGHT;
 
 	if (MonitorFromRect(&PLACE.rcNormalPosition, MONITOR_DEFAULTTONULL) == NULL)
 	{
@@ -439,7 +490,7 @@ static void
 	PLACE.flags = 0;
 	PLACE.showCmd = SW_SHOWNORMAL;
 
-	if (VALUES[4])
+	if (MAXIMIZED)
 		PLACE.showCmd = SW_SHOWMAXIMIZED;
 
 	SetWindowPlacement(WINDOW, &PLACE);

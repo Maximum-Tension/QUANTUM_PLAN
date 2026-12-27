@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -2343,6 +2343,7 @@ static void
 		const S_INDEX *INDEX
 	)
 {
+	static WCHAR	LOOKED[1024];
 	const S_SECTION	*DATA;
 	WCHAR			*FROM;
 	WCHAR			*TO;
@@ -2351,7 +2352,15 @@ static void
 	DWORD			AT;
 	int				OK;
 
-	for (AT = 1; AT <= PROJECT_BACKUPS; AT++)
+	/*
+	 * ONCE FOR A PROJECT: NOBODY PUTS NEW ONES THERE, AND ON A SHARE EVERY LOOK
+	 * IS A QUESTION TO THE SERVER.
+	 */
+	for (
+		AT = 1;
+		(AT <= PROJECT_BACKUPS) && (lstrcmpiW(LOOKED, PATH) != 0);
+		AT++
+	)
 	{
 		FROM = LOCALFUNCTION__BACKUP_OLD(PATH, AT);
 		TO = LOCALFUNCTION__BACKUP_PATH(PATH, AT);
@@ -2372,6 +2381,8 @@ static void
 		free(FROM);
 		free(TO);
 	}
+
+	lstrcpynW(LOOKED, PATH, 1024);
 
 	for (AT = PROJECT_BACKUPS; AT > 1; AT--)
 	{

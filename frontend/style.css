@@ -246,6 +246,358 @@ html[data-alpha="0"] .frame
 	border-radius: 0;
 }
 
+/*
+** COMING AND GOING (scene_in, scene_out): BEFORE THE PAGE IS READY NOTHING OF IT
+** IS THERE, THEN THE PARTS OF THE WINDOW COME ONE AFTER THE OTHER.
+*/
+html[data-coming="1"] .frame
+{
+	opacity: 0;
+}
+
+html[data-scene="1"] .frame > *
+{
+	opacity: var(--in_b, 0);
+}
+
+html[data-scene="1"] .frame > .title_bar
+{
+	  opacity: var(--in_a, 0);
+	translate: 0 calc((1 - var(--in_a, 0)) * -8px);
+}
+
+html[data-scene="1"] .frame > .start,
+html[data-scene="1"] .frame > .main
+{
+	scale: calc(0.97 + var(--in_b, 0) * 0.03);
+}
+
+/* THE EMPTY WORKSPACE BEHIND THE START IS NOT SEEN THROUGH IT */
+html[data-scene="1"][data-project="0"] .frame > .main
+{
+	opacity: 0;
+}
+
+html[data-scene="1"] .frame > .dock
+{
+	  opacity: var(--in_c, 0);
+	translate: 0 calc((1 - var(--in_c, 0)) * 26px);
+}
+
+/* THE ICON WITH ITS ELECTRONS (scene_draw), OVER EVERYTHING */
+.scene
+{
+	         inset: 0;
+	       z-index: 8000;
+	      position: fixed;
+	      overflow: hidden;
+	pointer-events: none;
+}
+
+.scene_mark
+{
+	     top: 0;
+	    left: 0;
+	   width: 240px;
+	  height: 240px;
+	position: absolute;
+}
+
+/* THE WHOLE APP WAITS (wait_show). THE TITLE BAR STAYS: THE WINDOW CAN STILL BE MOVED OR PUT AWAY */
+.wait_veil
+{
+	            gap: 8px;
+	          inset: 0;
+	          color: #ECE6D8;
+	         cursor: progress;
+	        z-index: 2600;
+	        display: flex;
+	       position: absolute;
+	      animation: wait_in .3s var(--ease) both;
+	     background: rgba(12, 12, 15, 0.72);
+	     text-align: center;
+	    align-items: center;
+	    padding-top: calc(50vh + 108px - var(--edge));
+	 flex-direction: column;
+	backdrop-filter: blur(10px);
+}
+
+html[data-theme="light"] .wait_veil
+{
+	     color: #22242A;
+	background: rgba(246, 246, 248, 0.78);
+}
+
+html[data-maximized="1"] .wait_veil
+{
+	padding-top: calc(50vh + 108px);
+}
+
+.wait_veil.going
+{
+	   opacity: 0;
+	 animation: none;
+	transition: opacity .22s var(--ease);
+}
+
+@-webkit-keyframes wait_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@-moz-keyframes wait_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@-o-keyframes wait_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+@keyframes wait_in
+{
+	from
+	{
+		opacity: 0;
+	}
+
+	to
+	{
+		opacity: 1;
+	}
+}
+
+.wait_text
+{
+	     overflow: hidden;
+	    max-width: 80%;
+	    font-size: 15px;
+	  font-weight: 600;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.wait_more
+{
+	        color: var(--muted);
+	     overflow: hidden;
+	    max-width: 80%;
+	   min-height: 16px;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+/* NOBODY KNOWS HOW LONG: A LIGHT THAT RUNS THROUGH A LINE */
+.wait_bar
+{
+	        width: 180px;
+	       height: 3px;
+	     position: relative;
+	     overflow: hidden;
+	   margin-top: 6px;
+	   background: rgba(var(--ink), 0.12);
+	border-radius: 3px;
+}
+
+.wait_bar::after
+{
+	        inset: 0;
+	      content: "";
+	     position: absolute;
+	    animation: wait_run 1.25s cubic-bezier(.45, 0, .55, 1) infinite;
+	   background: linear-gradient(90deg, transparent, var(--accent), transparent);
+	border-radius: 3px;
+}
+
+@-webkit-keyframes wait_run
+{
+	from
+	{
+		transform: translateX(-100%);
+	}
+
+	to
+	{
+		transform: translateX(100%);
+	}
+}
+
+@-moz-keyframes wait_run
+{
+	from
+	{
+		transform: translateX(-100%);
+	}
+
+	to
+	{
+		transform: translateX(100%);
+	}
+}
+
+@-o-keyframes wait_run
+{
+	from
+	{
+		transform: translateX(-100%);
+	}
+
+	to
+	{
+		transform: translateX(100%);
+	}
+}
+
+@keyframes wait_run
+{
+	from
+	{
+		transform: translateX(-100%);
+	}
+
+	to
+	{
+		transform: translateX(100%);
+	}
+}
+
+.wait_foot
+{
+	min-height: 34px;
+	margin-top: 10px;
+}
+
+html[data-waiting="1"] .title_bar
+{
+	 z-index: 2700;
+	position: relative;
+}
+
+html[data-waiting="1"] .title_tools,
+html[data-waiting="1"] .title_bar .app_settings,
+html[data-waiting="1"] .title_bar .agent_chip
+{
+	       opacity: .35;
+	pointer-events: none;
+}
+
+html[data-waiting="1"] .modal_layer,
+html[data-waiting="1"] .settings_layer,
+html[data-waiting="1"] .te_layer,
+html[data-waiting="1"] .menu,
+html[data-waiting="1"] .search_drop
+{
+	pointer-events: none;
+}
+
+/* IT GOES: WHAT STOOD OVER THE FRAME GOES FIRST */
+html[data-leaving="1"] .modal_layer,
+html[data-leaving="1"] .settings_layer,
+html[data-leaving="1"] .te_layer,
+html[data-leaving="1"] .menu,
+html[data-leaving="1"] .search_drop,
+html[data-leaving="1"] .toasts
+{
+	   opacity: 0;
+	transition: opacity .16s var(--ease);
+}
+
+/* A SAVE THAT TAKES LONGER THAN A MOMENT: A RING AROUND ITS BUTTON */
+#save_button.working
+{
+	   color: var(--accent);
+	position: relative;
+}
+
+#save_button.working::after
+{
+	           inset: 1px;
+	          border: 2px solid rgba(var(--ink), 0.12);
+	         content: "";
+	         opacity: 0;
+	        position: absolute;
+	       animation: save_ring .8s linear .25s infinite, wait_in .2s ease .25s forwards;
+	   border-radius: 50%;
+	border-top-color: var(--accent);
+}
+
+@-webkit-keyframes save_ring
+{
+	from
+	{
+		transform: rotate(0deg);
+	}
+
+	to
+	{
+		transform: rotate(360deg);
+	}
+}
+
+@-moz-keyframes save_ring
+{
+	from
+	{
+		transform: rotate(0deg);
+	}
+
+	to
+	{
+		transform: rotate(360deg);
+	}
+}
+
+@-o-keyframes save_ring
+{
+	from
+	{
+		transform: rotate(0deg);
+	}
+
+	to
+	{
+		transform: rotate(360deg);
+	}
+}
+
+@keyframes save_ring
+{
+	from
+	{
+		transform: rotate(0deg);
+	}
+
+	to
+	{
+		transform: rotate(360deg);
+	}
+}
+
 /* THE BROWSER PREVIEW HAS NO GLASS: A PICTURE-LIKE BACKGROUND INSTEAD */
 html.preview body
 {

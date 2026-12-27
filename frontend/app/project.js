@@ -1073,6 +1073,7 @@ async function
 		v: SESSION_VERSION,
 		host: (app.state && app.state.computer) || "PC",
 		user: (app.state && app.state.user) || "",
+		pid: (app.state && app.state.pid) || 0,
 		readonly: !!app.readonly,
 		lock: SESSION.holder
 	};
@@ -1114,10 +1115,12 @@ async function
 /*
 ** LEAVING: OUR FILES GO, THE WATCH STOPS, THEIR CURSORS GO. CHANGES OF OURS
 ** THAT NOBODY SAVED YET STAY IN THE FOLDER (.ops) FOR THE ONE WHO SAVES NEXT,
-** UNLESS WE CHOSE TO THROW THEM AWAY.
+** UNLESS WE CHOSE TO THROW THEM AWAY. ON A SHARE EVERY FILE IS A QUESTION TO THE
+** SERVER AND BACK, SO THEY GO TOGETHER, AND also() (THE PROJECT IS CLOSED) WITH
+** THEM AS SOON AS OUR LAST CHANGES ARE WRITTEN.
 */
 async function
-	session_stop()
+	session_stop(also)
 {
 	const	me = SESSION.me;
 
@@ -1130,6 +1133,10 @@ async function
 	if (!SESSION.on)
 	{
 		SYNC.on = false;
+
+		if (also)
+			await also();
+
 		return ;
 	}
 
@@ -1148,6 +1155,7 @@ async function
 	session_draw();
 	session_lost(false);
 
+	const	closed = also ? also() : null;
 	const	list = await call("session.list", {});
 	const	files = list.ok ? list.data : [];
 
@@ -1167,17 +1175,34 @@ async function
 	};
 	const	waiting = files.some(waits);
 
-	for (const file of files)
+	await session_drop_all(
+		files.filter(
+			function(file)
+			{
+				const	own = file.name.slice(0, file.name.lastIndexOf(".")) === me.id;
+
+				return (!waits(file) && (own || alone) && !(waiting && /\.blob$/.test(file.name)));
+			}
+		).map(function(file) { return (file.name); })
+	);
+	await call("session.leave", {});
+	await closed;
+}
+
+/* FILES OF THE SESSION'S FOLDER GO, 8 AT A TIME */
+async function
+	session_drop_all(names)
+{
+	const	left = names.slice();
+
+	async function
+		next()
 	{
-		const	own = file.name.slice(0, file.name.lastIndexOf(".")) === me.id;
-
-		if (waits(file) || (!own && !alone) || (waiting && /\.blob$/.test(file.name)))
-			continue ;
-
-		await call("session.drop", {name: file.name});
+		while (left.length)
+			await call("session.drop", {name: left.pop()});
 	}
 
-	await call("session.leave", {});
+	await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(next));
 }
 
 /*
@@ -1543,6 +1568,13 @@ async function
 
 		const	is_new = !SESSION.peers[id];
 
+		/* A WINDOW OF THIS PC THAT WAS ENDED: NOBODY IS THERE, ITS FILES JUST STAYED */
+		if (kind === "who" && is_new && await session_is_ghost(data))
+		{
+			call("session.drop", {name: file.name});
+			continue ;
+		}
+
 		SESSION.peers[id] = SESSION.peers[id] || {id: id, alive: now};
 		SESSION.peers[id][kind] = data;
 
@@ -1586,6 +1618,22 @@ async function
 	session_draw();
 	mirror_check();
 	session_take_over(false);
+}
+
+/* A .who OF THIS SAME PC WHOSE WINDOW IS NOT RUNNING ANY MORE (IT CRASHED, OR WAS ENDED) */
+async function
+	session_is_ghost(who)
+{
+	if (!SESSION.me || !who.pid || who.host !== SESSION.me.host)
+		return (false);
+
+	/* THIS WINDOW'S OWN, FROM THE LAST TIME IT HAD THE PROJECT OPEN */
+	if (who.pid === SESSION.me.pid)
+		return (true);
+
+	const	runs = await call("session.runs", {pid: who.pid});
+
+	return (runs.ok && runs.data === false);
 }
 
 /* SOMEONE'S .who IS NEW: DID THEY SAVE, OR DO THEY WANT US TO */
@@ -3168,6 +3216,9 @@ async function
 	if (!/\.png$/i.test(path))
 		path += ".qplan.png";
 
+	/* THE FIRST TIME EVERYTHING GOES THERE: ON A SHARE THAT TAKES A WHILE */
+	wait_show(t(1684, path.split(/[\\/]/).pop()), path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"), 0)));
+
 	if (old === t(1477))
 		app.doc.name = path.split(/[\\/]/).pop().replace(/(\.qplan)?\.png$/i, "") || old;
 
@@ -3175,6 +3226,10 @@ async function
 
 	if (answer.ok)
 		answer = await call("project.place", {path: path});
+
+	/* IT CLOSES AFTER THIS: THE SAME WAITING GOES ON (window_leave) */
+	if (!answer.ok || !LEAVING.on)
+		wait_hide();
 
 	if (!answer.ok)
 	{
@@ -3199,8 +3254,55 @@ async function
 	return (true);
 }
 
+/*
+** ONE SAVE AT A TIME: ON A SLOW SHARE ONE TAKES SECONDS, AND CTRL + S AGAIN OR THE
+** X WOULD ONLY STAND IN LINE BEHIND IT. THE NEXT ONE WAITS, AND IS DONE ALREADY IF
+** NOTHING CHANGED SINCE. MEANWHILE THE BUTTON IN THE TITLE BAR TURNS.
+*/
+const	SAVING = {now: null};
+
 async function
 	project_save()
+{
+	while (SAVING.now)
+		if (await SAVING.now && !app.dirty)
+			return (true);
+
+	const	turns = !app.untitled;
+
+	SAVING.now = project_write();
+
+	if (turns)
+		DOM.CLASS.ADD(DOM.GET.ID("save_button"), "working");
+
+	try
+	{
+		return (await SAVING.now);
+	}
+	finally
+	{
+		SAVING.now = null;
+		DOM.CLASS.REMOVE(DOM.GET.ID("save_button"), "working");
+	}
+}
+
+/* A SAVE THE WHOLE APP WAITS FOR (IT CLOSES AFTER IT). A NEW PROJECT ASKS FOR ITS PLACE FIRST (project_place) */
+async function
+	project_save_shown()
+{
+	if (!app.untitled)
+		wait_show(t(1684, app.doc.name), project_folder());
+
+	const	good = await project_save();
+
+	if (!good)
+		wait_hide();
+
+	return (good);
+}
+
+async function
+	project_write()
 {
 	if (!app.doc || app.readonly)
 		return (false);
@@ -3235,12 +3337,20 @@ async function
 
 	const	vector = sync_vector();
 	/* waits: A SMALL MAP AS THE PICTURE IS NO REASON TO SEND HEAVY FILES THROUGH THE NETWORK AGAIN */
-	const	answer = await call("project.save", {
+	const	args = {
 		doc: doc_text(),
 		files: doc_file_ids(),
 		preview: preview,
 		waits: !!preview && !app.doc.icon && !app.picture_now
-	});
+	};
+
+	/* CHANGED AGAIN WHILE IT IS BEING WRITTEN: change() SAYS SO */
+	app.dirty = false;
+
+	const	answer = await call("project.save", args);
+
+	if (!answer.ok)
+		app.dirty = true;
 
 	if ((answer.code === "lock_lost" || answer.code === "readonly") && SESSION.on)
 	{
@@ -3256,10 +3366,9 @@ async function
 		return (false);
 	}
 
-	app.dirty = false;
 	app.picture_now = false;
 
-	/* CHANGED AGAIN WHILE IT WAS BEING WRITTEN: STILL NOT SAVED */
+	/* WITH OTHERS HERE: WHICH CHANGES ARE IN IT, OURS AND THEIRS (sync_saved) */
 	if (SESSION.on)
 	{
 		app.dirty = true;
@@ -3285,13 +3394,21 @@ async function
 	await vault_keep();
 	sync_flush();
 
+	/* CTRL + S JUST BEFORE THE X: IT IS SAVED WHEN THAT IS OVER, OR IT IS NOT */
+	if (SAVING.now)
+	{
+		wait_show(t(1684, app.doc.name), project_folder());
+		await SAVING.now;
+		wait_hide();
+	}
+
 	/* OTHERS ARE HERE: THEY HAVE OUR CHANGES. THE ONE WHO SAVES SAVES BEFORE IT GOES */
 	if (SESSION.on && Object.keys(SESSION.peers).length && !SESSION.failed)
 	{
 		if (SYNC.unsent)
 			await sync_push();
 
-		if (!SYNC.unsent && (!SESSION.holder || !app.dirty || await project_save()))
+		if (!SYNC.unsent && (!SESSION.holder || !app.dirty || await project_save_shown()))
 			return (true);
 	}
 
@@ -3316,7 +3433,7 @@ async function
 	);
 
 	if (choice === "save")
-		return (await project_save());
+		return (await project_save_shown());
 
 	SESSION.thrown = choice === "drop";
 	return (SESSION.thrown);
@@ -3331,8 +3448,9 @@ async function
 
 	/* THE PROJECT'S SETTINGS GO WITH IT (THE APP'S TOO: THE START COMES BACK) */
 	settings_close(true);
-	await session_stop();
-	await call("project.close", {});
+	wait_show(t(1685, app.doc.name), SESSION.on ? t(1686) : project_folder());
+	await project_leave();
+	wait_hide();
 	app.doc = null;
 	app.path = null;
 	app.untitled = false;
@@ -3384,7 +3502,7 @@ async function
 	const	path = app.path;
 
 	if (app.dirty && !app.readonly)
-		await project_save();
+		await project_save_shown();
 
 	if (modal_is_open())
 		modal_close();
@@ -3416,20 +3534,60 @@ async function
 	start_show();
 }
 
-/* THE WINDOW'S CLOSE BUTTON, ALT+F4 OR THE TASKBAR */
+/*
+** THE WINDOW GOES, OR STARTS AGAIN (command). ONE AT A TIME: A SECOND CLICK ON THE
+** X WHILE THE FIRST ONE IS STILL AT WORK CHANGES NOTHING. ON A SLOW SHARE THIS
+** TAKES SECONDS, SO IT IS SHOWN (wait_show).
+*/
+const	LEAVING = {on: false};
+
 async function
-	window_close()
+	window_leave(command)
 {
-	if (!(await project_close_asked()))
+	if (LEAVING.on || SCENE.wait)
 		return ;
+
+	LEAVING.on = true;
+
+	if (!(await project_close_asked()))
+	{
+		LEAVING.on = false;
+		wait_hide();
+		return ;
+	}
 
 	if (app.doc)
 	{
-		await session_stop();
-		await call("project.close", {});
+		/* EVERYTHING IS SAVED OR THROWN AWAY BY NOW: NOTHING IS LOST WITHOUT THE REST */
+		wait_show(t(1685, app.doc.name), SESSION.on ? t(1686) : project_folder(), {text: t(1688), action: function() { send(command); }});
+		await project_leave();
 	}
 
-	send("win:close");
+	await scene_out();
+	send(command);
+}
+
+/* THE WINDOW'S CLOSE BUTTON, ALT+F4 OR THE TASKBAR */
+function
+	window_close()
+{
+	return (window_leave("win:close"));
+}
+
+/* THE FOLDER THE PROJECT IS IN */
+function
+	project_folder()
+{
+	const	path = app.path || "";
+
+	return (app.untitled ? "" : path.slice(0, Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"), 0)));
+}
+
+/* OUR FILES IN THE SESSION'S FOLDER GO AND THE PROJECT IS CLOSED, BOTH AT ONCE */
+function
+	project_leave()
+{
+	return (session_stop(function() { return (call("project.close", {})); }));
 }
 
 /* A FILE KEPT IN THE PROJECT FROM A PATH, AS IT IS: {id, name, size} OR null */

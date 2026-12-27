@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/22 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/22 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -526,6 +526,60 @@ static char *
 		return (ANSWER_FAIL("args", "Not a session file"));
 
 	DeleteFileW(PATH);
+	return (ANSWER_OK_RAW("true"));
+}
+
+/*
+ * session.runs {pid}: IS THAT WINDOW OF THIS COMPUTER STILL THERE? ONE THAT WAS
+ * ENDED LEAVES ITS FILES BEHIND AND LOOKS ALIVE FOR A WHILE. THE NUMBER MAY
+ * BELONG TO ANOTHER PROGRAM BY NOW: ITS EXE MUST HAVE OUR NAME.
+ */
+static char *
+	SESSION_RUNS(wv_value *ARGS)
+{
+	WCHAR			THEIRS[1024];
+	WCHAR			OURS[1024];
+	const WCHAR		*NAME;
+	const WCHAR		*OUR_NAME;
+	HANDLE			PROCESS;
+	DWORD			SIZE;
+	DWORD			CODE;
+	const DWORD		PID = (DWORD)ARG_INT(ARGS, "pid", 0);
+
+	PROCESS = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, PID);
+
+	if (PROCESS == NULL)
+	{
+		/* THERE, BUT NOT OURS TO LOOK AT (ANOTHER USER'S) */
+		if (GetLastError() == ERROR_ACCESS_DENIED)
+			return (ANSWER_OK_RAW("true"));
+
+		return (ANSWER_OK_RAW("false"));
+	}
+
+	CODE = STILL_ACTIVE;
+	SIZE = 1024;
+	GetExitCodeProcess(PROCESS, &CODE);
+
+	if (!QueryFullProcessImageNameW(PROCESS, 0, THEIRS, &SIZE))
+		THEIRS[0] = L'\0';
+
+	CloseHandle(PROCESS);
+
+	if (CODE != STILL_ACTIVE)
+		return (ANSWER_OK_RAW("false"));
+
+	GetModuleFileNameW(NULL, OURS, 1024);
+	NAME = wcsrchr(THEIRS, L'\\');
+	OUR_NAME = wcsrchr(OURS, L'\\');
+
+	if (
+		(NAME != NULL) &&
+		(OUR_NAME != NULL) &&
+		(lstrcmpiW(NAME, OUR_NAME) != 0)
+	)
+		return (ANSWER_OK_RAW("false"));
+
 	return (ANSWER_OK_RAW("true"));
 }
 

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -845,7 +845,12 @@ const	lang_table = {
 		1680: "Following {0} · move the map to stop",
 		1681: "It is bigger than that frame",
 		1682: "Maximize",
-		1683: "Restore"
+		1683: "Restore",
+		1684: "Saving {0} …",
+		1685: "Closing {0} …",
+		1686: "Leaving the shared folder",
+		1687: "{0} seconds so far. The folder answers slowly.",
+		1688: "Close anyway"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1670,6 +1675,11 @@ const	lang_table = {
 		1680: "{0} takip ediliyor · durdurmak için haritayı oynatın",
 		1681: "O çerçeveden daha büyük",
 		1682: "Ekranı kapla",
-		1683: "Önceki boyut"
+		1683: "Önceki boyut",
+		1684: "{0} kaydediliyor …",
+		1685: "{0} kapatılıyor …",
+		1686: "Paylaşılan klasörden çıkılıyor",
+		1687: "{0} saniye oldu. Klasör yavaş yanıt veriyor.",
+		1688: "Yine de kapat"
 	} /* tr */
 };

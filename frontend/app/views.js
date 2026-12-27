@@ -4127,8 +4127,8 @@ async function
 	{
 		const	go = await ask(t(646), t(647, result.tag), [{text: t(901), value: false}, {text: t(648), value: true, kind: "primary"}]);
 
-		if (go && await project_close_asked())
-			send("app:restart");
+		if (go)
+			window_leave("app:restart");
 	}
 	else if (result && result.result === 2)
 		toast(t(649, result.tag));
