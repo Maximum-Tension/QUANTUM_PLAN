@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1412,6 +1412,9 @@ function
 	if (viewport.classList.contains("panning"))
 		return ("grabbing");
 
+	if (ed.tool === "line" || ed.tool === "pencil")
+		return (ed.space ? "grab" : "pencil");
+
 	if (inline && inline !== "none" && inline.indexOf("url(") < 0)
 		return (inline);
 
@@ -1421,7 +1424,7 @@ function
 	if (ed.tool === "text")
 		return ("text");
 
-	if (["room", "line", "pencil", "link"].indexOf(ed.tool) >= 0)
+	if (ed.tool === "room" || ed.tool === "link")
 		return ("crosshair");
 
 	return ("default");

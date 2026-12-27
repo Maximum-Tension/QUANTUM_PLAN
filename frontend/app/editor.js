@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -58,6 +58,7 @@ const	ed = {
 	selection: [],
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
+	renaming: null, /* THE ITEM WHOSE NAME IS BEING TYPED ON THE MAP */
 	gesture: null,
 	cable_size: "m", /* AND THE SIZE THEY GET: "s", "m" OR "l" */
 	cable_kind: "rj45", /* THE CONNECTOR NEW CABLES GET (SET IN THE RIGHT PANEL WHILE THE CABLE TOOL IS ON) */
@@ -204,6 +205,10 @@ function
 
 	ed.cams[app.map_id] = {x: ed.cam.x, y: ed.cam.y, z: z};
 	overlay_follow();
+
+	/* A NAME BEING TYPED STAYS ON ITS TEXT */
+	if (PLACE_EDIT.open)
+		PLACE_EDIT.open.follow();
 
 	/* THE OTHERS' CURSORS STAY ON THEIR SPOT OF THE MAP */
 	session_draw();
@@ -541,6 +546,7 @@ function
 		group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
 
 	group.classList.toggle("locked", !!item.locked);
+	group.classList.toggle("renaming", ed.renaming === item.id);
 
 	if (item.kind === "room")
 	{
@@ -1344,7 +1350,7 @@ function
 
 			if (item.kind === "room")
 				layer_rooms.appendChild(node);
-			else if (item.kind === "draw")
+			else if (item.kind === "draw" && !item.over)
 				layer_draws.appendChild(node);
 			else
 				layer_items.appendChild(node);
@@ -1407,6 +1413,10 @@ function
 
 	if (ed.found)
 		highlight_apply();
+
+	/* WHAT A NAME IS BEING TYPED FOR MAY HAVE MOVED (SOMEONE ELSE), OR GONE */
+	if (PLACE_EDIT.open)
+		PLACE_EDIT.open.follow();
 
 	overlay_draw();
 }
@@ -1625,7 +1635,7 @@ function
 		group.appendChild(label);
 		overlay_svg.appendChild(group);
 	}
-	else if (items.length && !editing)
+	else if (items.length && !editing && !(items.length === 1 && items[0].kind === "text" && ed.renaming === items[0].id))
 	{
 		const	frame = selection_frame(items);
 		const	box = frame.box;
@@ -2297,10 +2307,27 @@ function
 
 /* ******************************* TOOLS ******************************** */
 
+const	TOOLS_DRAW = ["room", "line", "pencil", "text"];
+
+/* THE LINE AND THE PENCIL HAVE A PENCIL, THE OTHERS WHAT style.css SAYS (.tool_...) */
+function
+	tool_cursor()
+{
+	return (ed.tool === "line" || ed.tool === "pencil" ? cursor_css("pencil", null, "crosshair") : "");
+}
+
 function
 	tool_set(name)
 {
 	ed.tool = name;
+	CURSOR.calm = name === "line" || name === "pencil";
+
+	if (name === "pencil" && (ed.hover || ed.point))
+	{
+		ed.hover = null;
+		ed.point = null;
+		overlay_draw();
+	}
 
 	if (name !== "link")
 		ed.drawing = null;
@@ -2312,6 +2339,7 @@ function
 		}
 	);
 	viewport.className = "viewport tool_" + name;
+	viewport.style.cursor = tool_cursor();
 
 	/* THE CABLE TOOL SHOWS WHAT THE NEXT CABLE WILL BE, ON THE RIGHT */
 	if (app.doc && (name === "link") !== !!ed.tool_panel)
@@ -2775,6 +2803,17 @@ function
 			const	rest = map.items.filter(function(item) { return (ids.indexOf(item.id) < 0); });
 
 			map.items = to_front ? rest.concat(moving) : moving.concat(rest);
+
+			/* A LINE IN FRONT IS IN FRONT OF THE DEVICES TOO (layer_lines_over) */
+			moving.forEach(
+				function(item)
+				{
+					if (item.kind === "draw" && to_front)
+						item.over = true;
+					else if (item.kind === "draw")
+						delete item.over;
+				}
+			);
 		}
 	);
 }
@@ -2905,37 +2944,71 @@ function
 		return ;
 
 	const	text_node = node.querySelector(item.kind === "object" ? ".item_label" : "text");
-	var		rect = text_node.getBoundingClientRect();
+	const	style = getComputedStyle(text_node);
+	const	id = item.id;
+	const	map_id = app.map_id;
 	var		value = item.label || "";
-
-	/* NO NAME STANDS THERE (NONE GIVEN, OR IT IS HIDDEN): WHERE ONE WOULD */
-	if (!rect.width && item.kind === "object")
-	{
-		const	icon_rect = node.querySelector(".item_icon").getBoundingClientRect();
-
-		rect = {left: icon_rect.left + icon_rect.width / 2 - 60, top: icon_rect.bottom + 4 * ed.cam.z, width: 120, height: 14 * ed.cam.z};
-	}
 
 	if (item.kind === "object")
 		value = object_of(item.object) ? object_of(item.object).name : "";
 
+	/* THE TEXT ITSELF IS HIDDEN UNTIL THEN */
+	node.classList.add("renaming");
+	ed.renaming = id;
 	edit_in_place(
-		{left: rect.left - 8, top: rect.top - 6, width: rect.width + 16, height: rect.height + 12},
+		{
+			fontFamily: style.fontFamily,
+			fontWeight: style.fontWeight,
+			color: style.fill,
+			textTransform: item.kind === "room" ? "uppercase" : "none"
+		},
 		value,
-		item.kind === "text" ? (item.font || 16) * ed.cam.z : 13,
+		function() { return (app.map_id === map_id ? rename_spot(item_of(id)) : null); },
 		function(text)
 		{
+			const	now = item_of(id);
+
+			ed.renaming = null;
+			node.classList.remove("renaming");
+
+			if (text === null || !now)
+			{
+				overlay_draw();
+				return ;
+			}
+
 			change(
 				function()
 				{
-					if (item.kind === "object")
-						object_of(item.object).name = text;
+					if (now.kind === "object")
+						object_of(now.object).name = text;
 					else
-						item.label = text;
+						now.label = text;
 				}
 			);
 		}
 	);
+	overlay_draw();
+}
+
+/* WHERE AN ITEM'S TEXT STANDS ON THE SCREEN NOW, AS item_node_update PUTS IT (edit_in_place) */
+function
+	rename_spot(item)
+{
+	if (!item)
+		return (null);
+
+	const	z = ed.cam.z;
+
+	if (item.kind === "object")
+		return (Object.assign(to_screen({x: item.x + item.w / 2, y: item.y + item.h + 16}), {size: 12 * z, middle: true}));
+
+	if (item.kind === "text")
+		return (Object.assign(to_screen({x: item.x, y: item.y + (item.font || 16)}), {size: (item.font || 16) * z}));
+
+	const	spot = rot_point({x: item.x + 16, y: item.y + 28}, {x: item.x + item.w / 2, y: item.y + item.h / 2}, item.rotate || 0);
+
+	return (Object.assign(to_screen(spot), {size: 14 * z, spacing: 0.4 / 14, angle: item.rotate || 0}));
 }
 
 /* *************************** THE GESTURES ***************************** */
@@ -3533,7 +3606,11 @@ function
 		return ;
 
 	menu_close();
-	viewport.focus();
+
+	/* THE MIDDLE BUTTON MOVES THE CAMERA: A NAME BEING TYPED GOES ON */
+	if (event.button !== 1 || !PLACE_EDIT.open)
+		viewport.focus();
+
 	agent_follow(false);
 
 	const	point = screen_point(event);
@@ -3859,6 +3936,10 @@ function
 		return ;
 	}
 
+	/* THE PENCIL DRAWS OVER EVERYTHING: NOTHING UNDER IT LIGHTS UP */
+	if (!gesture && ed.tool === "pencil")
+		return ;
+
 	if (!gesture)
 	{
 		const	hit = hit_test(event);
@@ -3872,8 +3953,11 @@ function
 			overlay_draw();
 		}
 
+		/* A TOOL THAT DRAWS KEEPS ITS OWN CURSOR: A PRESS DRAWS THERE, A HANDLE UNDER IT OR NOT */
+		if (TOOLS_DRAW.indexOf(ed.tool) >= 0)
+			viewport.style.cursor = tool_cursor();
 		/* THE CURSORS TURN WITH THE FRAME (VISUAL UNIVERSE'S cursor_css) */
-		if (hit.kind === "handle")
+		else if (hit.kind === "handle")
 			viewport.style.cursor = cursor_css("resize", cursor_facing({angle: hit.angle || 0}, hit.hit), {n: "ns-resize", s: "ns-resize", e: "ew-resize", w: "ew-resize", nw: "nwse-resize", se: "nwse-resize", ne: "nesw-resize", sw: "nesw-resize"}[hit.hit]);
 		else if (hit.kind === "rotate")
 			viewport.style.cursor = cursor_css("rotate", cursor_facing({angle: hit.angle || 0}, hit.corner));
@@ -4732,6 +4816,7 @@ function
 	layer_draws.id = "layer_draws";
 	layer_rooms.parentNode.insertBefore(layer_draws, layer_links);
 	viewport.addEventListener("pointerdown", on_pointer_down);
+	viewport.addEventListener("mousedown", function(event) { if (event.button === 1) event.preventDefault(); });
 	viewport.addEventListener("pointermove", on_pointer_move);
 	viewport.addEventListener("pointerup", on_pointer_up);
 	viewport.addEventListener("pointercancel", on_pointer_up);

@@ -130,6 +130,30 @@ function
 	send("win:glass:" + [box.left, box.top, box.width, box.height, corner].map(function(value) { return (Math.round(value * ratio)); }).join(","));
 }
 
+/* THE BUTTON SAYS WHAT A CLICK DOES: BIGGER, OR BACK */
+function
+	max_button_draw()
+{
+	const	button = DOM.GET.ID("max_button");
+	const	is_big = html.dataset.maximized === "1";
+
+	button.querySelector("use").setAttribute("href", is_big ? "#i_restore" : "#i_max");
+	button.setAttribute("aria-label", t(is_big ? 1683 : 1682));
+}
+
+/* F11: THE WHOLE SCREEN, AND BACK. FROM ANYWHERE, A NAME BEING TYPED TOO */
+function
+	key_full(event)
+{
+	if (event.key !== "F11")
+		return ;
+
+	event.preventDefault();
+
+	if (!event.repeat)
+		send("win:full");
+}
+
 function
 	state_apply(state)
 {
@@ -138,6 +162,7 @@ function
 
 	app.state = Object.assign(app.state || {}, state);
 	html.dataset.maximized = state.maximized ? "1" : "0";
+	max_button_draw();
 	html.dataset.alpha = state.alpha === false ? "0" : "1";
 	setTimeout(glass_send, 0);
 	look_apply();
@@ -154,6 +179,7 @@ function
 		app.lang = "en";
 
 	apply_lang();
+	max_button_draw();
 }
 
 function
@@ -645,6 +671,7 @@ async function
 	views_start();
 	window_start();
 	drop_start();
+	document.addEventListener("keydown", key_full, true);
 	document.addEventListener("keydown", on_key_down);
 	document.addEventListener("keyup", on_key_up);
 	document.addEventListener("keyup", pe_key_up);
@@ -709,6 +736,7 @@ async function
 	DOM.GET.ID("lock_button").addEventListener("click", project_logout);
 	vault_start();
 	search_start();
+	layer_drag_start();
 	rails_start();
 
 	if (window.ResizeObserver)

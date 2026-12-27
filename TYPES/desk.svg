@@ -5,6 +5,7 @@
  "name": {"en": "Desk", "tr": "Masa"},
  "category": "furniture",
  "placeable": true,
+ "retired": true,
  "size": [72, 72],
  "dblclick": "window",
  "fields": [

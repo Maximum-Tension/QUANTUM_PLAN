@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -324,28 +324,41 @@ function
 /* ************************** EDITING IN PLACE ************************** */
 
 /*
-** AN INPUT OVER A TEXT OF THE MAP (A ROOM'S NAME, A LABEL), AT ITS PLACE
-** ON THE SCREEN. ENTER OR A CLICK AWAY KEEPS IT, ESC THROWS IT AWAY.
+** AN INPUT IN THE PLACE OF A TEXT OF THE MAP (A FRAME'S NAME, A LABEL, AN
+** OBJECT'S NAME): ITS LETTERS, ITS SIZE, ITS TURN. IT STANDS IN THE MAP'S
+** WINDOW AND follow() PUTS IT ON ITS SPOT AGAIN WHENEVER THE CAMERA MOVES
+** (camera_apply) OR THE MAP IS DRAWN. ENTER OR A CLICK AWAY KEEPS IT, ESC THROWS
+** IT AWAY.
+**
+** spot() GIVES THE SPOT NOW, null WHEN THE TEXT IS GONE:
+**	{x, y       WHERE ITS LINE STANDS (THE BASELINE), PIXELS OF THE MAP'S WINDOW
+**	 size       OF ITS LETTERS IN THOSE PIXELS
+**	 spacing    BETWEEN THEM, FOR ONE PIXEL OF SIZE
+**	 middle     true: x IS ITS MIDDLE, NOT ITS LEFT END
+**	 angle}     DEGREES
 */
+const	PLACE_EDIT = {
+	open: null,
+	least: 12, /* SMALLER LETTERS CAN NOT BE READ WHILE TYPING */
+	pad: 4,
+	canvas: null
+};
+
 function
-	edit_in_place(rect, value, font_size, on_done)
+	edit_in_place(look, value, spot, on_done)
 {
-	const	input = el("input", "input");
+	const	input = el("input", "place_edit");
 	var		finished = false;
 
+	if (PLACE_EDIT.open)
+		PLACE_EDIT.open.finish(true);
+
+	input.type = "text";
+	input.lang = "en"; /* CAPITALS AS toUpperCase() MAKES THEM ON THE MAP */
+	input.spellcheck = false;
+	input.autocomplete = "off";
 	input.value = value;
-	input.style.position = "fixed";
-	input.style.left = rect.left + "px";
-	input.style.top = rect.top + "px";
-	input.style.width = Math.max(rect.width, 160) + "px";
-	input.style.height = Math.max(rect.height, 30) + "px";
-	input.style.fontSize = Math.max(font_size, 12) + "px";
-	input.style.zIndex = 60;
-	input.style.borderColor = "var(--blue)";
-	input.style.background = "#1F2026";
-	document.body.appendChild(input);
-	input.focus();
-	input.select();
+	Object.assign(input.style, look);
 
 	function
 		finish(keep)
@@ -354,17 +367,57 @@ function
 			return ;
 
 		finished = true;
+		PLACE_EDIT.open = null;
 		input.remove();
-
-		if (keep && input.value !== value)
-			on_done(input.value);
+		on_done(keep && input.value !== value ? input.value : null);
 	}
 
+	function
+		follow()
+	{
+		const	at = spot();
+
+		if (!at)
+		{
+			finish(false);
+			return ;
+		}
+
+		const	size = Math.max(PLACE_EDIT.least, at.size);
+		const	real = place_edit_font(look, at.size);
+		const	font = place_edit_font(look, size);
+
+		/* LETTERS THAT HAD TO GROW TO BE READ KEEP THEIR TOP, NOT THEIR LINE */
+		const	rise = real.up;
+
+		input.style.fontSize = size + "px";
+		input.style.letterSpacing = size * (at.spacing || 0) + "px";
+		input.style.height = font.up + font.down + "px";
+		input.style.width = "0";
+
+		const	width = Math.max(size * 2, input.scrollWidth + PLACE_EDIT.pad * 2);
+		const	turn = at.middle ? width / 2 : PLACE_EDIT.pad;
+
+		input.style.width = width + "px";
+		input.style.left = at.x - turn + "px";
+		input.style.top = at.y - rise + "px";
+		input.style.textAlign = at.middle ? "center" : "left";
+		input.style.transformOrigin = turn + "px " + rise + "px";
+		input.style.transform = at.angle ? "rotate(" + at.angle + "deg)" : "";
+	}
+
+	/* THE MAP UNDER IT GETS THE WHEEL AND THE MIDDLE BUTTON, NOTHING ELSE */
+	["pointerdown", "mousedown"].forEach(function(kind) { input.addEventListener(kind, function(event) { if (event.button !== 1) event.stopPropagation(); }); });
+	["dblclick", "contextmenu"].forEach(function(kind) { input.addEventListener(kind, function(event) { event.stopPropagation(); }); });
+	input.addEventListener("input", follow);
 	input.addEventListener(
 		"keydown",
 		function(event)
 		{
 			event.stopPropagation();
+
+			if (event.isComposing)
+				return ;
 
 			if (event.key === "Enter")
 				finish(true);
@@ -373,6 +426,28 @@ function
 		}
 	);
 	input.addEventListener("blur", function() { finish(true); });
+	viewport.appendChild(input);
+	PLACE_EDIT.open = {input: input, follow: follow, finish: finish};
+	follow();
+
+	if (finished)
+		return ;
+
+	input.focus({preventScroll: true});
+	input.select();
+}
+
+/* HOW FAR A FONT REACHES OVER AND UNDER ITS LINE, AT A SIZE */
+function
+	place_edit_font(look, size)
+{
+	PLACE_EDIT.canvas = PLACE_EDIT.canvas || document.createElement("canvas").getContext("2d");
+	PLACE_EDIT.canvas.font = look.fontWeight + " " + size + "px " + look.fontFamily;
+
+	const	found = PLACE_EDIT.canvas.measureText("Hg");
+
+	/* WHOLE PIXELS, AS THE PAGE COUNTS THEM */
+	return ({up: Math.round(found.fontBoundingBoxAscent || size), down: Math.round(found.fontBoundingBoxDescent || size * 0.3)});
 }
 
 /* ****************************** SCROLL BARS ***************************** */
@@ -2233,6 +2308,7 @@ const	VU_CURSOR_ART = {
 const	CURSOR = {
 	swing: "spring",
 	off: false, /* QUANTUM PLAN: THE SETTINGS TURNED THE DRAWN CURSOR OFF (WINDOWS' OWN ONES) */
+	calm: false, /* QUANTUM PLAN: A PENCIL IN HAND, A SCRIBBLE IS NOT A SHAKE (IT DOES NOT GROW) */
 	step: 5,
 	pad: 12,
 	started: null,
@@ -2258,25 +2334,24 @@ const	CURSOR_KEYWORDS = {
 	"all-scroll": "move_omnidirectional",
 	"copy": "default_duplicate",
 	"alias": "default_duplicate",
+	/*
+	** QUANTUM PLAN: n-, s-, e-, w-resize AND THE CORNERS HAVE NO ART. THEY ARE
+	** THE WINDOW'S OWN EDGES (.edge), WHICH SHOW WINDOWS' CURSORS AS EVERY
+	** OTHER WINDOW DOES.
+	*/
 	"ns-resize": ["resize", 0],
-	"n-resize": ["resize", 0],
-	"s-resize": ["resize", 0],
 	"row-resize": ["resize", 0],
 	"ew-resize": ["resize", 90],
-	"e-resize": ["resize", 90],
-	"w-resize": ["resize", 90],
 	"col-resize": ["resize", 90],
 	"nwse-resize": ["resize", -45],
-	"nw-resize": ["resize", -45],
-	"se-resize": ["resize", -45],
 	"nesw-resize": ["resize", 45],
-	"ne-resize": ["resize", 45],
-	"sw-resize": ["resize", 45]
+	"pencil": "pencil" /* NOT CSS'S: FOR THE OTHERS WHO SEE US DRAW */
 };
 
 const	CURSOR_STILL = [
 	"text", "point", "zoom_plus", "zoom_minus", "resize", "rotate",
-	"corner_radius", "gap", "spacer", "loading_extra"
+	"corner_radius", "gap", "spacer", "loading_extra",
+	"pencil" /* QUANTUM PLAN: ITS TIP IS WHAT DRAWS */
 ];
 
 /*
@@ -2651,7 +2726,7 @@ function
 		(event.clientX <= edge.near && vx < -edge.speed)
 	);
 
-	if (edge.t && event.pointerType !== "touch")
+	if (edge.t && event.pointerType !== "touch" && !CURSOR.calm && !event.buttons)
 		cursor_shake_move(event.clientX - edge.x, event.clientY - edge.y, dt, performance.now());
 
 	edge.x = event.clientX;

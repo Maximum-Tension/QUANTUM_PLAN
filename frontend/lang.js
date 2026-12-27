@@ -842,7 +842,10 @@ const	lang_table = {
 		1677: "writing in the service log of {0}",
 		1678: "{0} is working here. Click: go where it goes",
 		1679: "You follow {0}. Click: stop",
-		1680: "Following {0} · move the map to stop"
+		1680: "Following {0} · move the map to stop",
+		1681: "It is bigger than that frame",
+		1682: "Maximize",
+		1683: "Restore"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1664,6 +1667,9 @@ const	lang_table = {
 		1677: "{0} servis kaydına yazılıyor",
 		1678: "{0} burada çalışıyor. Tıklayın: gittiği yere gidin",
 		1679: "{0} takip ediliyor. Tıklayın: bırakın",
-		1680: "{0} takip ediliyor · durdurmak için haritayı oynatın"
+		1680: "{0} takip ediliyor · durdurmak için haritayı oynatın",
+		1681: "O çerçeveden daha büyük",
+		1682: "Ekranı kapla",
+		1683: "Önceki boyut"
 	} /* tr */
 };

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/23 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -129,7 +129,10 @@ kbd
 	border-radius: 6px;
 }
 
-/* THE RESIZE EDGES: THE TRANSPARENT BAND AROUND THE FRAME */
+/*
+** THE RESIZE EDGES: THE TRANSPARENT BAND AROUND THE FRAME. THESE EIGHT CURSORS
+** HAVE NO ART (CURSOR_KEYWORDS): WINDOWS' OWN ONES SHOW, AS ON ANY WINDOW.
+*/
 .edge
 {
 	 z-index: 50;
@@ -946,6 +949,99 @@ select.input option
 	transform: none;
 }
 
+/* A ROW ON ITS WAY: THE LINE WHERE IT WOULD GO, OR WHAT IT WOULD GO INTO */
+.layer_list
+{
+	position: relative;
+}
+
+.layer_line
+{
+	         right: 6px;
+	        height: 2px;
+	      position: absolute;
+	    background: var(--blue);
+	 border-radius: 2px;
+	pointer-events: none;
+}
+
+.layer_line::before
+{
+	          top: -2px;
+	         left: -4px;
+	        width: 6px;
+	       height: 6px;
+	      content: "";
+	     position: absolute;
+	   background: var(--blue);
+	border-radius: 50%;
+}
+
+.layer_row.into
+{
+	     color: var(--text);
+	box-shadow: inset 0 0 0 2px var(--blue);
+}
+
+.layer_list.dragging .layer_row:hover
+{
+	background: transparent;
+}
+
+.layer_list.dragging .layer_row.selected:hover
+{
+	background: var(--blue_dim);
+}
+
+.layer_list.dragging .layer_lock
+{
+	visibility: hidden;
+}
+
+.layer_ghost
+{
+	           top: 0;
+	           gap: 8px;
+	          left: 0;
+	         color: var(--text);
+	        border: 1px solid var(--line_hi);
+	       display: flex;
+	       padding: 5px 10px;
+	       z-index: 9000;
+	      position: fixed;
+	     font-size: 12.5px;
+	     max-width: 240px;
+	    background: var(--pop);
+	    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+	   align-items: center;
+	 border-radius: 9px;
+	pointer-events: none;
+}
+
+.layer_ghost span
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.layer_ghost .layer_icon,
+.layer_ghost svg
+{
+	  flex: none;
+	 width: 16px;
+	height: 16px;
+}
+
+.layer_ghost b
+{
+	        color: #FFF;
+	      padding: 0 6px;
+	    font-size: 11px;
+	   background: var(--blue);
+	border-radius: 999px;
+}
+
 /* A NAME BEING CHANGED IN THE LIST */
 .layer_edit
 {
@@ -1062,24 +1158,76 @@ select.input option
 	 outline: none;
 	position: absolute;
 	overflow: hidden;
+	overflow: clip; /* A NAME TYPED OUTSIDE IT DOES NOT SCROLL THE MAP */
 }
 
-.viewport.panning,
 .viewport.tool_hand
 {
 	cursor: grab;
 }
 
+/* important: A TOOL OR A HANDLE WRITES ITS OWN CURSOR ON THE ELEMENT */
+.viewport.panning
+{
+	cursor: grab !important;
+}
+
 .viewport.grabbing
 {
-	cursor: grabbing;
+	cursor: grabbing !important;
 }
 
 .viewport.tool_room,
-.viewport.tool_text,
+.viewport.tool_line,
+.viewport.tool_pencil,
 .viewport.tool_link
 {
 	cursor: crosshair;
+}
+
+.viewport.tool_text
+{
+	cursor: text;
+}
+
+/* THE PENCIL DRAWS OVER EVERYTHING: NOTHING UNDER IT LIGHTS UP OR CHANGES IT */
+.viewport.tool_pencil .link:hover path.link_line
+{
+	      filter: none;
+	stroke-width: var(--cable_w, 1.4);
+}
+
+.viewport.tool_room .link_label,
+.viewport.tool_line .link_label,
+.viewport.tool_pencil .link_label
+{
+	cursor: inherit;
+}
+
+/* A NAME BEING TYPED ON THE MAP, IN THE PLACE OF ITS TEXT (edit_in_place) */
+.place_edit
+{
+	        margin: 0;
+	        border: 0;
+	        cursor: text;
+	       z-index: 5;
+	       padding: 0 4px;
+	       outline: 1.5px solid var(--blue);
+	      position: absolute;
+	    box-sizing: border-box;
+	    background: var(--canvas);
+	   line-height: normal;
+	   white-space: pre;
+	  font-kerning: auto;
+	 border-radius: 3px;
+	outline-offset: 2px;
+}
+
+.renaming text.item_label,
+.room.renaming text,
+.label.renaming text
+{
+	visibility: hidden;
 }
 
 /*

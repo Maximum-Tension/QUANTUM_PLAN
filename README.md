@@ -132,7 +132,8 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 | `CTRL` + `]`, `CTRL` + `[`            | Bring to front, send to back                                                 |
 | `DEL`                                 | Delete                                                                       |
 | `ENTER`, double click                 | Open the object window                                                       |
-| `F2`                                  | Rename                                                                       |
+| `F2`                                  | Rename, right on the map (it follows when you zoom or move)                  |
+| `F11`                                 | The whole screen, and back (maximized stops at the taskbar)                  |
 | `CTRL` + `Z`, `CTRL` + `SHIFT` + `Z`  | Undo, redo                                                                   |
 | **`CTRL` + `S`**                      | Save                                                                         |
 | `CTRL` + `K`                          | Search everything (the top bar)                                              |
@@ -148,7 +149,7 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 **Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). **What is in it turns with it**: lines and frames turn, cable bends go along, and objects move around with it but stay upright (`ALT`: the frame alone). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (it lines up with the others; `SHIFT`: straight), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
 
-**The Layers list** is what is on the map. **Double click a name to change it there** (an object, a frame, a line, a group); double click its picture and it opens. **The arrow in front of a group or a frame folds it**, `ALT` + click folds or unfolds all of them. What you folded stays folded on your PC only.
+**The Layers list** is what is on the map. **Double click a name to change it there** (an object, a frame, a line, a group); double click its picture and it opens. **The arrow in front of a group or a frame folds it**, `ALT` + click folds or unfolds all of them. What you folded stays folded on your PC only. **Drag a row to change the order** (what is higher is in front on the map), into a group or out of it, into a frame or out of it (it moves there on the map too). Drag one of several picked rows and all of them go. After the last row of a group, the mouse further left means after the group, not in it.
 
 **Lock** what you are done with (`CTRL` + `SHIFT` + `L`, right click, the lock in **Layers**, or the switch in the right panel): it can no longer be picked on the map, moved or deleted, and a drag over it selects around it. Layers can still pick it, and right clicking it on the map offers **Unlock**.
 
@@ -498,7 +499,7 @@ On the right: its **names** (English, Turkish), **category**, **what it is a var
 
 ## Actions
 
-`"{hostname|ip}"` is the hostname, or the IP when there is none. `"{web_url|https://{ip}}"` a whole text with a field in it. `"{parent.hostname}"` a field of the object it is inside. `"dblclick"` names the action a double click runs (`"window"` opens the object window).
+`"{hostname|ip}"` is the hostname, or the IP when there is none. `"{web_url|https://{ip}}"` a whole text with a field in it. `"{parent.hostname}"` a field of the object it is inside. `"dblclick"` names the action a double click runs (`"window"` opens the object window). `"retired": true` takes a built-in type out of the Library, projects that already use it still show it.
 
 | `run`     | What it starts                                           | Fields it uses    |
 | --------- | -------------------------------------------------------- | ----------------- |
@@ -565,6 +566,7 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `MODULES/SETTINGS.H`     | Settings and the window's place, in the registry                     |
 | `MODULES/AGENT.H`        | AI agents: the pipe to the window, and the helper that speaks MCP    |
 | `MODULES/AGENT_TOOLS.H`  | What an AI is told, and the tools it has                             |
+| `MODULES/WINDOW.H`       | Taskbar click, maximized up to the taskbar, `F11` the whole screen   |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
 | `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
 | `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |

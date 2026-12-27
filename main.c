@@ -130,6 +130,15 @@
  * static void				SETTINGS_WINDOW_SAVE(HWND);
  * static void				SETTINGS_WINDOW_RESTORE(HWND, int, int);
  */
+#include "MODULES/WINDOW.H"
+/******* "^^^^^^^^^^^^^^^^^"
+ * static struct S_WINDOW_FULL	G_WINDOW_FULL;
+ * static void					WINDOW_BUTTONS(HWND);
+ * static void					WINDOW_MINMAX(HWND, MINMAXINFO *);
+ * static void					WINDOW_HOLD(HWND, WINDOWPOS *);
+ * static void					WINDOW_FIT(HWND);
+ * static void					WINDOW_FULL(HWND);
+ */
 #include "MODULES/UPDATER.H"
 /******* "^^^^^^^^^^^^^^^^^^"
  * #define UPDATER_FLAG
@@ -594,7 +603,7 @@ static int
 
 /*
  * {"glass", "alpha", "updated", "version", "settings", "page", "maximized",
- * "computer", "user", "open"}
+ * "full", "computer", "user", "open"}
  */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -624,7 +633,9 @@ static char *
 	JSON_KEY(&JSON, "page");
 	SETTINGS_PAGE_JSON(&JSON);
 	JSON_KEY(&JSON, "maximized");
-	JSON_BOOL(&JSON, IsZoomed(G_WINDOW.priv.hwnd) != 0);
+	JSON_BOOL(&JSON, IsZoomed(G_WINDOW.priv.hwnd) || G_WINDOW_FULL.ON);
+	JSON_KEY(&JSON, "full");
+	JSON_BOOL(&JSON, G_WINDOW_FULL.ON);
 	SIZE = 256;
 	JSON_KEY(&JSON, "computer");
 
@@ -1242,6 +1253,8 @@ static void
  * - WIN+L TELLS THE PAGE TO LOCK THE PROJECT (IT SAVES, CLOSES, FORGETS).
  * - A USB STICK PULLED OUT: THE PAGE LOOKS IF IT WAS THE VAULT'S.
  * - ITS PLACE AND SIZE ARE KEPT, AND IT NEVER GETS SMALLER THAN THE PAGE.
+ * - MAXIMIZED IT STOPS AT THE TASKBAR (WINDOW.H), AND THE PAGE HEARS OF IT
+ *   ALSO WHEN IT WAS NOT ITS BUTTON (WIN+UP, A SCREEN THAT WENT ...).
  */
 static LRESULT CALLBACK
 	LOCALFUNCTION__WINDOW_HOOK(
@@ -1254,8 +1267,10 @@ static LRESULT CALLBACK
 	)
 {
 	static int	DRAGGING;
+	static int	WAS_ZOOMED;
 	LRESULT		RESULT;
 	MINMAXINFO	*INFO;
+	char		*STATE;
 	int			DPI;
 
 	(void)ID;
@@ -1277,7 +1292,8 @@ static LRESULT CALLBACK
 	)
 		webview_emit(&G_WINDOW, "devices", "null");
 
-	if (MESSAGE == WM_DESTROY)
+	/* THE WHOLE SCREEN (F11) IS NOT ITS PLACE: THE ONE BEFORE IS KEPT */
+	if ((MESSAGE == WM_DESTROY) && !G_WINDOW_FULL.ON)
 		SETTINGS_WINDOW_SAVE(WINDOW);
 
 	RESULT = G_DEF_SUBCLASS(WINDOW, MESSAGE, WP, LP);
@@ -1287,14 +1303,39 @@ static LRESULT CALLBACK
 	else if (MESSAGE == WM_EXITSIZEMOVE)
 	{
 		DRAGGING = 0;
-		SETTINGS_WINDOW_SAVE(WINDOW);
+
+		if (!G_WINDOW_FULL.ON)
+			SETTINGS_WINDOW_SAVE(WINDOW);
 	}
 	else if (
 		(MESSAGE == WM_SIZE) &&
 		!DRAGGING &&
+		!G_WINDOW_FULL.ON &&
 		((WP == SIZE_MAXIMIZED) || (WP == SIZE_RESTORED))
 	)
 		SETTINGS_WINDOW_SAVE(WINDOW);
+
+	if (
+		((MESSAGE == WM_SIZE) && (WP == SIZE_MAXIMIZED)) ||
+		(MESSAGE == WM_DISPLAYCHANGE) ||
+		((MESSAGE == WM_SETTINGCHANGE) && (WP == SPI_SETWORKAREA))
+	)
+		WINDOW_FIT(WINDOW);
+
+	if (
+		(MESSAGE == WM_SIZE) &&
+		(WP != SIZE_MINIMIZED) &&
+		((IsZoomed(WINDOW) != 0) != WAS_ZOOMED)
+	)
+	{
+		WAS_ZOOMED = !WAS_ZOOMED;
+		STATE = LOCALFUNCTION__STATE_JSON();
+
+		if (STATE != NULL)
+			webview_emit(&G_WINDOW, "state", STATE);
+
+		free(STATE);
+	}
 
 	if (MESSAGE == WM_GETMINMAXINFO)
 	{
@@ -1302,7 +1343,10 @@ static LRESULT CALLBACK
 		DPI = (int)webview_window_dpi(WINDOW);
 		INFO->ptMinTrackSize.x = MulDiv(LOCALMACRO__MIN_WIDTH, DPI, 96);
 		INFO->ptMinTrackSize.y = MulDiv(LOCALMACRO__MIN_HEIGHT, DPI, 96);
+		WINDOW_MINMAX(WINDOW, INFO);
 	}
+	else if (MESSAGE == WM_WINDOWPOSCHANGING)
+		WINDOW_HOLD(WINDOW, (WINDOWPOS *)LP);
 
 	return (RESULT);
 }
@@ -1357,7 +1401,11 @@ static void
 	HWND_WINDOW = WINDOW->priv.hwnd;
 
 	if (strcmp(COMMAND, "win:move") == 0)
-		LOCALFUNCTION__BEGIN_MOVE(WINDOW, HTCAPTION);
+	{
+		/* THE WHOLE SCREEN HAS NOWHERE TO GO */
+		if (!G_WINDOW_FULL.ON)
+			LOCALFUNCTION__BEGIN_MOVE(WINDOW, HTCAPTION);
+	}
 	else if (strncmp(COMMAND, "win:size:", 9) == 0)
 	{
 		HIT = atoi(COMMAND + 9);
@@ -1367,11 +1415,18 @@ static void
 	}
 	else if (strcmp(COMMAND, "win:max") == 0)
 	{
-		if (IsZoomed(HWND_WINDOW))
+		if (G_WINDOW_FULL.ON)
+			WINDOW_FULL(HWND_WINDOW);
+		else if (IsZoomed(HWND_WINDOW))
 			ShowWindow(HWND_WINDOW, SW_RESTORE);
 		else
 			ShowWindow(HWND_WINDOW, SW_MAXIMIZE);
 
+		LOCALFUNCTION__SEND_STATE(WINDOW);
+	}
+	else if (strcmp(COMMAND, "win:full") == 0)
+	{
+		WINDOW_FULL(HWND_WINDOW);
 		LOCALFUNCTION__SEND_STATE(WINDOW);
 	}
 	else if (strcmp(COMMAND, "win:min") == 0)
@@ -1609,6 +1664,9 @@ int
 	}
 
 	G_ALPHA = !webview_runtime_transparency_broken();
+	WINDOW_BUTTONS(G_WINDOW.priv.hwnd);
+	/* BEFORE ITS PLACE COMES BACK: IT MAY HAVE BEEN MAXIMIZED */
+	LOCALFUNCTION__SUBCLASS(G_WINDOW.priv.hwnd, &LOCALFUNCTION__WINDOW_HOOK);
 	SETTINGS_WINDOW_RESTORE(
 		G_WINDOW.priv.hwnd,
 		MulDiv(
@@ -1622,7 +1680,6 @@ int
 			96
 		)
 	);
-	LOCALFUNCTION__SUBCLASS(G_WINDOW.priv.hwnd, &LOCALFUNCTION__WINDOW_HOOK);
 	WTSRegisterSessionNotification(G_WINDOW.priv.hwnd, NOTIFY_FOR_THIS_SESSION);
 
 	if (G_ALPHA)

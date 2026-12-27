@@ -1266,14 +1266,15 @@ async function
 			context.fillText((room.label || "").toUpperCase(), room.x + 16, room.y + 28);
 		}
 	);
-	map.items.filter(function(item) { return (item.kind === "draw"); }).forEach(
-		function(item)
-		{
-			context.strokeStyle = item.color || "#C9CDD6";
-			context.lineWidth = item.width || 2.5;
-			context.stroke(new Path2D(draw_path(item.points)));
-		}
-	);
+
+	const	line_draw = function(item)
+	{
+		context.strokeStyle = item.color || "#C9CDD6";
+		context.lineWidth = item.width || 2.5;
+		context.stroke(new Path2D(draw_path(item.points)));
+	};
+
+	map.items.filter(function(item) { return (item.kind === "draw" && !item.over); }).forEach(line_draw);
 	agent_on_map(
 		map,
 		function()
@@ -1317,6 +1318,9 @@ async function
 		function(item)
 		{
 			const	object = item.kind === "object" ? object_of(item.object) : null;
+
+			if (item.kind === "draw" && item.over)
+				line_draw(item);
 
 			if (item.kind === "text")
 			{

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1347,13 +1347,28 @@ function
 		);
 	}
 
-	app.type_list = Object.keys(app.types).map(
-		function(id)
-		{
-			return (app.types[id]);
-		}
-	);
+	/*
+	** A BUILT-IN "retired": NOT OFFERED ANYWHERE ANY MORE. A PROJECT THAT HAS
+	** SOME FROM BEFORE STILL DRAWS THEM.
+	*/
+	app.type_list = Object.keys(app.types).map(function(id) { return (app.types[id]); }).filter(function(type) { return (!type_retired(type)); });
 	connectors_load();
+}
+
+/* A TYPE IS BEHIND THE ONE IT IS A VARIANT OF, UNLESS THAT ONE IS NOT SHOWN */
+function
+	type_behind(type)
+{
+	const	base = type.meta.variant_of ? app.types[type.meta.variant_of] : null;
+
+	return (!!base && !type_retired(base));
+}
+
+/* THE PROJECT'S OWN ONES ARE NEVER: A VARIANT MADE FROM ONE HAS A COPY OF ITS "retired" */
+function
+	type_retired(type)
+{
+	return (!!type.builtin && !!type.meta.retired);
 }
 
 /*

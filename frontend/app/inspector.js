@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -4203,7 +4203,7 @@ function
 		}
 	}
 
-	pe.canvas.style.cursor = pe.drag && pe.drag.kind === "pan" ? "grabbing" : (pe.space ? "grab" : (pe.tool === "move" ? "default" : (pe.tool === "text" ? "text" : "crosshair")));
+	pe.canvas.style.cursor = pe.drag && pe.drag.kind === "pan" ? "grabbing" : (pe.space ? "grab" : (pe.tool === "move" ? "default" : (pe.tool === "text" ? "text" : (pe.tool === "pen" ? cursor_css("pencil", null, "crosshair") : "crosshair"))));
 }
 
 function
