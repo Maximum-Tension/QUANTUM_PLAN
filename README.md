@@ -397,7 +397,7 @@ With more than one Quantum Plan open, it works in the one you looked at last.
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations** (also how the window unfolds out of the app's icon when it starts, and folds back into it when it closes), the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations** (also how it starts: the core of the icon you clicked, on the desktop, in Start, on the taskbar or in Explorer, flies to the middle and the window unfolds out of it; closing folds it up again), the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
 ---
 
 # The Project File
@@ -569,6 +569,7 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `MODULES/AGENT_TOOLS.H`  | What an AI is told, and the tools it has                             |
 | `MODULES/WINDOW.H`       | Taskbar click, maximized to the taskbar, `F11`, unseen until ready   |
 | `MODULES/SPLASH.H`       | The icon and its electrons, on the screen before the page is         |
+| `MODULES/ORIGIN.H`       | Finds the icon that was clicked: our own, on the screen by the mouse |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |
 | `SHARED/COMMON.H`        | JSON text, UTF-8, Windows error text (shared with SCOPE)             |
 | `SHARED/OBJFILE.H`       | An object file: write and read (Quantum Plan and SCOPE)              |

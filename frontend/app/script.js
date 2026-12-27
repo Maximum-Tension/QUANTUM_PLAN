@@ -453,7 +453,7 @@ function
 
 	delete html.dataset.coming;
 	send("win:ready");
-	setTimeout(function() { scene_in(0); }, 1500);
+	setTimeout(function() { scene_in(0); }, 2500); /* IT MAY WAIT FOR THE SPLASH (REVEAL IN main.c) */
 }
 
 /*
