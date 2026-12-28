@@ -147,9 +147,11 @@ Drag a type from **Library** onto the map. Draw frames with `F`, lines with `L`,
 
 Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is selected. **A line has two ends instead**: drag one, and it snaps like the line tool (`SHIFT`: 8 directions, `CTRL`: free). **Drawing or resizing a frame snaps** its corner and edges to the other items' edges and middles (`CTRL`: free, `SHIFT` while drawing: a square).
 
-**Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). **What is in it turns with it**: lines and frames turn, cable bends go along, and objects move around with it but stay upright (`ALT`: the frame alone). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (it lines up with the others; `SHIFT`: straight), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
+**Frames turn, round and change shape.** Just outside a corner the cursor turns: drag to **rotate** it (`SHIFT`: 15 degree steps; it catches on the straight ones). **What is in it turns with it**: lines and frames turn, cable bends go along, and objects move around with it but stay upright (`ALT`: the frame alone). The small dot in from each corner sets the **corner radius**. **Double click its edge** (or `ENTER`, or right click > **Edit shape**) to edit its corners like a Figma vector: drag a corner (**it snaps** to the edges, middles and corners of the other items and to its own frame's corners, with the red guides; `SHIFT`: straight, `CTRL`: free), click the dot in the middle of a side for a new corner, `DEL` removes the picked one. The right panel has its rotation and radius too, and **Make it straight and square** undoes both. The cursors are Visual Universe's, engine and art, and they turn with the frame.
 
 **The Layers list** is what is on the map. **Double click a name to change it there** (an object, a frame, a line, a group); double click its picture and it opens. **The arrow in front of a group or a frame folds it**, `ALT` + click folds or unfolds all of them. What you folded stays folded on your PC only. **Drag a row to change the order** (what is higher is in front on the map), into a group or out of it, into a frame or out of it (it moves there on the map too). Drag one of several picked rows and all of them go. After the last row of a group, the mouse further left means after the group, not in it.
+
+**Select several and change them together.** The right panel has the **colour** of the frames, texts and drawings among them, their **X, Y, W and H**, rotation and corner radius (frames), size (texts), thickness (drawings) and the **lock**. What is not the same for all of them says **Mixed**; what you type or pick is everyone's. Locked ones do not move.
 
 **Lock** what you are done with (`CTRL` + `SHIFT` + `L`, right click, the lock in **Layers**, or the switch in the right panel): it can no longer be picked on the map, moved or deleted, and a drag over it selects around it. Layers can still pick it, and right clicking it on the map offers **Unlock**.
 
@@ -397,7 +399,7 @@ With more than one Quantum Plan open, it works in the one you looked at last.
 
 ## Appearance
 
-**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations** (also how it starts: the core of the icon you clicked, on the desktop, in Start, on the taskbar or in Explorer, flies to the middle and the window unfolds out of it; closing folds it up again), the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) and the **Cursor swing** (its little swing as it moves).
+**Settings > General** has the language and updates; **Settings > Appearance** the theme (**Windows' own**, dark or light), **Glass** (the desktop blurred behind the window; off is a solid window), **Animations** (also how it starts: the core of the icon you clicked, on the desktop, in Start, on the taskbar or in Explorer, flies to the middle and the window unfolds out of it; closing folds it up again), the **Moving backgrounds** of the start screen and the locked vault (off: one still picture, and the graphics card rests), the **Drawn cursor** (the app's own cursor that turns with what it points at; off: Windows' cursors) the **Cursor swing** (its little swing as it moves) and, on a PC with two, the **Graphics card** that draws the app: the one that saves power or the fast one, after a restart (Windows makes the glass's blur itself, on the card the screen is plugged into).
 ---
 
 # The Project File
@@ -534,7 +536,7 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 
 **The ports are counted, not only the ones in use.** Each number says where it is from: Windows, the BIOS, or the graphics driver. **Check them before you save**: some BIOSes leave their list empty or wrong, and the driver knows which picture ports there are but not how many. Change a number and it is yours. In Quantum Plan the PC then has exactly those ports, instead of the usual ones of its type.
 
-**A laptop is read more carefully**: its camera, Bluetooth and card reader sit on USB ports inside it that many boards call sockets, and the DisplayPort its driver knows goes out of the USB-C. Neither is counted. **A number still wrong?** Double click the PC and press **Copy what SCOPE saw**: it copies what Windows, the BIOS and the driver said (no serial numbers), to put in an issue.
+**A laptop is read more carefully**: its camera, Bluetooth and card reader sit on USB ports inside it that many boards call sockets, and the DisplayPort its driver knows goes out of the USB-C. Neither is counted. **An older or cheap board** often does not say which USB ports of its chipset are really on the case: SCOPE then takes the usual number of a PC (or more, when more are in use) instead of everything the chipset could have. **A number still wrong?** Double click the PC and press **Copy what SCOPE saw**: it copies what Windows, the BIOS and the driver said (no serial numbers), to put in an issue.
 
 **Programs come with their own icons** (the one Windows shows for them, 32 x 32); one without an icon has the program picture. Inside a PC its parts come first and its programs under their own heading.
 
@@ -568,6 +570,7 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `MODULES/AGENT.H`        | AI agents: the pipe to the window, and the helper that speaks MCP    |
 | `MODULES/AGENT_TOOLS.H`  | What an AI is told, and the tools it has                             |
 | `MODULES/WINDOW.H`       | Taskbar click, maximized to the taskbar, `F11`, unseen until ready   |
+| `MODULES/GRAPHICS.H`     | Which graphics card draws the page, on a PC with two                 |
 | `MODULES/SPLASH.H`       | The icon and its electrons, on the screen before the page is         |
 | `MODULES/ORIGIN.H`       | Finds the icon that was clicked: our own, on the screen by the mouse |
 | `MODULES/UPDATER.H`      | The auto updater's settings (`updater.c` next to it)                 |

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -113,13 +113,20 @@ function
 
 /* **************************** THE WINDOW ****************************** */
 
-/* WHERE THE GLASS GOES: THE FRAME, IN WINDOW PIXELS, WITH ITS ROUND CORNER */
+/*
+** WHERE THE GLASS GOES: THE FRAME, IN WINDOW PIXELS, WITH ITS ROUND CORNER. WINDOWS
+** BLURS IT ANEW WHENEVER SOMETHING MOVES OVER IT, EVEN THE CURSOR. THE START IS
+** SOLID, SO THERE ONLY THE TITLE BAR HAS GLASS (ITS LOWER CORNERS ARE BEHIND THE
+** START).
+*/
 function
 	glass_send()
 {
 	const	ratio = window.devicePixelRatio || 1;
 	const	box = frame.getBoundingClientRect();
+	const	solid = !start_box.hidden && !start_box.classList.contains("leaving") && html.dataset.scene !== "1";
 	var		corner = 16;
+	var		height = box.height;
 
 	if (!app.state || !app.state.alpha)
 		return ;
@@ -131,7 +138,10 @@ function
 	if (html.dataset.maximized === "1")
 		corner = 0;
 
-	send("win:glass:" + [box.left, box.top, box.width, box.height, corner].map(function(value) { return (Math.round(value * ratio)); }).join(","));
+	if (solid)
+		height = DOM.GET.ID("title_bar").getBoundingClientRect().bottom - box.top + corner + 2;
+
+	send("win:glass:" + [box.left, box.top, box.width, height, corner].map(function(value) { return (Math.round(value * ratio)); }).join(","));
 }
 
 /* ************************** COMING AND GOING ************************** */

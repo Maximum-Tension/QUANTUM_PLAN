@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -1202,7 +1202,8 @@ static void
 }
 
 /*
- * "sockets": [{connector, count, from}] (0: IT HAS NONE; NOT THERE: NOT KNOWN),
+ * "sockets": [{connector, count, from}] (0: IT HAS NONE; NOT THERE: NOT KNOWN;
+ * from "chip": COUNT IS ONLY THE MOST THERE COULD BE, used OF THEM ARE IN USE),
  * AND "sockets_seen": WHAT EACH SOURCE SAID, FOR WHEN A NUMBER IS WRONG.
  */
 static void
@@ -1225,6 +1226,13 @@ static void
 		JSON_INT(SCAN->JSON, SCAN->PORTS.COUNT[AT]);
 		JSON_KEY(SCAN->JSON, "from");
 		JSON_STRING(SCAN->JSON, SCAN->PORTS.FROM[AT]);
+
+		if (AT == PORTS_USB_A)
+		{
+			JSON_KEY(SCAN->JSON, "used");
+			JSON_INT(SCAN->JSON, SCAN->PORTS.USB_USED);
+		}
+
 		JSON_OBJECT_END(SCAN->JSON);
 	}
 

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -3052,7 +3052,7 @@ function
 
 /*
 ** THE CURSOR SETTINGS: THE DRAWN CURSOR (VISUAL UNIVERSE'S ENGINE) ON OR OFF
-** (WINDOWS' OWN CURSORS), AND ITS SWING ON OR OFF. A CHANGE STARTS IT AGAIN.
+** (WINDOWS' OWN CURSORS), AND ITS SWING ON OR OFF.
 */
 function
 	cursor_settings_apply()
@@ -3065,6 +3065,14 @@ function
 
 	if (typeof(CURSOR) === "undefined" || (CURSOR.swing === swing && CURSOR.off === !drawn))
 		return ;
+
+	/* ONLY THE SWING: THE CURSOR THAT IS THERE GOES ON WITHOUT IT, OR WITH IT */
+	if (CURSOR.started && drawn)
+	{
+		CURSOR.swing = swing;
+		CURSOR.started.set_swing(swing);
+		return ;
+	}
 
 	CURSOR.swing = swing;
 	CURSOR.off = !drawn;
@@ -3369,6 +3377,72 @@ function
 		}
 	);
 	return (node);
+}
+
+/* THE GRAPHICS CARDS OF THIS PC, LOOKED UP ONCE: WHAT MAIN.C SAID, AND THE ONE THAT DRAWS */
+const	GRAPHICS = {cards: null, now: null};
+
+/* THE CARD THIS PAGE IS DRAWN WITH, AS THE BROWSER NAMES IT; "" WHEN IT DOES NOT SAY */
+function
+	graphics_now()
+{
+	var		gl = null;
+	var		about = null;
+	var		name = "";
+
+	if (GRAPHICS.now !== null)
+		return (GRAPHICS.now);
+
+	try
+	{
+		gl = document.createElement("canvas").getContext("webgl");
+		about = gl && gl.getExtension("WEBGL_debug_renderer_info");
+		name = about ? String(gl.getParameter(about.UNMASKED_RENDERER_WEBGL)) : "";
+	}
+	catch (error) {}
+
+	if (gl && gl.getExtension("WEBGL_lose_context"))
+		gl.getExtension("WEBGL_lose_context").loseContext();
+
+	/* "ANGLE (NVIDIA, NVIDIA GeForce RTX 3050 (0x000025A2) Direct3D11 vs_5_0 ps_5_0, D3D11)" */
+	const	part = /^ANGLE \([^,]*, (.+?)(?: \(0x[0-9a-f]+\))? Direct3D/i.exec(name);
+
+	GRAPHICS.now = part ? part[1] : name;
+	return (GRAPHICS.now);
+}
+
+/*
+** WHICH GRAPHICS CARD DRAWS THE APP, WHERE THERE ARE TWO (MOST LAPTOPS). THE BROWSER
+** TAKES ITS CARD WHEN IT STARTS, SO A CHANGE COMES WITH A RESTART.
+*/
+async function
+	graphics_rows(box)
+{
+	const	cards = GRAPHICS.cards || await window.qp.graphics();
+	const	picked = (app.state && app.state.gpu) || 0;
+	const	select = el("select", "input card_pick");
+
+	GRAPHICS.cards = cards;
+
+	/* ONE CARD, OR ANOTHER SECTION IS OPEN BY NOW */
+	if (!cards || !cards.saving || !cards.fast || cards.saving === cards.fast || !box.isConnected)
+		return ;
+
+	[["0", t(1690)], ["1", t(1691, cards.saving)], ["2", t(1692, cards.fast)]].forEach(
+		function(pair)
+		{
+			const	option = el("option", null, pair[1]);
+
+			option.value = pair[0];
+			select.appendChild(option);
+		}
+	);
+	select.value = String(picked);
+	select.addEventListener("change", async function() { app.state = await window.qp.setting("gpu", select.value); settings_draw(); });
+	box.appendChild(setting_row(t(1689), t(1693, graphics_now() || "?"), select));
+
+	if (picked !== cards.running)
+		box.appendChild(setting_row(t(1694), t(1695), button("button primary", null, t(648), function() { window_leave("app:restart"); })));
 }
 
 /*
@@ -4019,7 +4093,7 @@ function
 		theme.value = app.page.theme || "system";
 		theme.addEventListener("change", function() { app.page.theme = theme.value; page_save(); look_apply(); });
 		box.appendChild(setting_row(t(1144), null, theme));
-		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); })));
+		box.appendChild(setting_row(t(615), t(616), switch_control(settings.glass !== false, async function(on) { app.state = await window.qp.setting("glass", on ? "1" : "0"); look_apply(); glass_send(); })));
 		box.appendChild(setting_row(t(1145), t(1146), switch_control(app.page.motion !== false, function(on) { app.page.motion = on; page_save(); look_apply(); settings_draw(); })));
 
 		/* ALL ANIMATIONS OFF: IT STANDS STILL ALREADY */
@@ -4031,6 +4105,8 @@ function
 
 		if (app.page.cursor_drawn !== false)
 			box.appendChild(setting_row(t(1419), t(1420), switch_control(app.page.cursor_swing !== false, function(on) { app.page.cursor_swing = on; page_save(); look_apply(); })));
+
+		graphics_rows(box);
 	}
 	else if (open.section === "agent")
 	{

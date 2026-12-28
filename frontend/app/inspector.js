@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2516,6 +2516,212 @@ function
 	return (box);
 }
 
+/* ************************** SEVERAL AT ONCE *************************** */
+
+/* WHAT THEY ALL HAVE IN COMMON, OR null: THEY DIFFER ("MIXED") */
+function
+	many_value(items, read)
+{
+	const	first = read(items[0]);
+
+	return (items.every(function(item) { return (read(item) === first); }) ? first : null);
+}
+
+/* A NUMBER OF SEVERAL ITEMS: EMPTY AND "MIXED" WHEN THEY DIFFER. on_set GETS WHAT IS TYPED */
+function
+	many_number(name, value, disabled, on_set)
+{
+	const	wrap = el("label", "num");
+	const	input = el("input", "input");
+
+	wrap.appendChild(el("span", null, name));
+	input.type = "number";
+	input.value = value === null ? "" : String(value);
+	input.placeholder = value === null ? t(1696) : "";
+	input.disabled = app.readonly || disabled;
+	input.addEventListener("change", function() { if (input.value.trim() !== "" && !isNaN(Number(input.value))) on_set(Number(input.value)); });
+	wrap.appendChild(input);
+	return (wrap);
+}
+
+/* SMALL BUTTONS TO PICK FROM (COLOURS, WIDTHS); make DRESSES EACH ONE */
+function
+	many_swatches(values, value, make, on_pick)
+{
+	const	row = el("div", "swatches");
+
+	values.forEach(
+		function(one)
+		{
+			const	node = el("button", "swatch" + (value === one ? " active" : ""));
+
+			node.type = "button";
+			node.disabled = app.readonly;
+			make(node, one);
+			node.addEventListener("click", function() { on_pick(one); });
+			row.appendChild(node);
+		}
+	);
+
+	if (value === null)
+		row.appendChild(el("span", "mixed", t(1696)));
+
+	return (row);
+}
+
+/*
+** WHAT SEVERAL SELECTED ITEMS LET CHANGE TOGETHER: THE COLOUR OF THE FRAMES, TEXTS AND
+** DRAWINGS AMONG THEM, AND WHAT ONLY ONE KIND HAS WHEN THEY ARE ALL OF IT. null: NOTHING.
+*/
+function
+	many_look(items)
+{
+	const	grid = el("div", "fields");
+	const	colored = items.filter(function(item) { return (item.kind !== "object"); });
+	const	all = function(kind) { return (items.every(function(item) { return (item.kind === kind); })); };
+	const	drawings = colored.every(function(item) { return (item.kind === "draw"); });
+
+	if (!colored.length)
+		return (null);
+
+	/* A DRAWING'S OWN COLOUR ("") IS THE THEME'S; OTHERS START WITH THE FIRST */
+	grid.appendChild(el("label", null, t(852)));
+	grid.appendChild(
+		many_swatches(
+			(drawings ? [""] : []).concat(ROOM_COLORS),
+			many_value(colored, function(item) { return (item.color || (item.kind === "draw" ? "" : ROOM_COLORS[0])); }),
+			function(node, color) { node.style.background = color || "var(--icon)"; },
+			function(color) { change(function() { colored.forEach(function(item) { item.color = color || null; }); }); }
+		)
+	);
+
+	if (all("draw"))
+	{
+		grid.appendChild(el("label", null, t(1187)));
+		grid.appendChild(
+			many_swatches(
+				DRAW_WIDTHS,
+				many_value(items, function(item) { return (item.width || 2.5); }),
+				function(node, width) { node.classList.add("width"); node.title = String(width); node.style.setProperty("--w", Math.max(1.5, width) + "px"); },
+				function(width) { change(function() { items.forEach(function(item) { item.width = width; }); }); }
+			)
+		);
+	}
+
+	if (all("text"))
+	{
+		grid.appendChild(el("label", null, t(851)));
+		grid.appendChild(many_number("", many_value(items, function(item) { return (item.font || 16); }), false, function(value) { change(function() { items.forEach(function(item) { item.font = clamp(value || 16, 8, 200); }); }); })).classList.add("plain");
+	}
+
+	return (grid);
+}
+
+/*
+** WHERE SEVERAL SELECTED ITEMS ARE, HOW BIG, AND WHETHER THEY ARE LOCKED. A NUMBER
+** TYPED IS EVERY ONE'S. LOCKED ONES STAY AS THEY ARE; A TEXT'S SIZE COMES FROM ITS
+** LETTERS, A DRAWING'S FROM ITS POINTS.
+*/
+function
+	many_position(items)
+{
+	const	box = card(t(839));
+	const	grid = el("div", "xywh");
+	const	free = items.filter(function(item) { return (!item.locked); });
+	const	locked = items.length - free.length;
+
+	["x", "y", "w", "h"].forEach(
+		function(key)
+		{
+			const	size = key === "w" || key === "h";
+			const	fixed = !free.length || (size && items.some(function(item) { return (item.kind === "text" || item.kind === "draw"); }));
+
+			grid.appendChild(
+				many_number(
+					key.toUpperCase(),
+					many_value(items, function(item) { return (Math.round(item[key])); }),
+					fixed,
+					function(value)
+					{
+						change(
+							function()
+							{
+								free.forEach(
+									function(item)
+									{
+										const	before = item[key];
+
+										item[key] = size ? Math.max(16, value) : value;
+
+										if (item.kind === "draw")
+										{
+											item_moved(item, key === "x" ? value - before : 0, key === "y" ? value - before : 0);
+											draw_fit(item);
+										}
+									}
+								);
+							}
+						);
+					}
+				)
+			);
+		}
+	);
+	box.appendChild(grid);
+
+	if (items.every(function(item) { return (item.kind === "room"); }))
+	{
+		const	more = el("div", "xywh");
+
+		[["rotate", "°", 1316], ["radius", "R", 1313]].forEach(
+			function(one)
+			{
+				const	node = many_number(
+					one[1],
+					many_value(items, function(item) { return (Math.round((item[one[0]] || 0) * 10) / 10); }),
+					!free.length,
+					function(value)
+					{
+						change(
+							function()
+							{
+								free.forEach(
+									function(item)
+									{
+										const	now = one[0] === "radius" ? clamp(value, 0, Math.min(item.w, item.h) / 2) : clamp(value, -180, 180);
+
+										if (now)
+											item[one[0]] = Math.round(now * 10) / 10;
+										else
+											delete item[one[0]];
+									}
+								);
+							}
+						);
+					}
+				);
+
+				node.title = t(one[2]);
+				more.appendChild(node);
+			}
+		);
+		box.appendChild(more);
+	}
+
+	/* SOME ARE LOCKED, SOME ARE NOT: THE SWITCH STANDS IN THE MIDDLE, AND A CLICK LOCKS THEM ALL */
+	if (!app.readonly)
+	{
+		const	lock = switch_control(!free.length, lock_selection);
+
+		if (locked && free.length)
+			lock.classList.add("mixed");
+
+		box.appendChild(setting_row(t(1317), locked && free.length ? t(1697, locked, items.length) : t(1318), lock));
+	}
+
+	return (box);
+}
+
 /* ***************************** THE PANEL ****************************** */
 
 function
@@ -2557,13 +2763,21 @@ function
 		);
 		box.appendChild(row);
 
+		const	look = many_look(items);
+
+		if (look)
+			box.appendChild(look);
+
 		const	picked = items.map(function(item) { return (item.kind === "object" ? object_of(item.object) : null); }).filter(Boolean);
 
 		if (picked.length)
 			box.appendChild(title_check(picked));
 
-		box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+		if (!app.readonly)
+			box.appendChild(el("div", "row end")).appendChild(button("button danger", "trash", t(136), delete_selection));
+
 		inspector_box.appendChild(box);
+		inspector_box.appendChild(many_position(items));
 		return ;
 	}
 

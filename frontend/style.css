@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2954,6 +2954,24 @@ svg.plug
 	border-radius: 8px;
 }
 
+/* SEVERAL ITEMS THAT DIFFER */
+.swatches .mixed
+{
+	      color: var(--muted);
+	  font-size: 12px;
+	line-height: 24px;
+}
+
+.align_row + .fields
+{
+	margin-top: 12px;
+}
+
+.num.plain input
+{
+	padding-left: 10px;
+}
+
 .swatch.active
 {
 	border-color: #FFF;
@@ -3927,6 +3945,17 @@ html[data-theme="light"] .item .vault_text
 .switch.on::after
 {
 	transform: translateX(18px);
+}
+
+/* SEVERAL ITEMS: ON FOR SOME OF THEM */
+.switch.mixed
+{
+	background: var(--accent_dim);
+}
+
+.switch.mixed::after
+{
+	transform: translateX(9px);
 }
 
 /* THE DOCK */
@@ -5989,6 +6018,15 @@ html[data-theme="light"] .settings_layer
 .settings_group .setting .input
 {
 	width: 180px;
+}
+
+/* THE NAME OF A GRAPHICS CARD IS LONG */
+.settings_group .setting .card_pick
+{
+	        width: 280px;
+	  flex-shrink: 0;
+	padding-right: 30px;
+	text-overflow: ellipsis;
 }
 
 .settings_foot

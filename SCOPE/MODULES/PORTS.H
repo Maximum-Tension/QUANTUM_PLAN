@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/23 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/24 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -22,7 +22,10 @@
 |*| - USB: WINDOWS' USB HUBS. EVERY PORT OF THE PC'S OWN HUBS THAT THE BOARD |*|
 |*|   SAYS A PERSON CAN REACH. A USB 3 SOCKET IS TWO PORTS (ONE FOR EACH     |*|
 |*|   SPEED): ONLY ITS USB 2 HALF IS COUNTED. A HUB PLUGGED IN IS NOT PART   |*|
-|*|   OF THE PC.                                                             |*|
+|*|   OF THE PC. INTEL'S CHIPSETS FROM 2012 TO 2014 SHOW ONE SOCKET UNDER    |*|
+|*|   TWO CONTROLLERS: IT COUNTS ONCE.                                       |*|
+|*|   A BOARD THAT SAYS NOTHING (A CHEAP ONE) LEAVES ONLY WHAT ITS CHIPSET   |*|
+|*|   COULD HAVE: MORE THAN THE CASE HAS. SCOPE.JS TAKES THE USUAL NUMBER.   |*|
 |*| - NETWORK: THE REAL WIRED CARDS, CONNECTED OR NOT.                       |*|
 |*| - VGA, HDMI, DISPLAYPORT, DVI, SERIAL, AUDIO: THE BIOS' OWN LIST (SMBIOS |*|
 |*|   TYPE 8). WITHOUT PICTURE SOCKETS IN IT, THE GRAPHICS DRIVER SAYS WHICH |*|
@@ -88,6 +91,11 @@
 #define PORTS_RJ11 9
 #define PORTS_KINDS 10
 
+#define PORTS_INTEL 0X8087 /* INTEL'S HUB INSIDE THE CHIPSET */
+#define PORTS_LINES 16 /* USB 2 LINES OUT OF AN INTEL CHIPSET (14 AT MOST) */
+#define PORTS_LINE_SOCKET 1 /* COUNTED AS USB-A */
+#define PORTS_LINE_EMPTY 2 /* THE SAME, NOTHING IN IT */
+#define PORTS_LINE_C 3 /* COUNTED AS USB-C */
 #define PORTS_MAX_USB 64 /* USB DEVICES WE REMEMBER */
 #define PORTS_MAX_NOTES 7000 /* LETTERS OF "WHAT SCOPE SAW" */
 
@@ -117,7 +125,8 @@ typedef struct S_PORTS_USB
 typedef struct S_PORTS
 {
 	int			COUNT[PORTS_KINDS];
-	const char	*FROM[PORTS_KINDS]; /* "windows", "bios", "driver" ... */
+	const char	*FROM[PORTS_KINDS]; /* "windows", "bios", "chip" ... */
+	int			USB_USED; /* USB-A SOCKETS WITH SOMETHING IN THEM NOW */
 	S_PORTS_USB	USB[PORTS_MAX_USB];
 	int			USB_COUNT;
 	char		NOTES[PORTS_MAX_NOTES]; /* WHAT EACH SOURCE SAID, TO READ */
@@ -146,6 +155,8 @@ typedef struct S_PORTS_SEEN
 	int				USB_HIDDEN; /* PORTS THE BOARD SAYS NOBODY CAN REACH */
 	int				USB_FAST; /* USB-A SOCKETS WITH A USB 3 HALF */
 	int				USB_SLOW; /* EMPTY ONES WITHOUT IT: MAYBE NO SOCKET */
+	int				INTEL; /* THIS CONTROLLER IS THE CHIPSET'S OWN */
+	BYTE			LINES[2][PORTS_LINES]; /* PORTS_LINE_...: OLD, NEW */
 	int				CAMERAS;
 	int				DRIVER[PORTS_KINDS]; /* THE GRAPHICS DRIVER'S OUTPUTS */
 	int				NETWORK;
@@ -419,7 +430,6 @@ static void
 #define PORTS_ASK_DEVICE PORTS_IOCTL(274) /* WHAT IS IN A PORT */
 #define PORTS_ASK_SOCKET PORTS_IOCTL(278) /* THE SOCKET OF A PORT */
 #define PORTS_ASK_SPEEDS PORTS_IOCTL(279) /* USB 2, USB 3 */
-#define PORTS_INTEL 0X8087 /* INTEL'S HUB INSIDE THE CHIPSET */
 
 static const char	*G_PORTS_FILLED[2] = {"empty", "in use"};
 
@@ -662,6 +672,103 @@ static void
 }
 
 /*
+ * 1 = INTEL'S HUB OF THE CHIPSET IS IN THIS ONE. IT IS THE FIRST HUB OF AN OLD
+ * (USB 2) CONTROLLER THEN: ITS 2 OR 3 PORTS ARE FOR THAT HUB, NONE IS A SOCKET.
+ */
+static int
+	LOCALFUNCTION__PORTS_CHIP_ROOT(HANDLE HUB, ULONG PORTS)
+{
+	S_PORTS_DEVICE	DEVICE;
+	ULONG			PORT;
+	unsigned		VENDOR;
+
+	if (PORTS > 3)
+		return (0);
+
+	for (PORT = 1; PORT <= PORTS; PORT++)
+	{
+		memset(&DEVICE, 0, sizeof(DEVICE));
+		DEVICE.PORT = PORT;
+
+		if (
+			!LOCALFUNCTION__PORTS_ASK(
+				HUB, PORTS_ASK_DEVICE, &DEVICE, sizeof(DEVICE)
+			) ||
+			(DEVICE.STATUS == 0) ||
+			!DEVICE.IS_HUB
+		)
+			continue ;
+
+		VENDOR = DEVICE.DESCRIPTOR[8] | (DEVICE.DESCRIPTOR[9] << 8);
+
+		if (VENDOR == PORTS_INTEL)
+			return (1);
+	}
+
+	return (0);
+}
+
+/*
+ * WHERE A PORT'S USB 2 LINE LEAVES AN INTEL CHIPSET (0 TO 13) IS KEPT, OR NULL.
+ *
+ * - THE OLD CONTROLLERS HAVE A HUB EACH: LINES 0 TO 7 (8 PORTS), 8 TO 13 (6).
+ * - THE NEW ONE (USB 3) HAS ITS PORTS IN THE SAME ORDER, ON ITS FIRST HUB.
+ */
+static BYTE *
+	LOCALFUNCTION__PORTS_LINE(
+		S_PORTS_SEEN *SEEN,
+		int DEPTH,
+		ULONG PORTS,
+		ULONG PORT
+	)
+{
+	if (!SEEN->INTEL)
+		return (NULL);
+
+	if ((DEPTH == 0) && (PORTS > 3) && (PORT <= PORTS_LINES))
+		return (&SEEN->LINES[1][PORT - 1]);
+
+	if ((DEPTH == 1) && (PORTS == 8))
+		return (&SEEN->LINES[0][PORT - 1]);
+
+	if ((DEPTH == 1) && (PORTS == 6))
+		return (&SEEN->LINES[0][PORT + 7]);
+
+	return (NULL);
+}
+
+/* A LINE BOTH CONTROLLERS CALL A SOCKET IS ONE SOCKET: THE OLD ONE'S GOES */
+static void
+	LOCALFUNCTION__PORTS_TWICE(S_PORTS_SEEN *SEEN)
+{
+	int	AT;
+	int	TWICE;
+
+	TWICE = 0;
+
+	for (AT = 0; AT < PORTS_LINES; AT++)
+	{
+		if ((SEEN->LINES[0][AT] == 0) || (SEEN->LINES[1][AT] == 0))
+			continue ;
+
+		TWICE++;
+
+		if (SEEN->LINES[0][AT] == PORTS_LINE_C)
+			SEEN->USB_C--;
+		else
+			SEEN->USB_A--;
+
+		if (SEEN->LINES[0][AT] == PORTS_LINE_EMPTY)
+			SEEN->USB_SLOW--;
+	}
+
+	if (TWICE > 0)
+		LOCALFUNCTION__PORTS_NOTE(
+			SEEN->RESULT, "usb: %d under two controllers\n", TWICE
+		);
+}
+
+/*
  * COUNTS THE PORTS OF ONE OF THE PC'S OWN HUBS (NAME WITHOUT "\\.\"). A HUB IN
  * ONE OF ITS PORTS IS THE PC'S OWN TOO WHEN NOBODY CAN REACH THAT PORT, OR WHEN
  * IT IS THE ONE INTEL HAS IN THE CHIPSET; ELSE SOMEONE PLUGGED IT IN: THE PORT
@@ -676,6 +783,7 @@ static void
 	S_PORTS_SOCKET	SOCKET_OF;
 	S_PORTS_SPEEDS	SPEEDS;
 	S_PORTS_NAME	INNER;
+	BYTE			*LINE;
 	HANDLE			HUB;
 	ULONG			PORT;
 	ULONG			PORTS;
@@ -684,6 +792,7 @@ static void
 	int				REACHED;
 	int				OWN_HUB;
 	int				FILLED;
+	int				CHIP_ROOT;
 
 	if ((NAME[0] == L'\0') || (DEPTH > 5))
 		return ;
@@ -705,6 +814,7 @@ static void
 
 	SEEN->USB_HUBS++;
 	PORTS = NODE[6]; /* bNumberOfPorts */
+	CHIP_ROOT = (DEPTH == 0) && LOCALFUNCTION__PORTS_CHIP_ROOT(HUB, PORTS);
 	LOCALFUNCTION__PORTS_NOTE(
 		SEEN->RESULT, "usb: hub, %lu ports, %d deep\n", PORTS, DEPTH
 	);
@@ -772,10 +882,21 @@ static void
 			continue ;
 		}
 
+		/* NEXT TO THE CHIPSET'S OWN HUB: NEVER A SOCKET */
+		if (CHIP_ROOT && !FILLED)
+			continue ;
+
+		LINE = LOCALFUNCTION__PORTS_LINE(SEEN, DEPTH, PORTS, PORT);
+
 		if (!REACHED)
 			SEEN->USB_HIDDEN++;
 		else if (SOCKET_OF.FLAGS & 8)
+		{
 			SEEN->USB_C++;
+
+			if (LINE != NULL)
+				*LINE = PORTS_LINE_C;
+		}
 		else if (
 			SEEN->LAPTOP &&
 			FILLED &&
@@ -788,11 +909,20 @@ static void
 		else
 		{
 			SEEN->USB_A++;
+			SEEN->RESULT->USB_USED += FILLED;
+
+			if (LINE != NULL)
+				*LINE = PORTS_LINE_SOCKET;
 
 			if (SOCKET_OF.COMPANION_PORT != 0)
 				SEEN->USB_FAST++;
 			else if (!FILLED)
+			{
 				SEEN->USB_SLOW++;
+
+				if (LINE != NULL)
+					*LINE = PORTS_LINE_EMPTY;
+			}
 		}
 	}
 
@@ -841,6 +971,9 @@ static void
 		)
 			continue ;
 
+		/* "\\?\pci#ven_8086&dev_1e31&...": INTEL'S, NOT ONE ON A CARD */
+		SEEN->INTEL = (wcsstr(DETAIL->DevicePath, L"ven_8086") != NULL) ||
+			(wcsstr(DETAIL->DevicePath, L"VEN_8086") != NULL);
 		CONTROLLER = LOCALFUNCTION__PORTS_OPEN(DETAIL->DevicePath);
 
 		if (CONTROLLER == INVALID_HANDLE_VALUE)
@@ -863,6 +996,7 @@ static void
 	}
 
 	SetupDiDestroyDeviceInfoList(LIST);
+	LOCALFUNCTION__PORTS_TWICE(SEEN);
 }
 /* ****************************** [^] USB [^] ******************************* */
 
@@ -1104,7 +1238,8 @@ static void
 	/*
 	 * USB: WHEN THE BOARD SAYS OF SOME PORTS THAT NOBODY CAN REACH THEM, IT
 	 * TELLS THEM APART AND WINDOWS' COUNT IS THE RIGHT ONE. WHEN ALL OF THEM
-	 * SEEM TO BE SOCKETS IT PROBABLY SAID NOTHING: THE BIOS' LIST FIRST.
+	 * SEEM TO BE SOCKETS IT PROBABLY SAID NOTHING: THE BIOS' LIST FIRST, AND
+	 * WITHOUT ONE THIS IS ALL THE CHIPSET COULD HAVE ("chip").
 	 */
 	if ((SEEN->USB_HUBS > 0) && (SEEN->USB_HIDDEN > 0))
 	{
@@ -1131,7 +1266,7 @@ static void
 	}
 	else if (SEEN->USB_A + SEEN->USB_C > 0)
 	{
-		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_A, SEEN->USB_A, "guess");
+		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_A, SEEN->USB_A, "chip");
 		LOCALFUNCTION__PORTS_SET(RESULT, PORTS_USB_C, SEEN->USB_C, "guess");
 	}
 

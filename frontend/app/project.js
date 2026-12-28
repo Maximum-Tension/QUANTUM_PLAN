@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -424,10 +424,12 @@ function
 	if (app.page.motion === false)
 	{
 		start_box.hidden = true;
+		glass_send();
 		return ;
 	}
 
 	start_box.classList.add("leaving");
+	glass_send();
 	start_hide.timer = setTimeout(function() { start_box.classList.remove("leaving"); start_box.hidden = true; }, 380);
 }
 
@@ -437,6 +439,9 @@ function
 	clearTimeout(start_hide.timer);
 	start_box.classList.remove("leaving");
 	start_box.hidden = false;
+
+	/* ONCE IT IS ON THE SCREEN: IT NEEDS LESS GLASS BEHIND IT */
+	setTimeout(glass_send, 120);
 }
 
 function

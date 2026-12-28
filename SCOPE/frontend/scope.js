@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -343,7 +343,7 @@ const	PORT_KINDS = [
 	["dvi", "DVI", "out"], ["serial", {en: "Serial (RS-232)", tr: "Seri (RS-232)"}, "both"], ["jack", {en: "Audio (3.5 mm)", tr: "Ses (3.5 mm)"}, "both"], ["rj11", {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, "both"],
 	["c13", {en: "Power (C13 / C14)", tr: "Güç (C13 / C14)"}, "in"], ["dc", {en: "Power (DC barrel)", tr: "Güç (DC jak)"}, "in"]
 ];
-const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, type: 28, hand: 29, usb_c: 40};
+const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, chip: 27, type: 28, hand: 29, usb_c: 40};
 
 /* THE PORTS ITS TYPE HAS OF ONE CONNECTOR: [{id, connector, dir, count}] */
 function
@@ -373,6 +373,14 @@ function
 		{
 			const	seen = item.sockets.find(function(one) { return (one.connector === kind[0]); });
 			const	usual = ports_sum(type_ports(item, kind[0]));
+
+			/* THE BOARD DID NOT SAY WHICH PORTS OF ITS CHIPSET ARE SOCKETS: THE USUAL NUMBER, OR MORE WHEN MORE ARE IN USE */
+			if (seen && seen.from === "chip" && usual)
+			{
+				const	count = Math.min(seen.count, Math.max(usual, seen.used || 0));
+
+				return ({connector: kind[0], count: count, from: count === usual ? "type" : "guess"});
+			}
 
 			if (seen)
 				return ({connector: kind[0], count: Math.min(64, seen.count), from: seen.from});

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2254,6 +2254,22 @@ const	VU_CURSOR_ART = {
 					return (instance);
 				},
 
+				/*
+				**	QUANTUM PLAN: where the pointer is already. Without it a
+				**	cursor that starts under a resting mouse shows only when
+				**	the mouse moves.
+				*/
+
+				place: function(x, y)
+				{
+					const	element = document.elementFromPoint(x, y);
+
+					if (element)
+						on_pointer_move({clientX: x, clientY: y, pointerType: "mouse", target: element});
+
+					return (instance);
+				},
+
 				get running() {return (running);}
 			};
 
@@ -2314,6 +2330,7 @@ const	CURSOR = {
 	started: null,
 	suspended: false,
 	watching: false,
+	at: null, /* QUANTUM PLAN: WHERE THE MOUSE IS, ALSO WHILE NOTHING IS DRAWN. null: NOT IN THE WINDOW */
 	cache: new Map()
 };
 
@@ -2567,6 +2584,9 @@ function
 		}
 	);
 
+	if (CURSOR.at)
+		CURSOR.started.place(CURSOR.at.x, CURSOR.at.y);
+
 	if (!CURSOR.watching)
 	{
 		CURSOR.watching = true;
@@ -2754,6 +2774,9 @@ function
 	}
 }
 
+/* QUANTUM PLAN: KEPT FROM THE BEGINNING, FOR A CURSOR THAT STARTS LATER (THE SETTINGS) */
+["pointermove", "pointerdown"].forEach(function(kind) { document.addEventListener(kind, function(event) { CURSOR.at = event.pointerType === "touch" ? null : {x: event.clientX, y: event.clientY}; }, true); });
+document.addEventListener("pointerout", function(event) { if (!event.relatedTarget) CURSOR.at = null; }, true);
 cursor_start();
 
 /*   /\   #==========================================================#   /\   */

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -675,6 +675,7 @@ function
 				updated: null,
 				version: "20.26.12.22",
 				settings: read("settings", {glass: true, updates: true, language: "", windows: "en"}),
+				gpu: read("gpu", 0),
 				page: read("page", null),
 				maximized: false,
 				computer: "BROWSER",
@@ -687,11 +688,17 @@ function
 
 			if (name === "language")
 				settings.language = value;
+			else if (name === "gpu")
+				write("gpu", Number(value));
 			else
 				settings[name] = value !== "0";
 
 			write("settings", settings);
 			return (window.qp.state());
+		},
+		graphics: async function()
+		{
+			return ({saving: "", fast: "", running: 0});
 		},
 		browse: async function(kind, title)
 		{

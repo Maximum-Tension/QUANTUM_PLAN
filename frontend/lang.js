@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -850,7 +850,16 @@ const	lang_table = {
 		1685: "Closing {0} …",
 		1686: "Leaving the shared folder",
 		1687: "{0} seconds so far. The folder answers slowly.",
-		1688: "Close anyway"
+		1688: "Close anyway",
+		1689: "Graphics card",
+		1690: "Automatic",
+		1691: "{0} (saves power)",
+		1692: "{0} (fast)",
+		1693: "Drawing now: {0}. The blur of the glass is always made by Windows, on the card your screen is plugged into.",
+		1694: "Restart to switch",
+		1695: "The card you picked draws from the next start on.",
+		1696: "Mixed",
+		1697: "{0} of {1} are locked. A click locks them all."
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1680,6 +1689,15 @@ const	lang_table = {
 		1685: "{0} kapatılıyor …",
 		1686: "Paylaşılan klasörden çıkılıyor",
 		1687: "{0} saniye oldu. Klasör yavaş yanıt veriyor.",
-		1688: "Yine de kapat"
+		1688: "Yine de kapat",
+		1689: "Ekran kartı",
+		1690: "Otomatik",
+		1691: "{0} (güç tasarrufu)",
+		1692: "{0} (hızlı)",
+		1693: "Şu an çizen: {0}. Camın bulanıklığını her zaman Windows yapar, ekranın bağlı olduğu kartta.",
+		1694: "Değişmesi için yeniden başlat",
+		1695: "Seçtiğin kart bir sonraki açılıştan sonra çizer.",
+		1696: "Karışık",
+		1697: "{1} öğeden {0} tanesi kilitli. Tıklayınca hepsi kilitlenir."
 	} /* tr */
 };

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1990,13 +1990,29 @@ function
 
 /*
 ** WHERE ONE VALUE SNAPS ON AN AXIS ("x" OR "y"): THE NEAREST EDGE OR MIDDLE
-** OF ANOTHER ITEM, WITHIN SNAP_PX ON THE SCREEN. {v, guide} (guide: null).
+** OF ANOTHER ITEM, WITHIN SNAP_PX ON THE SCREEN. A TURNED OR SHAPED FRAME HAS ITS
+** CORNERS TOO. own: MORE POINTS TO SNAP TO. {v, guide} (guide: null).
 */
 function
-	axis_snap(value, axis, skip_ids, along)
+	axis_snap(value, axis, skip_ids, along, own)
 {
 	const	reach = SNAP_PX / ed.cam.z;
 	var		best = null;
+
+	function
+		offer(target, box)
+	{
+		const	distance = Math.abs(target - value);
+
+		if (distance <= reach && (!best || distance < best.distance))
+			best = {distance: distance, v: target, other: box};
+	}
+
+	function
+		offer_point(point)
+	{
+		offer(axis === "x" ? point.x : point.y, {x: point.x, y: point.y, w: 0, h: 0});
+	}
 
 	current_map().items.forEach(
 		function(other)
@@ -2008,17 +2024,13 @@ function
 			const	start = axis === "x" ? box.x : box.y;
 			const	size = axis === "x" ? box.w : box.h;
 
-			[start, start + size / 2, start + size].forEach(
-				function(target)
-				{
-					const	distance = Math.abs(target - value);
+			[start, start + size / 2, start + size].forEach(function(target) { offer(target, box); });
 
-					if (distance <= reach && (!best || distance < best.distance))
-						best = {distance: distance, v: target, other: box};
-				}
-			);
+			if (other.kind === "room" && (other.rotate || other.shape))
+				frame_points_world(other).forEach(offer_point);
 		}
 	);
+	(own || []).forEach(offer_point);
 
 	if (!best)
 		return ({v: value, guide: null});
@@ -2906,29 +2918,6 @@ function
 		item.y = Math.round(box.y + box.h / 2 - item.h / 2);
 	else if (how === "bottom")
 		item.y = box.y + box.h - item.h;
-}
-
-/* ONE ITEM, ALIGNED IN BOX */
-function
-	align_one(item, how, box)
-{
-	(function()
-	{
-				{
-					if (how === "left")
-						item.x = box.x;
-					else if (how === "center")
-						item.x = Math.round(box.x + box.w / 2 - item.w / 2);
-					else if (how === "right")
-						item.x = box.x + box.w - item.w;
-					else if (how === "top")
-						item.y = box.y;
-					else if (how === "middle")
-						item.y = Math.round(box.y + box.h / 2 - item.h / 2);
-					else if (how === "bottom")
-						item.y = box.y + box.h - item.h;
-				}
-	})();
 }
 
 /* EDITS A ROOM'S OR A LABEL'S TEXT IN PLACE, OR AN OBJECT'S NAME */
@@ -4188,30 +4177,29 @@ function
 		return ;
 	}
 
-	/* A CORNER OF A FRAME'S SHAPE: IT LINES UP WITH THE OTHER CORNERS (SHIFT: STRAIGHT FROM WHERE IT WAS) */
+	/*
+	** A CORNER OF A FRAME'S SHAPE: IT SNAPS AS A FRAME'S EDGE DOES, TO THE EDGES, MIDDLES
+	** AND CORNERS OF THE OTHERS, AND TO ITS OWN FRAME'S OTHER CORNERS (SHIFT: STRAIGHT
+	** FROM WHERE IT WAS, CTRL: FREE)
+	*/
 	if (gesture.kind === "vertex")
 	{
 		const	points = gesture.points.map(function(one) { return ({x: one.x, y: one.y}); });
-		const	reach = SNAP_PX / ed.cam.z;
 		var		at = {x: world.x, y: world.y};
+
+		gesture.guides = [];
 
 		if (event.shiftKey)
 			at = angle_lock(gesture.points[gesture.index], at);
 		else if (!event.ctrlKey)
 		{
-			points.forEach(
-				function(one, index)
-				{
-					if (index === gesture.index)
-						return ;
+			const	skip = [gesture.item.id];
+			const	own = points.filter(function(one, index) { return (index !== gesture.index); });
 
-					if (Math.abs(one.x - at.x) <= reach)
-						at.x = one.x;
+			at = {x: axis_snap(at.x, "x", skip, at.y, own).v, y: axis_snap(at.y, "y", skip, at.x, own).v};
 
-					if (Math.abs(one.y - at.y) <= reach)
-						at.y = one.y;
-				}
-			);
+			/* THE GUIDES END AT THE CORNER, WHERE IT IS NOW */
+			gesture.guides = [axis_snap(at.x, "x", skip, at.y, own).guide, axis_snap(at.y, "y", skip, at.x, own).guide].filter(Boolean);
 		}
 
 		points[gesture.index] = {x: Math.round(at.x * 10) / 10, y: Math.round(at.y * 10) / 10};

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -98,9 +98,6 @@
  * 	struct webview *, const char *
  * );
  * WEBVIEW_API const char			*webview_compositor_glass_status(void);
- * WEBVIEW_API void					webview_compositor_glass_stop(
- * 	struct webview *
- * );
  * WEBVIEW_API UINT					webview_window_dpi(HWND);
  * static int						iid_eq(REFIID, const IID *);
  */
@@ -140,6 +137,16 @@
  * static void					WINDOW_HOLD(HWND, WINDOWPOS *);
  * static void					WINDOW_FIT(HWND);
  * static void					WINDOW_FULL(HWND);
+ */
+#include "MODULES/GRAPHICS.H"
+/******* "^^^^^^^^^^^^^^^^^^^"
+ * #define GRAPHICS_NAME
+ * static int	G_GRAPHICS;
+ * static int	G_GRAPHICS_NEXT;
+ * static void	GRAPHICS_NAMES(WCHAR *, WCHAR *);
+ * static void	GRAPHICS_SET(const char *);
+ * static void	GRAPHICS_BEFORE(void);
+ * static void	GRAPHICS_AFTER(void);
  */
 #include "MODULES/SPLASH.H"
 /******* "^^^^^^^^^^^^^^^^^"
@@ -608,12 +615,15 @@ static int
 	if (!G_ALPHA)
 		return (webview_glass_blocked() == NULL);
 
-	return (strncmp(webview_compositor_glass_status(), "on:", 3) == 0);
+	return (
+		G_SETTINGS.GLASS &&
+		(strncmp(webview_compositor_glass_status(), "on:", 3) == 0)
+	);
 }
 
 /*
- * {"glass", "alpha", "updated", "version", "settings", "page", "maximized",
- * "full", "computer", "user", "pid", "open"}
+ * {"glass", "alpha", "updated", "version", "settings", "gpu", "page",
+ * "maximized", "full", "computer", "user", "pid", "open"}
  */
 static char *
 	LOCALFUNCTION__STATE_JSON(void)
@@ -640,6 +650,8 @@ static char *
 	JSON_STRING(&JSON, UPDATER_VERSION);
 	JSON_KEY(&JSON, "settings");
 	SETTINGS_JSON(&JSON);
+	JSON_KEY(&JSON, "gpu");
+	JSON_INT(&JSON, G_GRAPHICS_NEXT);
 	JSON_KEY(&JSON, "page");
 	SETTINGS_PAGE_JSON(&JSON);
 	JSON_KEY(&JSON, "maximized");
@@ -1003,20 +1015,23 @@ static void
 	free(TITLE);
 }
 
-/* THE GLASS FOLLOWS ITS SETTING (ONLY WHEN THE PAGE DRAWS THE FRAME) */
+/*
+ * THE GLASS FOLLOWS ITS SETTING (ONLY WHEN THE PAGE DRAWS THE FRAME). IT IS
+ * STARTED IN ANY CASE, BEFORE THE PAGE IS THERE: STARTED LATER IT STAYS UNSEEN
+ * BEHIND IT. OFF ONLY HIDES ITS PANES, AND THE PAGE SAYS WHERE THEY GO WHEN IT
+ * IS ON AGAIN ("win:glass:").
+ */
 static void
 	LOCALFUNCTION__APPLY_GLASS(struct webview *WINDOW)
 {
 	if (!G_ALPHA)
 		return ;
 
-	if (G_SETTINGS.GLASS)
-	{
-		webview_compositor_glass_set(WINDOW, 24.0f, 1.2f, 0.85f);
-		webview_compositor_glass_start(WINDOW, WEBVIEW_CGLASS_BACKDROP);
-	}
-	else
-		webview_compositor_glass_stop(WINDOW);
+	webview_compositor_glass_set(WINDOW, 24.0f, 1.2f, 0.85f);
+	webview_compositor_glass_start(WINDOW, WEBVIEW_CGLASS_BACKDROP);
+
+	if (!G_SETTINGS.GLASS)
+		webview_compositor_glass_rects(WINDOW, "");
 }
 
 /* qp.setting(name, value) -> THE NEW STATE */
@@ -1038,13 +1053,80 @@ static void
 	NAME = TEXT_OR(wv_string(wv_at(LIST, 0)), "");
 	VALUE = TEXT_OR(wv_string(wv_at(LIST, 1)), "");
 
-	if (SETTINGS_SET(NAME, VALUE) && (strcmp(NAME, "glass") == 0))
+	if (strcmp(NAME, "gpu") == 0)
+		GRAPHICS_SET(VALUE);
+	else if (SETTINGS_SET(NAME, VALUE) && (strcmp(NAME, "glass") == 0))
 		LOCALFUNCTION__APPLY_GLASS(WINDOW);
 
 	wv_free(LIST);
 	STATE = LOCALFUNCTION__STATE_JSON();
 	webview_return(WINDOW, SEQ, 0, TEXT_OR(STATE, "null"));
 	free(STATE);
+}
+
+/* THE CARDS ARE LOOKED UP IN THE BACKGROUND: A SLEEPING ONE MAY TAKE A WHILE */
+static DWORD WINAPI
+	LOCALFUNCTION__GRAPHICS_THREAD(LPVOID PARAMETER)
+{
+	S_DEFERRED	*DEFERRED;
+	S_JSON		JSON;
+	WCHAR		SAVING[GRAPHICS_NAME];
+	WCHAR		FAST[GRAPHICS_NAME];
+
+	DEFERRED = (S_DEFERRED *)PARAMETER;
+	GRAPHICS_NAMES(SAVING, FAST);
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "saving");
+	JSON_WSTRING(&JSON, SAVING);
+	JSON_KEY(&JSON, "fast");
+	JSON_WSTRING(&JSON, FAST);
+	JSON_KEY(&JSON, "running");
+	JSON_INT(&JSON, G_GRAPHICS);
+	JSON_OBJECT_END(&JSON);
+	webview_return(&G_WINDOW, DEFERRED->SEQ, 0, JSON_TEXT(&JSON));
+	JSON_FREE(&JSON);
+	LOCALFUNCTION__DEFERRED_FREE(DEFERRED);
+	return (0);
+}
+
+/* qp.graphics() -> {"saving": NAME, "fast": NAME, "running": 0, 1 OR 2} */
+static void
+	LOCALFUNCTION__BIND_GRAPHICS(
+		struct webview *WINDOW,
+		const char *SEQ,
+		const char *ARGUMENTS,
+		void *USERDATA
+	)
+{
+	S_DEFERRED	*DEFERRED;
+	HANDLE		THREAD;
+
+	(void)USERDATA;
+	DEFERRED = LOCALFUNCTION__DEFER(SEQ, ARGUMENTS);
+
+	if (DEFERRED == NULL)
+	{
+		webview_return(WINDOW, SEQ, 0, "null");
+		return ;
+	}
+
+	THREAD = CreateThread(
+		NULL,
+		0,
+		&LOCALFUNCTION__GRAPHICS_THREAD,
+		DEFERRED,
+		0,
+		NULL
+	);
+
+	if (THREAD == NULL)
+	{
+		LOCALFUNCTION__GRAPHICS_THREAD(DEFERRED);
+		return ;
+	}
+
+	CloseHandle(THREAD);
 }
 
 /* ASKS GITHUB IN THE BACKGROUND; THE WINDOW KEEPS WORKING */
@@ -1509,6 +1591,10 @@ static void
 		/* "x,y,width,height,radius;..." OF THE PANES, IN WINDOW PIXELS */
 		if (G_ALPHA)
 			webview_compositor_glass_rects(WINDOW, COMMAND + 10);
+
+		/* SWITCHED OFF: ITS PANE IS MADE, SO IT IS THERE WHEN IT IS WANTED */
+		if (G_ALPHA && !G_SETTINGS.GLASS)
+			webview_compositor_glass_rects(WINDOW, "");
 	}
 	else if (strncmp(COMMAND, "app:", 4) == 0)
 		LOCALFUNCTION__APP_COMMAND(WINDOW, COMMAND + 4);
@@ -1711,7 +1797,9 @@ int
 	G_SESSION_CHANGED = &LOCALFUNCTION__SESSION_CHANGED;
 	G_AGENT_TELL = &LOCALFUNCTION__AGENT_TELL;
 	UNSEEN = WINDOW_UNSEEN(NULL);
+	GRAPHICS_BEFORE();
 	STATUS = webview_init(&G_WINDOW);
+	GRAPHICS_AFTER();
 	WINDOW_UNSEEN(UNSEEN);
 
 	if (STATUS != 0)
@@ -1775,6 +1863,7 @@ int
 	webview_bind(&G_WINDOW, "qp.call", &LOCALFUNCTION__BIND_CALL, NULL);
 	webview_bind(&G_WINDOW, "qp.state", &LOCALFUNCTION__BIND_STATE, NULL);
 	webview_bind(&G_WINDOW, "qp.setting", &LOCALFUNCTION__BIND_SETTING, NULL);
+	webview_bind(&G_WINDOW, "qp.graphics", &LOCALFUNCTION__BIND_GRAPHICS, NULL);
 	webview_bind(&G_WINDOW, "qp.browse", &LOCALFUNCTION__BIND_BROWSE, NULL);
 	webview_bind(&G_WINDOW, "qp.pdf", &LOCALFUNCTION__BIND_PDF, NULL);
 	webview_bind(
