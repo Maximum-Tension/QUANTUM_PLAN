@@ -1532,20 +1532,6 @@ select.input option
 	cursor: text;
 }
 
-/* THE PENCIL DRAWS OVER EVERYTHING: NOTHING UNDER IT LIGHTS UP OR CHANGES IT */
-.viewport.tool_pencil .link:hover path.link_line
-{
-	      filter: none;
-	stroke-width: var(--cable_w, 1.4);
-}
-
-.viewport.tool_room .link_label,
-.viewport.tool_line .link_label,
-.viewport.tool_pencil .link_label
-{
-	cursor: inherit;
-}
-
 /* A NAME BEING TYPED ON THE MAP, IN THE PLACE OF ITS TEXT (edit_in_place) */
 .place_edit
 {
@@ -1637,6 +1623,13 @@ html body .grid,
 html body .overlay
 {
 	animation: layer_hold 1000s linear infinite paused !important;
+}
+
+/* OVER THE WHOLE MAP, UNDER A NAME BEING TYPED: THE MOUSE IS ALWAYS ON IT (map_under, ui.js) */
+.map_pad
+{
+	   inset: 0;
+	position: absolute;
 }
 
 .camera_layer
@@ -5037,7 +5030,7 @@ html[data-icon="1"] .app_logo
 }
 
 /* A CABLE UNDER THE MOUSE: THE WHOLE CABLE LIGHTS UP */
-.link:hover path.link_line
+.link.lit path.link_line
 {
 	      filter: drop-shadow(0 0 3px rgba(245, 183, 49, 0.55));
 	stroke-width: calc(var(--cable_w, 1.4) + 1.4);
@@ -5060,7 +5053,6 @@ html[data-icon="1"] .app_logo
 
 .link_label
 {
-	        cursor: text;
 	pointer-events: all;
 }
 

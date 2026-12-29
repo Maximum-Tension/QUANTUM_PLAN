@@ -985,6 +985,10 @@ const	VU_CURSOR_ART = {
 		const	MUTATION_REFRESH_MS = 100;
 		const	HIDE_CLASS = "dynamic_cursor_hidden";
 		const	READ_ATTRIBUTE = "data-dynamic-cursor-read";
+		const	PAD_ATTRIBUTE = "data-dynamic-cursor-pad";
+		const	REAL_STEP = 3;			// degrees between two turned pictures
+		const	REAL_KEEP = 400;		// turned pictures kept at most
+		const	SETTLED = 0.0175;		// radians: a swing this small is over
 		const	SWING_PRESETS =
 		{
 			smooth:
@@ -1190,10 +1194,18 @@ const	VU_CURSOR_ART = {
 			for (let i = 0; i < steps; ++i)
 				sub_step(state, params, lever_x, lever_y, length_sq, rest, dx / steps, dy / steps, h);
 
+			/*
+			**	Over once nobody can see it: how far it is off and how far
+			**	its speed would still take it, together under one degree
+			**	(less than half a pixel at the far end of a cursor). It used
+			**	to run on to 0.001 radians: more than a second in which
+			**	nothing was seen and every frame was drawn.
+			*/
+
+			const	pull = params.mode === "spring" ? params.stiffness : params.gravity;
 			const	moving = (
-				Math.abs(state.push) > 1e-3 ||
-				Math.abs(wrap_angle(state.angle - rest)) > 1e-3 ||
-				Math.abs(state.velocity) > 1e-2 ||
+				Math.abs(state.push) > SETTLED / 2 ||
+				Math.hypot(wrap_angle(state.angle - rest), pull > 0 ? state.velocity / Math.sqrt(pull) : 0) > SETTLED ||
 				Math.abs(state.speed_x) > 1 ||
 				Math.abs(state.speed_y) > 1
 			);
@@ -1257,6 +1269,11 @@ const	VU_CURSOR_ART = {
 		}
 
 		const	image_cache = new Map();
+		const	real_cache = new Map();
+		const	REAL_SET = (
+			typeof(window) !== "undefined" && window.CSS && CSS.supports("cursor", "image-set(url(\"a\") 1x) 0 0, default")
+			? "image-set" : "-webkit-image-set"
+		);
 
 		function
 			get_image(src, on_settled)
@@ -1466,6 +1483,10 @@ const	VU_CURSOR_ART = {
 			let	host = null;
 			let	image = null;
 			let	drawn = "";
+			let	parked = false;
+			let	pad_style = null;
+			let	pad_rule = null;
+			let	real_shown = "";
 			let	hide_style = null;
 			let	observer = null;
 			let	running = true;
@@ -1510,6 +1531,16 @@ const	VU_CURSOR_ART = {
 					"{cursor: none !important;}"
 				);
 				document.head.appendChild(hide_style);
+
+				// A sheet of its own: writing this one rule touches the pad
+				// and nothing else of the page.
+				pad_style = document.createElement("style");
+				pad_style.textContent = (
+					"html." + HIDE_CLASS + " [" + PAD_ATTRIBUTE + "]" + shown +
+					"{cursor: none !important;}"
+				);
+				document.head.appendChild(pad_style);
+				pad_rule = pad_style.sheet ? pad_style.sheet.cssRules[0] : null;
 				host = document.createElement("dynamic-cursor");
 				host.setAttribute("aria-hidden", "true");
 
@@ -1651,6 +1682,247 @@ const	VU_CURSOR_ART = {
 				}
 
 				return (half / ratio);
+			}
+
+			/*
+			**	THE REAL CURSOR, ON A PAD
+			**
+			**	A drawn cursor costs a frame of the whole window for every
+			**	move and every step of its swing: the page is put together
+			**	again, and so is everything the system lays under or over the
+			**	window (glass). The system's own cursor costs none: the
+			**	graphics card keeps it on a plane of its own. It can carry a
+			**	picture, so on a pad it carries our art, already turned.
+			**
+			**	A pad (data-dynamic-cursor-pad) is an empty element that takes
+			**	the pointer for everything under it. That matters twice: the
+			**	cursor never crosses into another element, which would show its
+			**	own cursor until the page has answered, and a new cursor on it
+			**	restyles one element, not all that inherit from it.
+			**
+			**	Anywhere else, while the cursor is scaled or faded, and until a
+			**	picture is ready, the canvas draws as before.
+			*/
+
+			function
+				real_picture(step)
+			{
+				const	ratio = window.devicePixelRatio || 1;
+				const	key = [current.src, current.x, current.y, current.width, current.height, ratio, step].join("|");
+				let		found = real_cache.get(key);
+
+				if (found)
+					return (found);
+
+				if (real_cache.size >= REAL_KEEP)
+					real_cache.clear();
+
+				found = {css: "", img: null, ready: false};
+				real_cache.set(key, found);
+
+				try
+				{
+					paint_real(found, step * PI / 180, ratio);
+				}
+				catch (error) {}
+
+				return (found);
+			}
+
+			function
+				paint_real(found, angle, ratio)
+			{
+				const	reach = Math.ceil(Math.hypot(Math.max(current.x, current.width - current.x), Math.max(current.y, current.height - current.y))) + 1;
+				const	side = Math.ceil(reach * 2 * ratio);
+				const	sheet = document.createElement("canvas");
+				const	context = sheet.getContext("2d", {willReadFrequently: true});
+				const	paint = function(x, y)
+				{
+					context.setTransform(ratio, 0, 0, ratio, x * ratio, y * ratio);
+					context.rotate(angle);
+					context.imageSmoothingQuality = "high";
+					context.drawImage(current.entry.img, -current.x, -current.y, current.width, current.height);
+				};
+
+				// Where its ink is: the picture is cut to it. Browsers take a
+				// cursor larger than 32 pixels away near the edge of the page.
+				sheet.width = sheet.height = side;
+				paint(reach, reach);
+
+				const	pixels = context.getImageData(0, 0, side, side).data;
+				let		left = side;
+				let		top = side;
+				let		right = -1;
+				let		bottom = -1;
+
+				for (let y = 0; y < side; ++y)
+				{
+					for (let x = 0; x < side; ++x)
+					{
+						if (pixels[(y * side + x) * 4 + 3] > 8)
+						{
+							left = Math.min(left, x);
+							right = Math.max(right, x);
+							top = Math.min(top, y);
+							bottom = y;
+						}
+					}
+				}
+
+				if (right < 0)
+					return ;
+
+				// The hotspot is whole pixels and has to be inside.
+				const	x = Math.max(0, Math.ceil(reach - left / ratio));
+				const	y = Math.max(0, Math.ceil(reach - top / ratio));
+				const	width = Math.max(x + 1, Math.ceil((right + 1) / ratio - reach) + x);
+				const	height = Math.max(y + 1, Math.ceil((bottom + 1) / ratio - reach) + y);
+
+				if (width > 128 || height > 128)
+					return ;
+
+				sheet.width = Math.ceil(width * ratio);
+				sheet.height = Math.ceil(height * ratio);
+				paint(x, y);
+
+				const	url = sheet.toDataURL("image/png");
+				const	css = REAL_SET + "(url(\"" + url + "\") " + ratio + "x) " + x + " " + y;
+
+				if (!window.CSS || !CSS.supports("cursor", css + ", default"))
+					return ;
+
+				const	settle = function()
+				{
+					found.css = css;
+					found.ready = true;
+					wake();
+				};
+
+				found.img = new Image();
+				found.img.src = url;
+
+				if (found.img.decode)
+					found.img.decode().then(settle, function() {});
+				else
+					found.img.onload = settle;
+			}
+
+			/*
+			**	The turned pictures of a swinging cursor, made ahead while
+			**	the page has nothing to do: made when they are needed, the
+			**	first swing would miss most of its steps.
+			*/
+
+			function
+				real_prepare()
+			{
+				const	mine = current;
+				const	most = Math.min(90, Math.ceil((mine.swing.max_angle || PI) * 180 / PI / REAL_STEP) * REAL_STEP);
+				let		step = REAL_STEP;
+
+				if (mine.prepared || typeof(window.requestIdleCallback) !== "function")
+					return ;
+
+				mine.prepared = true;
+
+				const	next = function(idle)
+				{
+					if (!running || current !== mine)
+					{
+						mine.prepared = false;
+						return ;
+					}
+
+					do
+					{
+						real_picture(step);
+						real_picture(-step);
+						step += REAL_STEP;
+					}
+					while (step <= most && idle.timeRemaining() > 4);
+
+					if (step <= most)
+						window.requestIdleCallback(next);
+				};
+
+				window.requestIdleCallback(next);
+			}
+
+			/* The picture for an angle; while it is not ready, the nearest one that is */
+
+			function
+				real_nearest(angle)
+			{
+				const	step = Math.round(angle * 180 / PI / REAL_STEP) * REAL_STEP;
+				const	most = current.swing ? 5 : 0;
+
+				for (let away = 0; away <= most; ++away)
+				{
+					for (const side of [-1, 1])
+					{
+						const	picture = real_picture(step + side * away * REAL_STEP);
+
+						if (picture.ready)
+							return (picture);
+					}
+				}
+
+				return (null);
+			}
+
+			function
+				real_write(value)
+			{
+				if (!pad_rule || real_shown === value)
+					return ;
+
+				// Until the browser has the new picture it shows the one before.
+				pad_rule.style.setProperty("cursor", value ? value + (real_shown ? ", " + real_shown : "") + ", default" : "none", "important");
+				real_shown = value;
+			}
+
+			/* false: not here, or not yet; the canvas draws it */
+
+			function
+				show_real(angle)
+			{
+				if (!pad_rule || !target || !target.hasAttribute || !target.hasAttribute(PAD_ATTRIBUTE))
+				{
+					// It keeps its last cursor for when the pointer comes
+					// back, unless a drag shows this one over the pad.
+					if (capture_target)
+						real_write("");
+
+					return (false);
+				}
+
+				if (scale !== 1 || fade !== 1)
+				{
+					real_write("");
+					return (false);
+				}
+
+				const	picture = real_nearest(angle);
+
+				if (current.swing)
+					real_prepare();
+
+				if (picture)
+					real_write(picture.css);
+				else if (!parked)
+				{
+					real_write("");
+					return (false);
+				}
+
+				// Out of sight, but not faded: it is back at once.
+				if (!parked)
+				{
+					parked = true;
+					image.style.setProperty("transform", "translate3d(-9999px,-9999px,0)", "important");
+				}
+
+				return (true);
 			}
 
 			function
@@ -1806,6 +2078,7 @@ const	VU_CURSOR_ART = {
 				if (result.mode !== "image")
 				{
 					current = null;
+					real_write("");
 					set_mode(result.mode);
 					return ;
 				}
@@ -1948,13 +2221,17 @@ const	VU_CURSOR_ART = {
 					**	along.
 					*/
 
-					const	half = draw(angle);
+					if (!show_real(angle))
+					{
+						const	half = draw(angle);
 
-					image.style.setProperty(
-						"transform",
-						"translate3d(" + (pointer_x - half) + "px," + (pointer_y - half) + "px,0)",
-						"important"
-					);
+						parked = false;
+						image.style.setProperty(
+							"transform",
+							"translate3d(" + (pointer_x - half) + "px," + (pointer_y - half) + "px,0)",
+							"important"
+						);
+					}
 				}
 
 				if (moving || needs_resolve || needs_hit_test)
@@ -2179,6 +2456,9 @@ const	VU_CURSOR_ART = {
 
 					if (hide_style)
 						hide_style.remove();
+
+					if (pad_style)
+						pad_style.remove();
 
 					if (active_instance === instance)
 						active_instance = null;

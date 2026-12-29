@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2659,7 +2659,7 @@ const	MIRROR = {
 	scrolled: new Set()
 };
 const	MIRROR_PARTS = ["map_list", "layer_list", "library_list", "inspector", "object_table", "drawer_list", "type_grid", "modal_layer", "search_drop", "menu"];
-const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, .print_page, #start, #toasts, .vault_text, .vault_mist";
+const	MIRROR_SKIP = "script, .sprite, .edge, .peer_layer, dynamic-cursor, .follow_view, .session_people, .print_page, #start, #toasts, .vault_text, .vault_mist, .map_pad";
 
 /* DOES ANYONE FOLLOW US */
 function

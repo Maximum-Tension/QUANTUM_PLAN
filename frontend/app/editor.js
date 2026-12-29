@@ -36,6 +36,7 @@ const	overlay_svg = DOM.GET.ID("overlay");
 const	grid_layer = DOM.GET.ID("grid");
 const	zoom_value = DOM.GET.ID("zoom_value");
 const	empty_hint = DOM.GET.ID("empty_hint");
+const	map_pad = DOM.GET.ID("map_pad"); /* OVER THE WHOLE MAP: THE MOUSE IS ON IT, NOT ON THE ITEMS (map_under) */
 const	SVG_NS = "http://www.w3.org/2000/svg";
 
 const	SNAP_PX = 6; /* HOW NEAR (SCREEN PIXELS) AN EDGE SNAPS */
@@ -58,6 +59,7 @@ const	ed = {
 	selection: [],
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
+	lit: null, /* THE CABLE UNDER THE MOUSE */
 	renaming: null, /* THE ITEM WHOSE NAME IS BEING TYPED ON THE MAP */
 	gesture: null,
 	cable_size: "m", /* AND THE SIZE THEY GET: "s", "m" OR "l" */
@@ -1207,7 +1209,7 @@ function
 	const	label = group.children[4];
 
 	group.style.display = "";
-	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (connector_of(link.kind).line ? " line_" + connector_of(link.kind).line : "") + (ed.link === link.id ? " selected" : "") + (link_touches_selection(link) ? " linked" : ""));
+	group.setAttribute("class", "link group_" + connector_of(link.kind).group + " kind_" + connector_id(link.kind) + (connector_of(link.kind).line ? " line_" + connector_of(link.kind).line : "") + (ed.link === link.id ? " selected" : "") + (ed.lit === link.id ? " lit" : "") + (link_touches_selection(link) ? " linked" : ""));
 
 	/* A CABLE OF A KIND MADE IN THE PROJECT: ITS OWN COLOUR */
 	if (connector_of(link.kind).custom)
@@ -2425,6 +2427,8 @@ function
 	ed.tool = name;
 	CURSOR.calm = name === "line" || name === "pencil";
 
+	link_light(null);
+
 	if (name === "pencil" && (ed.hover || ed.point))
 	{
 		ed.hover = null;
@@ -3227,15 +3231,14 @@ function
 		}
 	}
 
-	/* THE ELEMENT REALLY UNDER THE MOUSE: WITH THE POINTER CAPTURED EVERY EVENT NAMES THE VIEWPORT */
-	const	under = document.elementFromPoint(event.clientX, event.clientY);
-	const	target = under && under.closest && viewport.contains(under) ? under.closest("[data-id], [data-link]") : null;
+	const	under = map_under(event);
+	const	target = under ? under.closest("[data-id], [data-link]") : null;
 
 	if (!target)
 		return ({kind: "empty"});
 
 	if (target.dataset.link)
-		return ({kind: "link", id: target.dataset.link});
+		return ({kind: "link", id: target.dataset.link, label: !!under.closest(".link_label")});
 
 	return ({kind: "item", item: item_of(target.dataset.id)});
 }
@@ -3761,14 +3764,14 @@ function
 		GLIDE.goal = null;
 		ed.gesture = {kind: "pan", start: point, cam: Object.assign({}, ed.cam)};
 		viewport.classList.add("grabbing");
-		viewport.setPointerCapture(event.pointerId);
+		map_pad.setPointerCapture(event.pointerId);
 		return ;
 	}
 
 	if (event.button !== 0)
 		return ;
 
-	viewport.setPointerCapture(event.pointerId);
+	map_pad.setPointerCapture(event.pointerId);
 
 	if (app.readonly && ed.tool !== "move")
 		tool_set("move");
@@ -4019,6 +4022,40 @@ function
 	selection_changed();
 }
 
+/*
+** WHAT OF THE MAP IS REALLY UNDER THE MOUSE. EVERY EVENT NAMES THE PAD OVER THE MAP:
+** THERE WINDOWS' OWN CURSOR SHOWS OURS, SO MOVING THE MOUSE DRAWS NOTHING (ui.js,
+** "THE REAL CURSOR, ON A PAD"). null: SOMETHING ELSE IS OVER THE MAP THERE.
+*/
+function
+	map_under(event)
+{
+	var		node;
+
+	/* NOT elementsFromPoint: THAT ONE LOOKS AT THE WHOLE MAP, 5 TIMES AS SLOW ON A BIG ONE */
+	map_pad.style.pointerEvents = "none";
+	node = document.elementFromPoint(event.clientX, event.clientY);
+	map_pad.style.pointerEvents = "";
+	return (node && viewport.contains(node) ? node : null);
+}
+
+/* THE CABLE UNDER THE MOUSE LIGHTS UP. null: NONE */
+function
+	link_light(id)
+{
+	if (ed.lit === id)
+		return ;
+
+	[[ed.lit, false], [id, true]].forEach(
+		function(pair)
+		{
+			if (pair[0] && ed.link_nodes[pair[0]])
+				ed.link_nodes[pair[0]].classList.toggle("lit", pair[1]);
+		}
+	);
+	ed.lit = id;
+}
+
 /* 1 = A FRAME IS IN ONE THAT IS PICKED (AND NOT LOCKED), HOWEVER DEEP */
 function
 	frame_in_picked(frame)
@@ -4116,6 +4153,8 @@ function
 			overlay_draw();
 		}
 
+		link_light(hit.kind === "link" ? hit.id : null);
+
 		/* A TOOL THAT DRAWS KEEPS ITS OWN CURSOR: A PRESS DRAWS THERE, A HANDLE UNDER IT OR NOT */
 		if (TOOLS_DRAW.indexOf(ed.tool) >= 0)
 			viewport.style.cursor = tool_cursor();
@@ -4132,6 +4171,8 @@ function
 			viewport.style.cursor = cursor_css("vector_plus", null, "copy");
 		else if (hit.kind === "pivot")
 			viewport.style.cursor = "move";
+		else if (hit.label && ed.tool === "move" && !ed.space)
+			viewport.style.cursor = "text";
 		else
 			viewport.style.cursor = "";
 
@@ -4793,9 +4834,7 @@ function
 	/* ON A CABLE: ITS NAME RENAMES IT, ANYWHERE ELSE ADDS A BEND POINT THERE */
 	if (hit.kind === "link" && !app.readonly)
 	{
-		const	under = document.elementFromPoint(event.clientX, event.clientY);
-
-		if (under && under.closest(".link_label"))
+		if (hit.label)
 			link_rename(link_of(hit.id));
 		else
 			link_bend_add(link_of(hit.id), to_world(screen_point(event)));
@@ -4825,7 +4864,7 @@ function
 	/* A FRAME: ON ITS NAME, RENAME IT; ON ITS EDGE, EDIT ITS SHAPE */
 	if (hit.item.kind === "room")
 	{
-		const	under = document.elementFromPoint(event.clientX, event.clientY);
+		const	under = map_under(event);
 
 		if (!(under && under.classList.contains("room_label")))
 		{
@@ -4998,6 +5037,7 @@ function
 		function()
 		{
 			ed.pointer = null;
+			link_light(null);
 
 			if (ed.hover)
 			{

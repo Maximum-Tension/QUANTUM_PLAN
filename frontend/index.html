@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/27      |#-->
+<!--#|    Update | 2026/12/29      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html id="html" lang="en" data-project="0" data-coming="1">
@@ -201,6 +201,8 @@
        <div id="empty_hint" class="empty_hint" hidden="hidden">
         <p data-lang="110">Drag a type from the Library onto the map, or draw a frame with F.</p>
        </div>
+       <!-- THE MOUSE IS ALWAYS ON THIS, NEVER ON WHAT IS UNDER IT (map_under): WINDOWS' OWN CURSOR CAN SHOW OURS HERE (ui.js) -->
+       <div id="map_pad" class="map_pad" data-dynamic-cursor-pad=""></div>
       </div>
       <div class="toolbar" role="toolbar">
        <button class="tool active" type="button" data-tool="move" data-lang-title="120" title="Move (V)"><svg class="icon"><use href="#i_move"/></svg></button>
