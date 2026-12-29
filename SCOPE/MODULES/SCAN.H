@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -1171,6 +1171,48 @@ static void
 	free(SEEN);
 }
 
+/* THE LOADING LIST SAYS WHAT WAS FOUND: "6 USB-A, 1 HDMI" */
+static void
+	LOCALFUNCTION__SOCKETS_SAY(const S_PORTS *PORTS)
+{
+	static const char	*NAMES[PORTS_KINDS] = {
+		"USB-A", "USB-C", "Ethernet", "VGA", "HDMI", "DisplayPort", "DVI",
+		"RS-232", "Audio", "RJ11"
+	};
+	char				TEXT[256];
+	size_t				USED;
+	int					AT;
+
+	TEXT[0] = '\0';
+
+	for (AT = 0; AT < PORTS_KINDS; AT++)
+	{
+		if (PORTS->COUNT[AT] <= 0)
+			continue ;
+
+		USED = strlen(TEXT);
+
+		if (USED > 0)
+			snprintf(TEXT + USED, sizeof(TEXT) - USED, ", ");
+
+		USED = strlen(TEXT);
+
+		/* ONLY THE MOST THERE COULD BE: THE PAGE DECIDES HOW MANY */
+		if (strcmp(PORTS->FROM[AT], "chip") == 0)
+			snprintf(TEXT + USED, sizeof(TEXT) - USED, "%s", NAMES[AT]);
+		else
+			snprintf(
+				TEXT + USED,
+				sizeof(TEXT) - USED,
+				"%d %s",
+				PORTS->COUNT[AT],
+				NAMES[AT]
+			);
+	}
+
+	STEPS_ITEM(TEXT, 0, 0);
+}
+
 /*
  * HOW MANY OF EACH SOCKET THE PC HAS. THE MONITORS WERE READ BEFORE THIS: A
  * SOCKET ONE OF THEM IS IN IS THERE FOR SURE.
@@ -1199,6 +1241,7 @@ static void
 	}
 
 	PORTS_FIND(IN_USE, SCAN->LAPTOP, &SCAN->PORTS);
+	LOCALFUNCTION__SOCKETS_SAY(&SCAN->PORTS);
 }
 
 /*

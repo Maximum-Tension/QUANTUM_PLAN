@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/24      |#-->
+<!--#|    Update | 2026/12/29      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en" class="scope">
@@ -181,6 +181,44 @@ html.scope .modal_layer
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
+}
+
+/* THE PORTS OF A PC, UNDER ITS NAME */
+.scope_plugs
+{
+	gap: 5px;
+	cursor: pointer;
+	display: flex;
+	flex-wrap: wrap;
+	margin-top: 7px;
+}
+
+.scope_plugs span
+{
+	color: var(--muted);
+	border: 1px solid var(--line);
+	padding: 2px 8px;
+	font-size: 11.5px;
+	line-height: 16px;
+	white-space: nowrap;
+	border-radius: 999px;
+}
+
+.scope_plugs b
+{
+	color: var(--text);
+	font-weight: 600;
+}
+
+/* SCOPE IS NOT SURE OF THIS NUMBER */
+.scope_plugs .unsure
+{
+	border-style: dashed;
+}
+
+.scope_plugs:hover span
+{
+	border-color: var(--line_hi);
 }
 
 .scope_row input[type="checkbox"]

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -57,7 +57,6 @@ const	lang_table = {
 		 20: "Programs",
 		 21: "Ports, used or not",
 		 22: "Correct a number when it is wrong: a few BIOSes do not tell the truth.",
-		 23: "{0} ports",
 		 24: "from Windows",
 		 25: "from the BIOS",
 		 26: "from the graphics driver, check it",
@@ -77,7 +76,8 @@ const	lang_table = {
 		 40: "this DisplayPort goes out of the USB-C",
 		 41: "Copy what SCOPE saw",
 		 42: "Copied. Paste it where you report the wrong number.",
-		 43: "Is a number wrong? This copies what Windows, the BIOS and the graphics driver said."
+		 43: "Is a number wrong? This copies what Windows, the BIOS and the graphics driver said.",
+		 44: "No ports found. Click to add them."
 	}, /* en */
 	"tr": {
 		  1: "Bu PC'de neler var",
@@ -102,7 +102,6 @@ const	lang_table = {
 		 20: "Programlar",
 		 21: "Portlar, dolu veya boş",
 		 22: "Yanlış olan sayıyı düzeltin: bazı BIOS'lar doğruyu söylemez.",
-		 23: "{0} port",
 		 24: "Windows'tan",
 		 25: "BIOS'tan",
 		 26: "ekran kartı sürücüsünden, kontrol edin",
@@ -122,7 +121,8 @@ const	lang_table = {
 		 40: "bu DisplayPort USB-C'den çıkıyor",
 		 41: "SCOPE'un gördüğünü kopyala",
 		 42: "Kopyalandı. Yanlış sayıyı bildirdiğiniz yere yapıştırın.",
-		 43: "Bir sayı yanlış mı? Bu, Windows'un, BIOS'un ve ekran kartı sürücüsünün dediklerini kopyalar."
+		 43: "Bir sayı yanlış mı? Bu, Windows'un, BIOS'un ve ekran kartı sürücüsünün dediklerini kopyalar.",
+		 44: "Port bulunamadı. Eklemek için tıklayın."
 	} /* tr */
 };
 
@@ -418,6 +418,43 @@ function
 	return (out);
 }
 
+/*
+** ITS PORTS IN THE LIST, UNDER ITS NAME: "6 USB-A", "1 HDMI" ... WITH A "?" WHEN SCOPE IS NOT
+** SURE. A CLICK OPENS THE NUMBERS TO CHECK AND CHANGE.
+*/
+function
+	ports_line(item)
+{
+	const	line = el("div", "scope_plugs");
+	const	there = item.ports.filter(function(one) { return (one.count > 0); });
+
+	there.forEach(
+		function(one)
+		{
+			const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
+			const	unsure = ["guess", "chip", "driver", "type"].indexOf(one.from) >= 0;
+			const	node = line.appendChild(el("span", unsure ? "unsure" : ""));
+
+			node.appendChild(el("b", null, String(one.count)));
+			node.appendChild(document.createTextNode(" " + local(kind[1]).replace(/ \(.*$/, "") + (unsure ? " ?" : "")));
+			node.title = one.from ? t(PORT_FROM[one.from]) : "";
+		}
+	);
+
+	if (!there.length)
+		line.appendChild(el("span", "unsure", t(44)));
+
+	line.addEventListener(
+		"click",
+		function()
+		{
+			item_open(item, null);
+			modal_layer.querySelector(".scope_ports").scrollIntoView({block: "center"});
+		}
+	);
+	return (line);
+}
+
 /* THE NUMBERS TO CHECK AND CHANGE, EACH WITH WHO SAID IT */
 function
 	ports_part(item)
@@ -499,9 +536,6 @@ function
 	if (fields.ip)
 		parts.push(fields.ip);
 
-	if (item.ports)
-		parts.push(t(23, item.ports.reduce(function(sum, one) { return (sum + one.count); }, 0)));
-
 	if (item.children && item.children.length)
 		parts.push(t(15, item.children.length));
 
@@ -535,8 +569,12 @@ function
 			row.insertAdjacentHTML("beforeend", type_icon(item.type));
 			text.appendChild(el("b", null, item.name || local(type_of(item.type).meta.name)));
 			text.appendChild(el("small", null, item_summary(item)));
+
+			if (item.ports)
+				text.appendChild(ports_line(item));
+
 			row.appendChild(text);
-			row.addEventListener("dblclick", function(event) { if (event.target !== box) item_open(item, null); });
+			row.addEventListener("dblclick", function(event) { if (event.target !== box && !event.target.closest(".scope_plugs")) item_open(item, null); });
 			list_box.appendChild(row);
 		}
 	);
