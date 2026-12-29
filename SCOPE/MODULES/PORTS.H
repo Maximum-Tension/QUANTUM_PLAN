@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/23 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -1319,6 +1319,13 @@ static void
 			LOCALFUNCTION__PORTS_SET(
 				RESULT, KIND, SEEN->IN_USE[KIND], "windows"
 			);
+
+		/*
+		 * NO LAPTOP HAS TWO OF THESE: SOME BIOSES LIST ONE TWICE (TWO GRAPHICS
+		 * CARDS), AND A SECOND MONITOR GOES THROUGH ITS USB-C
+		 */
+		if (SEEN->LAPTOP && (KIND != PORTS_DP) && (RESULT->COUNT[KIND] > 1))
+			LOCALFUNCTION__PORTS_SET(RESULT, KIND, 1, "guess");
 	}
 
 	if (SEEN->BIOS_LISTED > 0)

@@ -77,7 +77,7 @@ const	lang_table = {
 		 41: "Copy what SCOPE saw",
 		 42: "Copied. Paste it where you report the wrong number.",
 		 43: "Is a number wrong? This copies what Windows, the BIOS and the graphics driver said.",
-		 44: "No ports found. Click to add them."
+		 44: "Another port ..."
 	}, /* en */
 	"tr": {
 		  1: "Bu PC'de neler var",
@@ -122,7 +122,7 @@ const	lang_table = {
 		 41: "SCOPE'un gördüğünü kopyala",
 		 42: "Kopyalandı. Yanlış sayıyı bildirdiğiniz yere yapıştırın.",
 		 43: "Bir sayı yanlış mı? Bu, Windows'un, BIOS'un ve ekran kartı sürücüsünün dediklerini kopyalar.",
-		 44: "Port bulunamadı. Eklemek için tıklayın."
+		 44: "Başka bir port ..."
 	} /* tr */
 };
 
@@ -343,6 +343,52 @@ const	PORT_KINDS = [
 	["dvi", "DVI", "out"], ["serial", {en: "Serial (RS-232)", tr: "Seri (RS-232)"}, "both"], ["jack", {en: "Audio (3.5 mm)", tr: "Ses (3.5 mm)"}, "both"], ["rj11", {en: "Phone (RJ11)", tr: "Telefon (RJ11)"}, "both"],
 	["c13", {en: "Power (C13 / C14)", tr: "Güç (C13 / C14)"}, "in"], ["dc", {en: "Power (DC barrel)", tr: "Güç (DC jak)"}, "in"]
 ];
+/* THEIR PICTURES, AS QUANTUM PLAN DRAWS THEM (CONNECTORS IN ITS core.js) */
+const	PORT_PLUGS = {
+	"usb_a":
+		"<rect class=\"plug_body\" x=\"-10\" y=\"-5\" width=\"20\" height=\"10\" rx=\"1\"/>" +
+		"<rect class=\"plug_pin\" x=\"-8\" y=\"-3.5\" width=\"16\" height=\"3.5\"/>",
+	"usb_c":
+		"<rect class=\"plug_body\" x=\"-9\" y=\"-4\" width=\"18\" height=\"8\" rx=\"4\"/>" +
+		"<rect class=\"plug_pin\" x=\"-5.5\" y=\"-1\" width=\"11\" height=\"2\" rx=\"1\"/>",
+	"rj45":
+		"<path class=\"plug_body\" d=\"M-9 -8h18v12h-4v4h-10v-4h-4z\"/>" +
+		"<path class=\"plug_pin\" d=\"M-6.5 -6h1v4.5h-1zM-4.8 -6h1v4.5h-1zM-3.1 -6h1v4.5h-1zM-1.4 -6h1v4.5h-1zM0.3 -6h1v4.5h-1zM2.0 -6h1v4.5h-1zM3.7 -6h1v4.5h-1zM5.4 -6h1v4.5h-1z\"/>",
+	"hdmi":
+		"<path class=\"plug_body\" d=\"M-11 -5h22v5l-3 4h-16l-3-4z\"/>" +
+		"<path class=\"plug_pin\" d=\"M-8 -2.5h16v2.2l-1.6 2h-12.8l-1.6-2z\"/>",
+	"dp":
+		"<path class=\"plug_body\" d=\"M-10 -5h20v10h-16l-4-4z\"/>" +
+		"<path class=\"plug_pin\" d=\"M-7 -2h14v3.5h-11.5l-2.5-2z\"/>",
+	"vga":
+		"<circle class=\"plug_body\" cx=\"-14\" cy=\"0\" r=\"2.4\"/>" +
+		"<circle class=\"plug_body\" cx=\"14\" cy=\"0\" r=\"2.4\"/>" +
+		"<path class=\"plug_body\" d=\"M-11 -6h22l-2.5 12h-17z\"/>" +
+		"<g class=\"plug_pin\"><circle cx=\"-6\" cy=\"-3\" r=\".9\"/><circle cx=\"-3\" cy=\"-3\" r=\".9\"/><circle cx=\"0\" cy=\"-3\" r=\".9\"/><circle cx=\"3\" cy=\"-3\" r=\".9\"/><circle cx=\"6\" cy=\"-3\" r=\".9\"/><circle cx=\"-5.5\" cy=\"0\" r=\".9\"/><circle cx=\"-2.5\" cy=\"0\" r=\".9\"/><circle cx=\"0.5\" cy=\"0\" r=\".9\"/><circle cx=\"3.5\" cy=\"0\" r=\".9\"/><circle cx=\"6.5\" cy=\"0\" r=\".9\" opacity=\"0\"/><circle cx=\"-5\" cy=\"3\" r=\".9\"/><circle cx=\"-2\" cy=\"3\" r=\".9\"/><circle cx=\"1\" cy=\"3\" r=\".9\"/><circle cx=\"4\" cy=\"3\" r=\".9\"/></g>",
+	"dvi":
+		"<circle class=\"plug_body\" cx=\"-15\" cy=\"0\" r=\"2.4\"/>" +
+		"<circle class=\"plug_body\" cx=\"15\" cy=\"0\" r=\"2.4\"/>" +
+		"<path class=\"plug_body\" d=\"M-12 -6h24v9l-3 3h-18l-3-3z\"/>" +
+		"<g class=\"plug_pin\"><rect x=\"-9\" y=\"-3.5\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"-0.7\" width=\"11\" height=\"1.4\"/><rect x=\"-9\" y=\"2.1\" width=\"11\" height=\"1.4\"/><rect x=\"5\" y=\"-0.7\" width=\"5\" height=\"1.4\"/></g>",
+	"serial":
+		"<circle class=\"plug_body\" cx=\"-12\" cy=\"0\" r=\"2.2\"/>" +
+		"<circle class=\"plug_body\" cx=\"12\" cy=\"0\" r=\"2.2\"/>" +
+		"<path class=\"plug_body\" d=\"M-9 -5h18l-2.2 10h-13.6z\"/>" +
+		"<g class=\"plug_pin\"><circle cx=\"-5\" cy=\"-2\" r=\".9\"/><circle cx=\"-2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"0\" cy=\"-2\" r=\".9\"/><circle cx=\"2.5\" cy=\"-2\" r=\".9\"/><circle cx=\"5\" cy=\"-2\" r=\".9\"/><circle cx=\"-3.7\" cy=\"1.8\" r=\".9\"/><circle cx=\"-1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"1.2\" cy=\"1.8\" r=\".9\"/><circle cx=\"3.7\" cy=\"1.8\" r=\".9\"/></g>",
+	"jack":
+		"<circle class=\"plug_body\" cx=\"0\" cy=\"0\" r=\"6\"/>" +
+		"<circle class=\"plug_pin\" cx=\"0\" cy=\"0\" r=\"2.2\"/>",
+	"rj11":
+		"<path class=\"plug_body\" d=\"M-7 -7h14v10h-3v3h-8v-3h-3z\"/>" +
+		"<path class=\"plug_pin\" d=\"M-3.8 -5h1.2v3.5h-1.2zM-1.8 -5h1.2v3.5h-1.2zM0.2 -5h1.2v3.5h-1.2zM2.2 -5h1.2v3.5h-1.2z\"/>",
+	"c13":
+		"<path class=\"plug_body\" d=\"M-9 -6h18v7l-4 5h-10l-4-5z\"/>" +
+		"<g class=\"plug_pin\"><rect x=\"-5.5\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"3.9\" y=\"-2.5\" width=\"1.6\" height=\"4\"/><rect x=\"-0.8\" y=\"1\" width=\"1.6\" height=\"3.5\"/></g>",
+	"dc":
+		"<circle class=\"plug_body\" cx=\"0\" cy=\"0\" r=\"6.5\"/>" +
+		"<circle class=\"plug_wave\" cx=\"0\" cy=\"0\" r=\"3.2\"/>" +
+		"<circle class=\"plug_pin\" cx=\"0\" cy=\"0\" r=\"1.1\"/>"
+};
 const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, chip: 27, type: 28, hand: 29, usb_c: 40};
 
 /* THE PORTS ITS TYPE HAS OF ONE CONNECTOR: [{id, connector, dir, count}] */
@@ -419,77 +465,81 @@ function
 }
 
 /*
-** ITS PORTS IN THE LIST, UNDER ITS NAME: "6 USB-A", "1 HDMI" ... WITH A "?" WHEN SCOPE IS NOT
-** SURE. A CLICK OPENS THE NUMBERS TO CHECK AND CHANGE.
+** ITS PORTS, INSIDE ITS WINDOW: A PICTURE, WHO SAID IT, AND THE NUMBER TO CHECK AND CHANGE.
+** THE KINDS IT DOES NOT HAVE ARE IN THE LIST UNDER THEM.
 */
-function
-	ports_line(item)
-{
-	const	line = el("div", "scope_plugs");
-	const	there = item.ports.filter(function(one) { return (one.count > 0); });
-
-	there.forEach(
-		function(one)
-		{
-			const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
-			const	unsure = ["guess", "chip", "driver", "type"].indexOf(one.from) >= 0;
-			const	node = line.appendChild(el("span", unsure ? "unsure" : ""));
-
-			node.appendChild(el("b", null, String(one.count)));
-			node.appendChild(document.createTextNode(" " + local(kind[1]).replace(/ \(.*$/, "") + (unsure ? " ?" : "")));
-			node.title = one.from ? t(PORT_FROM[one.from]) : "";
-		}
-	);
-
-	if (!there.length)
-		line.appendChild(el("span", "unsure", t(44)));
-
-	line.addEventListener(
-		"click",
-		function()
-		{
-			item_open(item, null);
-			modal_layer.querySelector(".scope_ports").scrollIntoView({block: "center"});
-		}
-	);
-	return (line);
-}
-
-/* THE NUMBERS TO CHECK AND CHANGE, EACH WITH WHO SAID IT */
 function
 	ports_part(item)
 {
 	const	part = el("div", "stack");
 	const	grid = part.appendChild(el("div", "scope_ports"));
+	const	more = part.appendChild(el("select", "input"));
+	const	add = function(one)
+	{
+		const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
+		const	row = grid.appendChild(el("label", "scope_row"));
+		const	text = el("div");
+		const	input = el("input", "input");
+		const	from = el("small");
+
+		row.insertAdjacentHTML("beforeend", "<svg class=\"plug\" viewBox=\"-18 -13 36 26\">" + PORT_PLUGS[one.connector] + "</svg>");
+		text.appendChild(el("b", null, local(kind[1])));
+		text.appendChild(from);
+		from.textContent = one.from ? t(PORT_FROM[one.from]) : "";
+		from.title = from.textContent;
+		row.appendChild(text);
+		input.type = "number";
+		input.min = 0;
+		input.max = 64;
+		input.value = one.count;
+		input.addEventListener(
+			"input",
+			function()
+			{
+				one.count = Math.max(0, Math.min(64, Math.round(Number(input.value)) || 0));
+				one.from = "hand";
+				from.textContent = t(PORT_FROM.hand);
+				from.title = "";
+			}
+		);
+		row.appendChild(input);
+		return (input);
+	};
 
 	part.insertBefore(el("p", "muted", t(22)), grid);
+	more.appendChild(el("option", null, t(44)));
 	item.ports.forEach(
 		function(one)
 		{
-			const	kind = PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); });
-			const	row = grid.appendChild(el("label"));
-			const	text = row.appendChild(el("div"));
-			const	input = el("input", "input");
-			const	from = el("small", null, one.from ? t(PORT_FROM[one.from]) : "");
+			if (one.count > 0)
+			{
+				add(one);
+				return ;
+			}
 
-			text.appendChild(el("span", null, local(kind[1])));
-			text.appendChild(from);
-			input.type = "number";
-			input.min = 0;
-			input.max = 64;
-			input.value = one.count;
-			input.addEventListener(
-				"input",
-				function()
-				{
-					one.count = Math.max(0, Math.min(64, Math.round(Number(input.value)) || 0));
-					one.from = "hand";
-					from.textContent = t(PORT_FROM.hand);
-				}
-			);
-			row.appendChild(input);
+			const	option = more.appendChild(el("option", null, local(PORT_KINDS.find(function(pair) { return (pair[0] === one.connector); })[1])));
+
+			option.value = one.connector;
 		}
 	);
+	more.addEventListener(
+		"change",
+		function()
+		{
+			const	one = item.ports.find(function(port) { return (port.connector === more.value); });
+
+			if (!one)
+				return ;
+
+			one.count = 1;
+			one.from = "hand";
+			more.options[more.selectedIndex].remove();
+			more.selectedIndex = 0;
+			more.hidden = more.options.length < 2;
+			add(one).focus();
+		}
+	);
+	more.hidden = more.options.length < 2;
 
 	/* A WRONG NUMBER: WHAT EACH SOURCE SAID, TO SEND ALONG */
 	if (item.sockets_seen)
@@ -569,12 +619,8 @@ function
 			row.insertAdjacentHTML("beforeend", type_icon(item.type));
 			text.appendChild(el("b", null, item.name || local(type_of(item.type).meta.name)));
 			text.appendChild(el("small", null, item_summary(item)));
-
-			if (item.ports)
-				text.appendChild(ports_line(item));
-
 			row.appendChild(text);
-			row.addEventListener("dblclick", function(event) { if (event.target !== box && !event.target.closest(".scope_plugs")) item_open(item, null); });
+			row.addEventListener("dblclick", function(event) { if (event.target !== box) item_open(item, null); });
 			list_box.appendChild(row);
 		}
 	);
