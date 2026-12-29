@@ -3,7 +3,7 @@ rem ===========================================================================
 rem  MAKE.bat - builds QUANTUM_PLAN.exe into bin\
 rem
 rem  Everything it needs is in this folder:
-rem    WEBVIEW\    the webview-c library (header only, plus MemoryModule.c)
+rem    WEBVIEW\    the webview-c library (header only)
 rem    TOOLS\      html2c.c (files into C strings), pack.c (TYPES\ into one)
 rem    RESOURCES\  icon, manifest, version info, the WebView2 loader resource
 rem    TYPES\      the built-in types, one .svg each
@@ -93,7 +93,7 @@ if errorlevel 1 (
 popd
 
 echo [exe]  QUANTUM_PLAN.exe
-gcc main.c MODULES\updater.c WEBVIEW\MemoryModule.c bin\app.res.o bin\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin\QUANTUM_PLAN.exe
+gcc main.c MODULES\updater.c bin\app.res.o bin\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin\QUANTUM_PLAN.exe
 if errorlevel 1 exit /b 1
 
 echo [scope] QUANTUM_PLAN_SCOPE.exe

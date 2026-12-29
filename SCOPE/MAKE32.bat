@@ -7,14 +7,13 @@ rem
 rem  MINGW32  the bin folder of a 32-bit MinGW-w64 (i686). It goes first on
 rem           the PATH, so a 64-bit gcc that is already there is not used.
 rem
-rem  It needs ..\WEBVIEW\ms.webview2\x86\WebView2Loader.dll.
 rem ===========================================================================
 
 setlocal
 cd /d "%~dp0"
 
 set MINGW32=C:\mingw32\bin
-set DEFINES=-DWEBVIEW2_EMBED_LOADER=1 -DWEBVIEW2_MEMORY_MODULE=1
+set DEFINES=-Os -s
 set LIBS=-lole32 -loleaut32 -luuid -lgdi32 -lshell32 -ladvapi32 -luser32 -lcomctl32 -lwbemuuid -lsetupapi
 
 if not exist "%MINGW32%\gcc.exe" (
@@ -72,7 +71,7 @@ if errorlevel 1 (
 popd
 
 echo [exe]  QUANTUM_PLAN_SCOPE32.exe
-gcc main.c ..\WEBVIEW\MemoryModule.c bin32\app.res.o bin32\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin32\QUANTUM_PLAN_SCOPE32.exe
+gcc main.c bin32\app.res.o bin32\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin32\QUANTUM_PLAN_SCOPE32.exe
 if errorlevel 1 exit /b 1
 
 echo.

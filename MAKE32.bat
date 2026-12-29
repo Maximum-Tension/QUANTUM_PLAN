@@ -8,9 +8,6 @@ rem  MINGW32  the bin folder of a 32-bit MinGW-w64 (i686). It goes first on
 rem           the PATH, so a 64-bit gcc that is already there is not used.
 rem  DEBUG    1 turns on F12 and right click > Inspect in the window.
 rem
-rem  It needs WEBVIEW\ms.webview2\x86\WebView2Loader.dll, the 32-bit loader
-rem  from the WebView2 SDK (the 64-bit one is in x64\).
-rem
 rem  The release file is QUANTUM_PLAN32.exe: the updater of a 32-bit exe
 rem  only ever installs QUANTUM_PLAN32.exe, so it stays 32-bit.
 rem ===========================================================================
@@ -42,12 +39,6 @@ echo [gcc]  %MACHINE%
 echo %MACHINE%| findstr /I /B "x86_64 amd64" >nul
 if not errorlevel 1 (
   echo This gcc makes 64-bit exes. MAKE32 needs a 32-bit one ^(i686^).
-  exit /b 1
-)
-
-if not exist WEBVIEW\ms.webview2\x86\WebView2Loader.dll (
-  echo WEBVIEW\ms.webview2\x86\WebView2Loader.dll is missing.
-  echo Copy it from the x86 folder of the WebView2 SDK.
   exit /b 1
 )
 
@@ -102,7 +93,7 @@ if errorlevel 1 (
 popd
 
 echo [exe]  QUANTUM_PLAN32.exe
-gcc main.c MODULES\updater.c WEBVIEW\MemoryModule.c bin32\app.res.o bin32\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin32\QUANTUM_PLAN32.exe
+gcc main.c MODULES\updater.c bin32\app.res.o bin32\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin32\QUANTUM_PLAN32.exe
 if errorlevel 1 exit /b 1
 
 echo [scope] QUANTUM_PLAN_SCOPE32.exe

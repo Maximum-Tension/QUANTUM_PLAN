@@ -12,7 +12,7 @@ rem ===========================================================================
 setlocal
 cd /d "%~dp0"
 
-set DEFINES=-DWEBVIEW2_EMBED_LOADER=1 -DWEBVIEW2_MEMORY_MODULE=1
+set DEFINES=-Os -s
 set LIBS=-lole32 -loleaut32 -luuid -lgdi32 -lshell32 -ladvapi32 -luser32 -lcomctl32 -lwbemuuid -lsetupapi
 
 where gcc >nul 2>nul
@@ -70,7 +70,7 @@ if errorlevel 1 (
 popd
 
 echo [exe]  QUANTUM_PLAN_SCOPE.exe
-gcc main.c ..\WEBVIEW\MemoryModule.c bin\app.res.o bin\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin\QUANTUM_PLAN_SCOPE.exe
+gcc main.c bin\app.res.o bin\version.o %DEFINES% -mwindows -w -static %LIBS% -o bin\QUANTUM_PLAN_SCOPE.exe
 if errorlevel 1 exit /b 1
 
 echo.
