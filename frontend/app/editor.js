@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -65,6 +65,7 @@ const	ed = {
 	drawing: null, /* A CABLE BEING DRAWN, CLICK BY CLICK: {from, points, now, target, resume} */
 	point: null, /* THE CABLE POINT UNDER THE MOUSE: {link, index, tip, x, y} */
 	clipboard: null,
+	fresh: null, /* A COPY JUST MADE, WHILE IT IS PICKED: THE IDS OF ITS ITEMS AND CABLES (frame_contents) */
 	nodes: {},
 	link_nodes: {}
 };
@@ -1348,17 +1349,16 @@ function
 				ed.nodes[item.id] = node;
 			}
 
-			if (item.kind === "room")
-				layer_rooms.appendChild(node);
-			else if (item.kind === "draw" && !item.over)
+			if (item.kind === "draw" && !item.over)
 				layer_draws.appendChild(node);
-			else
+			else if (item.kind !== "room")
 				layer_items.appendChild(node);
 
 			item_node_update(item, node);
 			seen[item.id] = true;
 		}
 	);
+	frame_tree(map).paint.forEach(function(frame) { layer_rooms.appendChild(ed.nodes[frame.id]); });
 	Object.keys(ed.nodes).forEach(
 		function(id)
 		{
@@ -2081,15 +2081,88 @@ function
 
 /*
 ** 1 = THE FRAME HOLDS THE BOX: A PLAIN FRAME, WHEN THE BOX IS ALL INSIDE
-** IT; A TURNED OR SHAPED ONE, WHEN THE BOX'S MIDDLE IS INSIDE ITS OUTLINE.
+** IT (HALF A PIXEL OVER DOES NOT COUNT); A TURNED OR SHAPED ONE, WHEN THE
+** BOX'S MIDDLE IS INSIDE ITS OUTLINE.
 */
 function
 	frame_holds(frame, box)
 {
 	if (!frame.rotate && !frame.shape)
-		return (box.x >= frame.x && box.y >= frame.y && box.x + box.w <= frame.x + frame.w && box.y + box.h <= frame.y + frame.h);
+		return (box.x >= frame.x - 0.5 && box.y >= frame.y - 0.5 && box.x + box.w <= frame.x + frame.w + 0.5 && box.y + box.h <= frame.y + frame.h + 0.5);
 
 	return (point_in_polygon({x: box.x + box.w / 2, y: box.y + box.h / 2}, frame_points_world(frame)));
+}
+
+/*
+** THE FRAMES OF A MAP, ONE IN THE OTHER (A FLOOR, ITS ROOMS, THE DESKS IN THEM), AS THEY
+** STAND ON IT: A FRAME IS IN THE SMALLEST ONE AROUND IT. OF TWO OF THE SAME SIZE THE ONE
+** IN FRONT IS IN THE OTHER.
+**
+** {inside: {ID: ITS FRAME'S ID, OR null}, kids: {ID, OR "" FOR THE MAP: ITS FRAMES}, paint}.
+** kids AND paint START WITH THE BOTTOM ONE; IN paint A FRAME IS BEFORE WHAT IS IN IT, SO A
+** FLOOR IS NEVER OVER ITS ROOMS.
+*/
+function
+	frame_tree(map)
+{
+	const	frames = map.items.filter(function(item) { return (item.kind === "room"); });
+	const	size = function(frame) { return (frame.w * frame.h); };
+	const	tree = {inside: {}, kids: {"": []}, paint: []};
+
+	function
+		walk(id)
+	{
+		(tree.kids[id] || []).forEach(
+			function(frame)
+			{
+				tree.paint.push(frame);
+				walk(frame.id);
+			}
+		);
+	}
+
+	frames.forEach(
+		function(frame, at)
+		{
+			var		best = null;
+
+			frames.forEach(
+				function(other, index)
+				{
+					if (other === frame || size(other) < size(frame) || (size(other) === size(frame) && index > at) || !frame_holds(other, frame))
+						return ;
+
+					if (!best || size(other) <= size(best))
+						best = other;
+				}
+			);
+			tree.inside[frame.id] = best ? best.id : null;
+
+			const	home = best ? best.id : "";
+
+			(tree.kids[home] = tree.kids[home] || []).push(frame);
+		}
+	);
+	walk("");
+	return (tree);
+}
+
+/* THE SMALLEST FRAME AROUND SOMETHING ON THE MAP (NOT A FRAME: frame_tree), OR null. skip: IDS OF FRAMES THAT DO NOT COUNT */
+function
+	layer_holder(map, box, skip)
+{
+	var		best = null;
+
+	map.items.forEach(
+		function(item)
+		{
+			if (item.kind !== "room" || (skip && skip.indexOf(item.id) >= 0) || (best && item.w * item.h > best.w * best.h) || !frame_holds(item, box))
+				return ;
+
+			best = item;
+		}
+	);
+	return (best);
 }
 
 /* WHAT A FRAME CARRIES: THE ITEMS IN IT (NOT LOCKED ONES' OWN CHOICE: THEY GO TOO) AND THE CABLE BENDS IN IT */
@@ -2119,7 +2192,21 @@ function
 			);
 		}
 	);
+
+	/* A COPY THAT STILL LIES OVER WHAT IT WAS MADE FROM TAKES ONLY WHAT WAS COPIED WITH IT */
+	if (ed.fresh && frames.length && frames.every(function(frame) { return (ed.fresh.indexOf(frame.id) >= 0); }))
+		return ({items: items.filter(function(item) { return (ed.fresh.indexOf(item.id) >= 0); }), pivots: pivots.filter(function(one) { return (ed.fresh.indexOf(one.link.id) >= 0); })});
+
 	return ({items: items, pivots: pivots});
+}
+
+/* THESE, AND ALL THAT STANDS IN THE FRAMES AMONG THEM, IN THE MAP'S ORDER */
+function
+	with_contents(items)
+{
+	const	held = frame_contents(items.filter(function(item) { return (item.kind === "room"); }), items).items;
+
+	return (current_map().items.filter(function(item) { return (items.indexOf(item) >= 0 || held.indexOf(item) >= 0); }));
 }
 
 /* LOCKS WHAT IS SELECTED (OR UNLOCKS IT, WHEN IT ALL IS): IT CAN NO LONGER BE PICKED ON THE MAP, MOVED OR DELETED */
@@ -2298,6 +2385,10 @@ function
 {
 	if (ed.shape_edit && ed.selection.indexOf(ed.shape_edit) < 0)
 		ed.shape_edit = null;
+
+	/* SOMETHING ELSE IS PICKED: THE COPY IS LIKE ANY OTHER FRAME NOW */
+	if (ed.fresh && !(ed.selection.length && ed.selection.every(function(id) { return (ed.fresh.indexOf(id) >= 0); })))
+		ed.fresh = null;
 
 	map_draw();
 	layers_draw();
@@ -2628,22 +2719,41 @@ async function
 }
 
 /*
-** A COPY OF THE SELECTION, MOVED BY (DX, DY). A DUPLICATED OBJECT IS A NEW
-** OBJECT WITH THE SAME FIELDS (A SECOND PC LIKE THIS ONE), NOT A SECOND
-** PLACE OF THE SAME ONE. LINKS BETWEEN COPIED ITEMS ARE COPIED TOO.
+** A NEW OBJECT LIKE THIS ONE: THE SAME FIELDS, BUT NOT WHAT ONLY ONE DEVICE CAN HAVE, AND
+** THE SAME PORTS, SO THE CABLES COPIED WITH IT STILL HAVE THEIR PLACE.
+*/
+function
+	object_twin(source, parent)
+{
+	const	object = object_new(source.type, parent);
+
+	object.fields = JSON.parse(JSON.stringify(source.fields));
+	["hostname", "ip", "mac", "serial"].forEach(function(key) { delete object.fields[key]; });
+	["ports", "ports_off", "ports_none"].forEach(function(key) { if (Array.isArray(source[key])) object[key] = JSON.parse(JSON.stringify(source[key])); });
+	return (object);
+}
+
+/*
+** A COPY OF THESE ITEMS, MOVED BY (DX, DY), WITH ALL THAT STANDS IN THE FRAMES AMONG THEM.
+** A DUPLICATED OBJECT IS A NEW OBJECT WITH THE SAME FIELDS (A SECOND PC LIKE THIS ONE),
+** NOT A SECOND PLACE OF THE SAME ONE. LINKS BETWEEN COPIED ITEMS ARE COPIED TOO.
+**
+** GIVES ALL THE NEW ITEMS (links: THE NEW CABLES). PICKED ARE ONLY THE COPIES OF items.
 */
 function
 	duplicate_items(items, dx, dy, keep)
 {
 	const	map = current_map();
+	const	all = with_contents(items);
 	const	twins = {};
 	const	groups = {};
 	const	made = [];
 
+	made.links = [];
 	change(
 		function()
 		{
-			items.forEach(
+			all.forEach(
 				function(item)
 				{
 					const	copy = JSON.parse(JSON.stringify(item));
@@ -2655,17 +2765,7 @@ function
 					group_copy(copy, groups);
 
 					if (item.kind === "object" && object_of(item.object))
-					{
-						const	source = object_of(item.object);
-						const	object = object_new(source.type, source.parent);
-
-						object.fields = JSON.parse(JSON.stringify(source.fields));
-						delete object.fields.hostname;
-						delete object.fields.ip;
-						delete object.fields.mac;
-						delete object.fields.serial;
-						copy.object = object.id;
-					}
+						copy.object = object_twin(object_of(item.object), object_of(item.object).parent).id;
 
 					twins[item.id] = copy.id;
 					map.items.push(copy);
@@ -2684,20 +2784,77 @@ function
 						copy.to = twins[link.to];
 						copy.points = (copy.points || []).map(function(one) { return ([one[0] + dx, one[1] + dy]); });
 						map.links.push(copy);
+						made.links.push(copy);
 					}
 				}
 			);
 		},
 		keep
 	);
-	select(made.map(function(item) { return (item.id); }), false);
+	copy_pick(made, items.map(function(item) { return (twins[item.id]); }));
 	return (made);
 }
 
+/* A COPY WAS MADE: ITS OWN FRAMES AND THINGS ARE PICKED, NOT ALL THAT IS IN THEM */
 function
-	copy_selection()
+	copy_pick(made, ids)
 {
+	ed.fresh = made.concat(made.links).map(function(one) { return (one.id); });
+	select(ids, false);
+}
+
+/*
+** CTRL + D. A FRAME WITH THINGS IN IT GOES BESIDE ITSELF, WHERE NOTHING IS (ONE THAT IS IN
+** ANOTHER FRAME: IN THAT ONE); THE REST A LITTLE DOWN AND TO THE RIGHT.
+*/
+function
+	duplicate_selection()
+{
+	const	map = current_map();
 	const	items = selected_items();
+	const	all = items.length ? with_contents(items) : [];
+	const	gap = 40;
+	var		way = {x: 24, y: 24};
+
+	if (!items.length)
+		return ;
+
+	if (all.length > items.length)
+	{
+		const	box = bounds_of(items);
+		const	others = map.items.filter(function(item) { return (all.indexOf(item) < 0 && !frame_holds(item, box)); });
+		const	home = map.items.filter(function(item) { return (item.kind === "room" && all.indexOf(item) < 0 && frame_holds(item, box)); });
+		const	hits = function(spot) { return (others.filter(function(item) { return (spot.x < item.x + item.w && item.x < spot.x + spot.w && spot.y < item.y + item.h && item.y < spot.y + spot.h); })); };
+		const	spots = [[box.w + gap, 0], [0, box.h + gap], [-box.w - gap, 0], [0, -box.h - gap]].map(function(one) { return ({x: box.x + one[0], y: box.y + one[1], w: box.w, h: box.h}); });
+		var		spot = spots.find(function(one) { return (home.every(function(room) { return (frame_holds(room, one)); }) && !hits(one).length); }) || null;
+
+		/* OUTSIDE EVERY FRAME: TO THE RIGHT, PAST WHAT STANDS THERE */
+		if (!home.length)
+		{
+			spot = spots[0];
+
+			for (var tries = 0, met = hits(spot); met.length && tries < 200; tries++, met = hits(spot))
+				spot.x = Math.max.apply(null, met.map(function(item) { return (item.x + item.w); })) + gap;
+		}
+
+		if (spot)
+			way = {x: Math.round(spot.x - box.x), y: Math.round(spot.y - box.y)};
+	}
+
+	const	made = duplicate_items(items, way.x, way.y);
+	const	seen = screen_box(bounds_of(made));
+
+	/* THE COPY IS OUT OF SIGHT: BOTH OF THEM ARE SHOWN */
+	if (Math.min(seen.x + seen.w, viewport.clientWidth) - Math.max(seen.x, 0) < Math.min(seen.w, viewport.clientWidth) * 0.4 || Math.min(seen.y + seen.h, viewport.clientHeight) - Math.max(seen.y, 0) < Math.min(seen.h, viewport.clientHeight) * 0.4)
+		zoom_to(bounds_of(all.concat(made)));
+}
+
+/* CTRL + C: THE SELECTION, WITH ALL THAT STANDS IN ITS FRAMES. alone (CTRL + X): NOT, IT IS NOT TAKEN AWAY EITHER */
+function
+	copy_selection(alone)
+{
+	const	picked = selected_items();
+	const	items = alone || !picked.length ? picked : with_contents(picked);
 	const	map = current_map();
 
 	if (!items.length)
@@ -2706,6 +2863,7 @@ function
 	const	ids = items.map(function(item) { return (item.id); });
 
 	ed.clipboard = {
+		picked: picked.map(function(item) { return (item.id); }),
 		items: JSON.parse(JSON.stringify(items)),
 		links: JSON.parse(JSON.stringify(map.links.filter(function(link) { return (ids.indexOf(link.from) >= 0 && ids.indexOf(link.to) >= 0); }))),
 		objects: items.filter(function(item) { return (item.kind === "object"); }).map(function(item) { return (JSON.parse(JSON.stringify(object_of(item.object)))); })
@@ -2745,6 +2903,7 @@ function
 	const	groups = {};
 	const	made = [];
 
+	made.links = [];
 	change(
 		function()
 		{
@@ -2762,18 +2921,8 @@ function
 					if (item.kind === "object")
 					{
 						const	original = clip.objects.find(function(object) { return (object.id === source.object); });
-						const	object = object_new(original ? original.type : "desktop_pc", null);
 
-						if (original)
-						{
-							object.fields = JSON.parse(JSON.stringify(original.fields));
-							delete object.fields.hostname;
-							delete object.fields.ip;
-							delete object.fields.mac;
-							delete object.fields.serial;
-						}
-
-						item.object = object.id;
+						item.object = (original ? object_twin(original, null) : object_new("desktop_pc", null)).id;
 					}
 
 					twins[source.id] = item.id;
@@ -2791,11 +2940,12 @@ function
 					link.to = twins[source.to];
 					link.points = (link.points || []).map(function(one) { return ([one[0] + dx, one[1] + dy]); });
 					map.links.push(link);
+					made.links.push(link);
 				}
 			);
 		}
 	);
-	select(made.map(function(item) { return (item.id); }), false);
+	copy_pick(made, clip.picked.map(function(id) { return (twins[id]); }));
 }
 
 /* FRONT OR BACK OF ITS LAYER (ROOMS STAY UNDER EVERYTHING ANYWAY) */
@@ -3833,6 +3983,17 @@ function
 		return ;
 	}
 
+	/*
+	** ON A FRAME THAT IS IN A PICKED ONE (A FLOOR FULL OF ROOMS): A DRAG MOVES THE PICKED ONE,
+	** A CLICK PICKS THE ONE UNDER THE MOUSE (on_pointer_up)
+	*/
+	if (hit.kind === "item" && hit.item && hit.item.kind === "room" && !event.shiftKey && !app.readonly && ed.selection.indexOf(hit.item.id) < 0 && frame_in_picked(hit.item))
+	{
+		ed.gesture = press_gesture(point, world, event.altKey);
+		ed.gesture.click = hit.item;
+		return ;
+	}
+
 	/* A LOCKED ITEM CANNOT BE PICKED ON THE MAP (THE LAYERS LIST STILL CAN): A DRAG THERE SELECTS AROUND IT */
 	if (hit.kind === "item" && hit.item && !hit.item.locked)
 	{
@@ -3858,10 +4019,23 @@ function
 	selection_changed();
 }
 
+/* 1 = A FRAME IS IN ONE THAT IS PICKED (AND NOT LOCKED), HOWEVER DEEP */
+function
+	frame_in_picked(frame)
+{
+	const	inside = frame_tree(current_map()).inside;
+
+	for (var id = inside[frame.id]; id; id = inside[id])
+		if (ed.selection.indexOf(id) >= 0 && !item_of(id).locked)
+			return (true);
+
+	return (false);
+}
+
 /*
 ** WHAT MOVES WHEN THE SELECTION IS DRAGGED: THE SELECTION, AND WHAT STANDS
 ** INSIDE A SELECTED FRAME (ITS OBJECTS, LINES, OTHER FRAMES), AND THE BEND
-** POINTS OF CABLES INSIDE IT.
+** POINTS OF CABLES INSIDE IT. ALT: A COPY OF ALL THAT, MADE WHEN THE MOUSE MOVES.
 */
 function
 	press_gesture(point, world, alt)
@@ -3984,6 +4158,7 @@ function
 			gesture.items = made;
 			gesture.origins = made.map(function(item) { return ({x: item.x, y: item.y, points: item.points ? JSON.parse(JSON.stringify(item.points)) : null}); });
 			gesture.pivots = [];
+			made.links.forEach(function(link) { (link.points || []).forEach(function(one, index) { gesture.pivots.push({link: link, index: index, x: one[0], y: one[1]}); }); });
 		}
 		else
 			history_keep();
@@ -4483,6 +4658,13 @@ function
 	if (!gesture)
 		return ;
 
+	/* A CLICK (NO DRAG) ON A FRAME IN THE PICKED ONE: NOW IT IS PICKED */
+	if (gesture.kind === "press" && gesture.click)
+	{
+		select(gesture.click.locked ? [] : [gesture.click.id], false);
+		return ;
+	}
+
 	/* A CLICK (NO DRAG) ON A LOOSE END: THE CABLE GOES ON FROM THERE */
 	if (gesture.kind === "pivot" && !gesture.kept)
 	{
@@ -4761,7 +4943,7 @@ function
 		if (!app.readonly)
 			items.push({label: t(1309), icon: "lock", keys: "Ctrl Shift L", run: lock_selection});
 
-		items.push({label: t(138), icon: "copy", keys: "Ctrl D", run: function() { duplicate_items(selected_items(), 24, 24); }});
+		items.push({label: t(138), icon: "copy", keys: "Ctrl D", run: duplicate_selection});
 		items.push({label: t(139), icon: "layers", keys: "Ctrl ]", run: function() { order_selection(true); }});
 		items.push({label: t(146), icon: "layers", keys: "Ctrl [", run: function() { order_selection(false); }});
 		items.push("-");

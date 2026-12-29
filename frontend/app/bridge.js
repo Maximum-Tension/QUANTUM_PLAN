@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1163,6 +1163,7 @@ function
 
 	const	map = agent_map(args.map);
 	const	rooms = map.items.filter(function(item) { return (item.kind === "room"); });
+	const	tree = frame_tree(map);
 
 	return ({
 		id: map.id,
@@ -1171,7 +1172,7 @@ function
 		frames: rooms.map(
 			function(room)
 			{
-				return ({id: room.id, name: room.label || "", x: room.x, y: room.y, w: room.w, h: room.h, color: room.color, turned: room.rotate || undefined, holds: map.items.filter(function(item) { return (item.kind === "object" && frame_holds(room, item)); }).map(function(item) { return (item.object); })});
+				return ({id: room.id, name: room.label || "", x: room.x, y: room.y, w: room.w, h: room.h, color: room.color, turned: room.rotate || undefined, in_frame: tree.inside[room.id] || undefined, holds: map.items.filter(function(item) { return (item.kind === "object" && frame_holds(room, item)); }).map(function(item) { return (item.object); })});
 			}
 		),
 		objects: map.items.filter(function(item) { return (item.kind === "object" && object_of(item.object)); }).map(
@@ -1253,7 +1254,7 @@ async function
 	context.setTransform(scale, 0, 0, scale, -area.x * scale, -area.y * scale);
 	context.lineJoin = "round";
 	context.lineCap = "round";
-	map.items.filter(function(item) { return (item.kind === "room"); }).forEach(
+	frame_tree(map).paint.forEach(
 		function(room)
 		{
 			const	points = frame_points_world(room);

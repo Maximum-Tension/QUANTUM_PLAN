@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2368,7 +2368,8 @@ const	CURSOR_KEYWORDS = {
 const	CURSOR_STILL = [
 	"text", "point", "zoom_plus", "zoom_minus", "resize", "rotate",
 	"corner_radius", "gap", "spacer", "loading_extra",
-	"pencil" /* QUANTUM PLAN: ITS TIP IS WHAT DRAWS */
+	"pencil", /* QUANTUM PLAN: ITS TIP IS WHAT DRAWS */
+	"hand_grab" /* QUANTUM PLAN: IT HOLDS THE MAP, SO IT DOES NOT HANG */
 ];
 
 /*

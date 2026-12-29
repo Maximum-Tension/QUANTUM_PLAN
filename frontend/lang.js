@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -859,7 +859,8 @@ const	lang_table = {
 		1694: "Restart to switch",
 		1695: "The card you picked draws from the next start on.",
 		1696: "Mixed",
-		1697: "{0} of {1} are locked. A click locks them all."
+		1697: "{0} of {1} are locked. A click locks them all.",
+		1698: "It is in that frame already, and the frames in it leave no free place"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1698,6 +1699,7 @@ const	lang_table = {
 		1694: "Değişmesi için yeniden başlat",
 		1695: "Seçtiğin kart bir sonraki açılıştan sonra çizer.",
 		1696: "Karışık",
-		1697: "{1} öğeden {0} tanesi kilitli. Tıklayınca hepsi kilitlenir."
+		1697: "{1} öğeden {0} tanesi kilitli. Tıklayınca hepsi kilitlenir.",
+		1698: "Zaten o çerçevede, içindeki çerçeveler boş yer bırakmıyor"
 	} /* tr */
 };

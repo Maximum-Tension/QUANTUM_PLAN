@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1252,16 +1252,6 @@ select.input option
 {
 	     color: var(--text);
 	box-shadow: inset 0 0 0 1px var(--blue_dim);
-}
-
-.layer_row.child
-{
-	padding-left: 20px;
-}
-
-.layer_row.deep
-{
-	padding-left: 38px;
 }
 
 /* THE ARROW OF A GROUP OR A FRAME: DOWN WHEN OPEN, TO THE RIGHT WHEN FOLDED */

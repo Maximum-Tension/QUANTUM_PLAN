@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -224,15 +224,70 @@ function
 }
 
 /*
-** THE MAP'S ITEMS AS A LIST, TOP ONE FIRST AS IN FIGMA. AN ITEM WHOSE BOX IS
-** INSIDE A ROOM IS LISTED UNDER THAT ROOM.
+** A CLICK ON A ROW, AS IN WINDOWS' EXPLORER. CTRL: THIS ONE IN OR OUT. SHIFT: EVERY ROW
+** FROM THE LAST ONE CLICKED TO THIS ONE (CTRL TOO: WHAT IS PICKED STAYS). ONLY WHAT THE
+** LIST SHOWS: A FOLDED FRAME IS JUST THE FRAME, A FOLDED GROUP ALL THAT IS IN IT.
+*/
+function
+	layer_pick(key, event)
+{
+	const	rows = LAYERS.rows;
+	const	to = rows.findIndex(function(row) { return (row.key === key); });
+	const	ctrl = event.ctrlKey || event.metaKey;
+	const	picked = function(row) { return (row.ids.every(function(id) { return (ed.selection.indexOf(id) >= 0); })); };
+	const	ids = [];
+	var		from = rows.findIndex(function(row) { return (row.key === LAYERS.last && picked(row)); });
+
+	/* THE LAST ONE WAS PICKED ON THE MAP, NOT HERE */
+	if (from < 0 && ed.selection.length)
+		from = rows.findIndex(function(row) { return (row.kind !== "group" && row.key === ed.selection[ed.selection.length - 1]); });
+
+	if (to < 0)
+		return ;
+
+	if (!event.shiftKey || from < 0)
+	{
+		LAYERS.last = key;
+
+		/* A GROUP THAT IS PICKED ONLY IN PART IS PICKED WHOLE FIRST */
+		if (ctrl && rows[to].kind === "group" && !picked(rows[to]))
+			select_exact(rows[to].ids.filter(function(id) { return (ed.selection.indexOf(id) < 0); }), true);
+		else
+			select_exact(rows[to].ids, ctrl);
+
+		return ;
+	}
+
+	LAYERS.last = rows[from].key;
+
+	if (ctrl)
+		ed.selection.forEach(function(id) { ids.push(id); });
+
+	rows.forEach(
+		function(row, at)
+		{
+			if (at < Math.min(from, to) || at > Math.max(from, to))
+				return ;
+
+			/* AN OPEN GROUP ON THE WAY: ITS ITEMS HAVE ROWS OF THEIR OWN */
+			if (row.kind === "group" && row.open && at !== from && at !== to)
+				return ;
+
+			row.ids.forEach(function(id) { if (ids.indexOf(id) < 0) ids.push(id); });
+		}
+	);
+	select_exact(ids, false);
+}
+
+/*
+** THE MAP'S ITEMS AS A LIST, TOP ONE FIRST AS IN FIGMA. WHAT STANDS IN A FRAME IS LISTED
+** UNDER IT, OTHER FRAMES TOO (THE SMALLEST ONE AROUND IT: frame_tree, layer_holder).
 */
 function
 	layers_draw()
 {
 	const	map = current_map();
-	const	rooms = [];
-	const	loose = [];
+	const	held = {"": []};
 
 	/* A NAME IS BEING TYPED IN IT: IT IS DRAWN AGAIN WHEN THAT IS DONE */
 	if (layer_list.querySelector(".layer_edit"))
@@ -244,34 +299,27 @@ function
 	if (!map)
 		return ;
 
-	map.items.slice().reverse().forEach(
-		function(item)
-		{
-			if (item.kind === "room")
-				rooms.push({room: item, inside: []});
-		}
-	);
+	const	tree = frame_tree(map);
+
 	map.items.slice().reverse().forEach(
 		function(item)
 		{
 			if (item.kind === "room")
 				return ;
 
-			const	holder = rooms.find(
-				function(entry)
-				{
-					const	room = entry.room;
+			const	holder = layer_holder(map, item);
+			const	home = holder ? holder.id : "";
 
-					return (item.x >= room.x && item.y >= room.y && item.x + item.w <= room.x + room.w && item.y + item.h <= room.y + room.h);
-				}
-			);
-
-			if (holder)
-				holder.inside.push(item);
-			else
-				loose.push(item);
+			(held[home] = held[home] || []).push(item);
 		}
 	);
+
+	/* EVERYTHING IN A FRAME, ALSO WHAT IS IN THE FRAMES IN IT */
+	function
+		all_in(id)
+	{
+		return ((tree.kids[id] || []).reduce(function(list, frame) { return (list.concat(frame, all_in(frame.id))); }, (held[id] || []).slice()));
+	}
 
 	/* THE ARROW IN FRONT OF A GROUP OR A FRAME WITH THINGS IN IT; NOTHING, AS WIDE, FOR THE REST */
 	function
@@ -297,7 +345,7 @@ function
 	function
 		row_of(item, depth, inside, under, group, room)
 	{
-		const	row = el("div", "layer_row" + (depth ? " child" : "") + (depth > 1 ? " deep" : "") + (ed.selection.indexOf(item.id) >= 0 ? " selected" : "") + (under ? " under" : ""));
+		const	row = el("div", "layer_row" + (ed.selection.indexOf(item.id) >= 0 ? " selected" : "") + (under ? " under" : ""));
 		const	badge = el("span", "layer_icon");
 		var		name = item.label || "";
 		var		detail = "";
@@ -322,6 +370,7 @@ function
 			badge.innerHTML = icon(item.kind === "room" ? "room" : "text");
 
 		row.dataset.key = item.id;
+		row.style.paddingLeft = layer_indent(depth) + 2 + "px";
 		LAYERS.rows.push({key: item.id, kind: item.kind === "room" ? "room" : "item", ids: [item.id], group: group || null, room: room || null, depth: depth, open: !!inside && inside.length > 0 && !layer_is_shut(item.id)});
 		fold_add(row, item.id, inside || []);
 		row.appendChild(badge);
@@ -347,7 +396,7 @@ function
 			function(event)
 			{
 				/* A ROW IS THAT ONE ITEM, EVEN INSIDE A GROUP (ITS GROUP ROW PICKS THEM ALL) */
-				select_exact([item.id], event.shiftKey || event.ctrlKey);
+				layer_pick(item.id, event);
 			}
 		);
 
@@ -389,12 +438,13 @@ function
 		group_row(id, members, depth, room)
 	{
 		const	all = members.every(function(one) { return (ed.selection.indexOf(one.id) >= 0); });
-		const	row = el("div", "layer_row group" + (depth ? " child" : "") + (all ? " selected" : ""));
+		const	row = el("div", "layer_row group" + (all ? " selected" : ""));
 		const	badge = el("span", "layer_icon");
 		const	named = members.find(function(one) { return (one.group_name); });
 
 		badge.innerHTML = icon("library");
 		row.dataset.key = "group_" + id;
+		row.style.paddingLeft = layer_indent(depth) + 2 + "px";
 		LAYERS.rows.push({key: "group_" + id, kind: "group", ids: members.map(function(one) { return (one.id); }), group: null, room: room || null, depth: depth, open: !layer_is_shut(id)});
 		fold_add(row, id, members);
 		row.classList.toggle("holds", row.classList.contains("holds") && !all);
@@ -405,7 +455,7 @@ function
 			"click",
 			function(event)
 			{
-				select([members[0].id], event.shiftKey || event.ctrlKey);
+				layer_pick("group_" + id, event);
 			}
 		);
 
@@ -473,16 +523,23 @@ function
 		);
 	}
 
-	rows_of(loose, 0, null);
-	rooms.forEach(
-		function(entry)
-		{
-			row_of(entry.room, 0, entry.inside);
+	/* A FRAME'S THINGS ARE IN FRONT OF THE FRAMES IN IT, SO THEY COME FIRST */
+	function
+		frame_rows(id, depth)
+	{
+		rows_of(held[id] || [], depth, id || null);
+		(tree.kids[id] || []).slice().reverse().forEach(
+			function(frame)
+			{
+				row_of(frame, depth, all_in(frame.id), false, null, id || null);
 
-			if (!layer_is_shut(entry.room.id))
-				rows_of(entry.inside, 1, entry.room.id);
-		}
-	);
+				if (!layer_is_shut(frame.id))
+					frame_rows(frame.id, depth + 1);
+			}
+		);
+	}
+
+	frame_rows("", 0);
 
 	/* DRAWN AGAIN IN THE MIDDLE OF A DRAG (SOMEBODY ELSE CHANGED SOMETHING) */
 	if (LAYERS.drag)
@@ -497,25 +554,32 @@ function
 /*
 ** A ROW DRAGGED TO ANOTHER PLACE, AS IN FIGMA: BETWEEN TWO ROWS (WHAT IS HIGHER IN THE
 ** LIST IS IN FRONT ON THE MAP), INTO A GROUP OR OUT OF IT, INTO A FRAME OR OUT OF IT. A
-** FRAME HOLDS WHAT STANDS IN IT, SO THERE THE THING MOVES ON THE MAP TOO.
+** FRAME HOLDS WHAT STANDS IN IT, SO THERE THE THING MOVES ON THE MAP TOO. A FRAME GOES
+** WITH ALL THAT IS IN IT.
 **
 ** LAYERS.rows ARE THE ROWS AS THEY ARE SHOWN: {key, kind: "item", "group" OR "room", ids,
-** group, room, depth}. LAYERS.drag IS WHAT IS ON ITS WAY: {ids, kind, whole, target}.
+** group, room, depth}. LAYERS.drag IS WHAT IS ON ITS WAY: {ids, kind, target}, AND WITH
+** FRAMES (kind "room": ids ARE THE FRAMES) others, WHAT ELSE IS PICKED, AND picked, ALL IDS.
+** LAYERS.last: THE KEY OF THE ROW CLICKED LAST, WHERE A SHIFT + CLICK COUNTS FROM.
 */
-const	LAYERS = {rows: [], drag: null, press: null, scroll: 0};
+const	LAYERS = {rows: [], last: null, drag: null, press: null, scroll: 0};
 
-/* THE FRAME AN ITEM IS LISTED UNDER, OR null */
+/* HOW FAR A ROW IS TO THE RIGHT. VERY DEEP ONES STAY READABLE */
 function
-	layer_holder(map, box)
+	layer_indent(depth)
 {
-	return (
-		map.items.filter(function(item) { return (item.kind === "room"); }).reverse().find(
-			function(room)
-			{
-				return (box.x >= room.x && box.y >= room.y && box.x + box.w <= room.x + room.w && box.y + box.h <= room.y + room.h);
-			}
-		) || null
-	);
+	return (Math.min(depth, 9) * 18);
+}
+
+/* IS A FRAME (OR null: THE MAP) ONE OF THESE, OR IN ONE OF THEM */
+function
+	layer_in_any(tree, id, ids)
+{
+	for (var at = id; at; at = tree.inside[at])
+		if (ids.indexOf(at) >= 0)
+			return (true);
+
+	return (false);
 }
 
 /* WHAT GOES ALONG WHEN A ROW IS DRAGGED: ALL THAT IS PICKED WHEN IT IS ONE OF THEM, ELSE IT ALONE */
@@ -527,6 +591,25 @@ function
 	const	picked = ed.selection.slice();
 	var		ids = row.ids.slice();
 
+	/* A FRAME, OR SOMETHING PICKED TOGETHER WITH ONE: THE FRAMES GO, WITH ALL THAT IS IN THEM, AND THE REST BESIDE THEM */
+	if (row.kind !== "group" && picked.length > 1 && picked.indexOf(row.key) >= 0)
+		ids = picked;
+
+	if (map.items.some(function(one) { return (one.kind === "room" && ids.indexOf(one.id) >= 0); }))
+	{
+		const	tree = frame_tree(map);
+		const	frames = map.items.filter(function(one) { return (one.kind === "room" && ids.indexOf(one.id) >= 0 && !layer_in_any(tree, tree.inside[one.id], ids)); });
+		const	loose = map.items.filter(function(one) { return (one.kind !== "room" && ids.indexOf(one.id) >= 0 && !layer_in_any(tree, (layer_holder(map, one) || {}).id, ids)); });
+
+		/* WHAT IS LOCKED STAYS */
+		if (frames.concat(loose).some(function(one) { return (one.locked); }))
+			return (null);
+
+		return ({ids: frames.map(function(one) { return (one.id); }), others: loose.map(function(one) { return (one.id); }), picked: ids, kind: "room", target: null});
+	}
+
+	ids = row.ids.slice();
+
 	if (row.kind === "item" && picked.length > 1 && picked.indexOf(row.key) >= 0)
 	{
 		const	group = item.group ? map.items.filter(function(one) { return (one.group === item.group); }).map(function(one) { return (one.id); }) : [];
@@ -535,10 +618,8 @@ function
 		if (!(group.length === picked.length && group.every(function(id) { return (picked.indexOf(id) >= 0); })))
 			ids = picked;
 	}
-	else if (row.kind === "room" && picked.indexOf(row.key) >= 0)
-		ids = picked;
 
-	const	items = map.items.filter(function(one) { return (ids.indexOf(one.id) >= 0 && (one.kind === "room") === (row.kind === "room")); });
+	const	items = map.items.filter(function(one) { return (ids.indexOf(one.id) >= 0); });
 
 	/* WHAT IS LOCKED STAYS */
 	if (!items.length || items.some(function(one) { return (one.locked); }))
@@ -585,15 +666,10 @@ function
 	const	whole = drag.kind === "group" || layer_whole_groups(current_map(), drag.ids).length > 0;
 	const	mine = function(one) { return (one.ids.every(function(id) { return (drag.ids.indexOf(id) >= 0); })); };
 
-	/* FRAMES ONLY CHANGE PLACES WITH FRAMES */
-	if (drag.kind === "room")
-	{
-		const	starts = rows.map(function(one, at) { return (one.kind === "room" ? at : -1); }).filter(function(at) { return (at >= 0); });
-		const	gap = part < 0.5 ? index : index + 1;
-		const	at = starts.concat([rows.length]).reduce(function(best, one) { return (Math.abs(one - gap) < Math.abs(best - gap) ? one : best); }, rows.length);
+	const	deep = function(id) { return (id ? rows.find(function(one) { return (one.key === id); }).depth + 1 : 0); };
 
-		return ({rooms: true, at: at, depth: 0, line: at < rows.length ? nodes[at].getBoundingClientRect().top : nodes[rows.length - 1].getBoundingClientRect().bottom});
-	}
+	if (drag.kind === "room")
+		return (layer_target_frame(rows, nodes, index, part, x - left, deep));
 
 	/* ON A GROUP OR A FRAME: INTO IT, AT ITS TOP */
 	if (!past && row.kind !== "item" && part > 0.25 && !(row.kind === "group" && whole) && !mine(row) && (part < 0.75 || row.open))
@@ -609,7 +685,7 @@ function
 			return ;
 
 		if (!ways.some(function(one) { return (one.group === group && one.room === room); }))
-			ways.push({group: group, room: room, depth: (room ? 1 : 0) + (group ? 1 : 0)});
+			ways.push({group: group, room: room, depth: deep(room) + (group ? 1 : 0)});
 	};
 
 	if (after && after.kind !== "room")
@@ -629,6 +705,10 @@ function
 		}
 	}
 
+	/* BETWEEN AN OPEN FRAME AND THE FIRST FRAME IN IT: IN IT TOO */
+	else if (before && before.kind === "room")
+		add(null, before.key);
+
 	/* OUT OF EVERY FRAME: ABOVE THE FIRST ONE */
 	if ((!after || after.kind === "room") && !rows.slice(0, at).some(function(one) { return (one.kind === "room"); }))
 		add(null, null);
@@ -640,6 +720,103 @@ function
 	const	best = ways.sort(function(a, b) { return (Math.abs(a.depth - wanted) - Math.abs(b.depth - wanted)); })[0];
 
 	return (Object.assign({at: at, line: at < rows.length ? nodes[at].getBoundingClientRect().top : box.bottom}, best));
+}
+
+/*
+** THE SAME FOR FRAMES: {rooms, room, at, line, depth, into}. IN A LIST A FRAME STANDS AFTER
+** THE THINGS BESIDE IT, SO ONLY BETWEEN FRAMES, OR AFTER THE THINGS IN ONE. ONE THAT IS TOO
+** SMALL FOR THEM IS NO PLACE TO GO INTO.
+*/
+function
+	layer_target_frame(rows, nodes, index, part, x, deep)
+{
+	const	drag = LAYERS.drag;
+	const	map = current_map();
+	const	tree = frame_tree(map);
+	const	things = drag.ids.concat(drag.others);
+	const	going = map.items.filter(function(item) { return (things.indexOf(item.id) >= 0); });
+	const	levels = [];
+	const	home = function(row) { return (row.kind === "room" ? row.key : row.room); };
+	const	at_home = function(id) { return (going.every(function(item) { return ((item.kind === "room" ? tree.inside[item.id] : (layer_holder(map, item) || {}).id || null) === id); })); };
+
+	/* NOT INTO ITSELF, AND NOT INTO ONE IT IS TOO BIG FOR */
+	const	fits = function(id)
+	{
+		const	frame = id ? item_of(id) : null;
+
+		if (layer_in_any(tree, id, drag.ids))
+			return (false);
+
+		return (!frame || at_home(id) || going.every(function(item) { return (item.w <= frame.w + 0.5 && item.h <= frame.h + 0.5); }));
+	};
+
+	/* THE PLACE OF ITS FIRST FRAME: AFTER THE THINGS IN IT */
+	const	first = function(id)
+	{
+		const	from = id ? rows.findIndex(function(row) { return (row.key === id); }) + 1 : 0;
+		const	after = rows.slice(from).findIndex(function(row) { return (row.kind === "room" || (id && row.room !== id)); });
+
+		return (after < 0 ? rows.length : from + after);
+	};
+	var		row = rows[index];
+	var		id = home(row);
+
+	/* ON THE ONE THAT IS DRAGGED, OR ON SOMETHING IN IT: IT STAYS THERE */
+	if (layer_in_any(tree, id, drag.ids))
+	{
+		while (drag.ids.indexOf(id) < 0)
+			id = tree.inside[id];
+
+		const	at = rows.findIndex(function(one) { return (one.key === id); });
+
+		return ({rooms: true, room: tree.inside[id], at: at, depth: rows[at].depth, line: nodes[at].getBoundingClientRect().top});
+	}
+
+	/* ON A FRAME, OR ON A THING THAT IS IN ONE: INTO IT, IN FRONT OF THE FRAMES IN IT */
+	const	next = rows[index + 1] || null;
+	const	last = row.kind !== "room" && part > 0.75 && !!id && (!next || (next.kind === "room" && next.room !== id));
+
+	if (id && !last && fits(id) && (row.kind !== "room" || (part > 0.25 && (part < 0.75 || row.open))))
+		return ({rooms: true, room: id, at: first(id), depth: deep(id), into: rows.findIndex(function(one) { return (one.key === id); })});
+
+	if (row.kind !== "room" && !last)
+	{
+		/* A THING OUTSIDE EVERY FRAME, OR IN ONE THAT IS TOO SMALL: BEFORE THAT FRAME */
+		const	at = id ? rows.findIndex(function(one) { return (one.key === id); }) : first(null);
+
+		id = id ? tree.inside[id] : null;
+
+		if (!fits(id))
+			return (null);
+
+		return ({rooms: true, room: id, at: at, depth: deep(id), line: at < rows.length ? nodes[at].getBoundingClientRect().top : nodes[rows.length - 1].getBoundingClientRect().bottom});
+	}
+
+	/* BETWEEN TWO: AFTER THE LAST ONE IN A FRAME, HOW FAR LEFT THE MOUSE IS SAYS IN WHICH */
+	var		at = part < 0.5 ? index : index + 1;
+
+	while (row.kind === "room" && at > index && at < rows.length && layer_in_any(tree, home(rows[at]), [row.key]))
+		at++;
+
+	const	before = rows[at - 1] || null;
+	const	after = rows[at] || null;
+	const	least = after ? after.depth : 0;
+
+	if (after)
+		levels.push(after.room);
+
+	for (id = before ? before.room : null; id && deep(id) > least; id = tree.inside[id])
+		levels.push(id);
+
+	if (!after)
+		levels.push(null);
+
+	const	best = levels.filter(fits).sort(function(a, b) { return (Math.abs(deep(a) - (x - 20) / 18) - Math.abs(deep(b) - (x - 20) / 18)); });
+
+	if (!best.length)
+		return (null);
+
+	return ({rooms: true, room: best[0], at: at, depth: deep(best[0]), line: after ? nodes[at].getBoundingClientRect().top : nodes[rows.length - 1].getBoundingClientRect().bottom});
 }
 
 /* THE LINE WHERE IT WOULD GO, OR THE GROUP OR FRAME IT WOULD GO INTO */
@@ -668,10 +845,10 @@ function
 		line = layer_list.appendChild(el("div", "layer_line"));
 
 	line.style.top = (target.line - base.top + layer_list.scrollTop - 1) + "px";
-	line.style.left = (6 + target.depth * 18) + "px";
+	line.style.left = (6 + layer_indent(target.depth)) + "px";
 }
 
-/* A FREE PLACE FOR A BOX IN A FRAME, THE NEAREST TO WHERE IT IS; null: IT IS BIGGER THAN THE FRAME */
+/* A FREE PLACE FOR A BOX IN A FRAME, THE NEAREST TO WHERE IT IS; null: IT IS BIGGER THAN THE FRAME; "full": IT IS IN IT, AND THE FRAMES IN IT LEAVE NO PLACE */
 function
 	layer_place_in(map, box, room, ids)
 {
@@ -708,15 +885,83 @@ function
 				best = {x: x, y: y, far: far};
 		}
 
+	if (!best && frame_holds(room, box))
+		return ("full");
+
 	/* IT IS FULL: OVER WHAT IS THERE, BUT IN IT */
 	return (best || {x: clamp(box.x, room.x, room.x + room.w - box.w), y: clamp(box.y, room.y, room.y + room.h - box.h)});
+}
+
+/*
+** THE SAME FOR FRAMES (AND WHAT GOES WITH THEM), WHICH MAY STAND EDGE TO EDGE. BEST IS A
+** PLACE WITH NOTHING UNDER IT; ELSE ONE WHERE THEY ARE IN THIS FRAME AND NOT IN ANOTHER ONE.
+** ids: ALL THAT MOVES, WITH WHAT IS IN THE FRAMES.
+*/
+function
+	layer_place_frames(map, box, room, going, ids)
+{
+	const	others = map.items.filter(function(item) { return (item.id !== room.id && ids.indexOf(item.id) < 0 && item.kind !== "draw" && frame_holds(room, item)); });
+	const	x_2 = room.x + room.w - box.w;
+	const	y_2 = room.y + room.h - box.h;
+	const	x_near = clamp(box.x, room.x, Math.max(room.x, x_2));
+	const	y_near = clamp(box.y, room.y, Math.max(room.y, y_2));
+	const	step = Math.max(10, Math.min(room.w, room.h) / 60);
+	var		best = null;
+
+	function
+		look(x, y)
+	{
+		const	far = Math.hypot(x - x_near, y - y_near);
+		const	spots = going.map(function(item) { return ({x: item.x + x - box.x, y: item.y + y - box.y, w: item.w, h: item.h}); });
+		const	clear = !others.some(function(item) { return (spots.some(function(spot) { return (spot.x < item.x + item.w - 0.5 && item.x < spot.x + spot.w - 0.5 && spot.y < item.y + item.h - 0.5 && item.y < spot.y + spot.h - 0.5); })); });
+
+		if (best && (best.clear && !clear || best.clear === clear && best.far <= far))
+			return ;
+
+		if (spots.every(function(spot) { const holder = layer_holder(map, spot, ids); return (!!holder && holder.id === room.id); }))
+			best = {x: x, y: y, far: far, clear: clear};
+	}
+
+	if (box.w > room.w + 0.5 || box.h > room.h + 0.5)
+		return (null);
+
+	look(x_near, y_near);
+
+	/* BESIDE WHAT IS THERE, EDGE TO EDGE, AND THEN ANYWHERE */
+	others.concat(room).forEach(
+		function(item)
+		{
+			[item.x - box.w, item.x, item.x + item.w - box.w, item.x + item.w].forEach(
+				function(x)
+				{
+					[item.y - box.h, item.y, item.y + item.h - box.h, item.y + item.h].forEach(
+						function(y)
+						{
+							if (x >= room.x && x <= x_2 && y >= room.y && y <= y_2)
+								look(x, y);
+						}
+					);
+				}
+			);
+		}
+	);
+
+	if (!best || !best.clear)
+		for (var y = room.y; y <= y_2; y += step)
+			for (var x = room.x; x <= x_2; x += step)
+				look(x, y);
+
+	if (!best && frame_holds(room, box))
+		return ("full");
+
+	return (best || {x: x_near, y: y_near});
 }
 
 /* THE NEAREST PLACE FOR A BOX OUTSIDE EVERY FRAME */
 function
 	layer_place_out(map, box, ids)
 {
-	const	rooms = map.items.filter(function(item) { return (item.kind === "room"); });
+	const	rooms = map.items.filter(function(item) { return (item.kind === "room" && ids.indexOf(item.id) < 0); });
 	const	others = map.items.filter(function(item) { return (ids.indexOf(item.id) < 0 && item.kind !== "draw" && item.kind !== "room"); });
 	const	spots = [];
 
@@ -740,6 +985,90 @@ function
 	return (spots.sort(function(a, b) { return (a.far - b.far); })[0] || {x: box.x, y: box.y});
 }
 
+/* LETS FRAMES GO THERE, WITH ALL THAT IS IN THEM AND WHAT WAS PICKED BESIDE THEM */
+function
+	layer_drop_frames(drag)
+{
+	const	target = drag.target;
+	const	map = current_map();
+	const	tree = frame_tree(map);
+	const	mine = function(item) { return (drag.ids.indexOf(item.id) >= 0); };
+	const	moving = map.items.filter(mine);
+	const	rest = map.items.filter(function(item) { return (!mine(item)); });
+	const	place_of = function(id) { return (rest.findIndex(function(item) { return (item.id === id); })); };
+	const	beside = function(row) { return (row.kind === "room" && (row.room || null) === target.room && drag.ids.indexOf(row.key) < 0); };
+	const	below = LAYERS.rows.slice(target.at).find(beside);
+	const	above = LAYERS.rows.slice(0, target.at).reverse().find(beside);
+
+	/* IN A SHUT FRAME NO ROW SAYS WHERE: ON TOP OF THE FRAMES IN IT */
+	const	kids = (tree.kids[target.room || ""] || []).filter(function(item) { return (!mine(item)); });
+	const	top = kids.length ? kids[kids.length - 1].id : target.room;
+	const	spot = below ? place_of(below.key) + 1 : above ? place_of(above.key) : top ? place_of(top) + 1 : 0;
+	const	list = rest.slice(0, spot).concat(moving, rest.slice(spot));
+
+	/* WHERE SOME OF THEM GO TOGETHER: {all, pivots, dx, dy}, OR WHY NOT (null, "full") */
+	function
+		way_of(pack)
+	{
+		const	held = frame_contents(pack.filter(mine), pack);
+		const	all = pack.concat(held.items);
+		const	ids = all.map(function(item) { return (item.id); });
+		const	box = bounds_of(pack);
+		const	place = target.room ? layer_place_frames(map, box, item_of(target.room), pack, ids) : layer_place_out(map, box, ids);
+
+		if (!place || place === "full")
+			return (place);
+
+		return ({all: all, pivots: held.pivots, dx: Math.round(place.x - box.x), dy: Math.round(place.y - box.y)});
+	}
+
+	/* ONES THAT ARE IN THAT FRAME ALREADY STAY WHERE THEY ARE */
+	const	going = map.items.filter(function(item) { return (mine(item) ? tree.inside[item.id] !== target.room : drag.others.indexOf(item.id) >= 0 && ((layer_holder(map, item) || {}).id || null) !== target.room); });
+	const	room = target.room ? item_of(target.room) : null;
+	const	box = going.length ? bounds_of(going) : null;
+
+	/* TOO FAR APART TO FIT AS THEY STAND: ONE BY ONE, THE BIG ONES FIRST */
+	const	apart = !!box && !!room && going.length > 1 && (box.w > room.w + 0.5 || box.h > room.h + 0.5);
+	const	packs = apart ? going.slice().sort(function(a, b) { return (b.w * b.h - a.w * a.h); }).map(function(item) { return ([item]); }) : box ? [going] : [];
+	const	way = packs.length === 1 ? way_of(packs[0]) : null;
+
+	if (packs.length === 1 && (!way || way === "full"))
+	{
+		toast(t(way ? 1698 : 1681), "error");
+		return ;
+	}
+
+	if (!packs.length && list.every(function(item, at) { return (item === map.items[at]); }))
+		return ;
+
+	change(
+		function()
+		{
+			map.items = list;
+			packs.forEach(
+				function(pack)
+				{
+					const	go = way || way_of(pack);
+
+					if (!go || go === "full")
+						return ;
+
+					go.all.forEach(
+						function(item)
+						{
+							item.x += go.dx;
+							item.y += go.dy;
+							item_moved(item, go.dx, go.dy);
+						}
+					);
+					go.pivots.forEach(function(one) { one.link.points[one.index] = [one.x + go.dx, one.y + go.dy]; });
+				}
+			);
+		}
+	);
+	select_exact(drag.picked, false);
+}
+
 /* LETS IT GO THERE */
 function
 	layer_drop(drag)
@@ -750,15 +1079,15 @@ function
 	const	moving = map.items.filter(function(item) { return (drag.ids.indexOf(item.id) >= 0); });
 	const	rest = map.items.filter(function(item) { return (drag.ids.indexOf(item.id) < 0); });
 	const	left = function(row) { return (row.ids.filter(function(id) { return (drag.ids.indexOf(id) < 0); })); };
-	const	same = function(row) { return (target.rooms ? row.kind === "room" : row.kind !== "room" && (row.group || null) === target.group && (row.room || null) === target.room && left(row).length > 0); };
+	const	same = function(row) { return (row.kind !== "room" && (row.group || null) === target.group && (row.room || null) === target.room && left(row).length > 0); };
 	const	places = function(row) { return (left(row).map(function(id) { return (rest.findIndex(function(item) { return (item.id === id); })); })); };
 
 	if (!target || !moving.length)
 		return ;
 
 	/* THE LIST IS TOP FIRST, THE FILE BOTTOM FIRST: ABOVE A ROW IS AFTER IT IN THE FILE */
-	const	below = rows.slice(target.at).find(function(row) { return (same(row) && !(target.rooms && drag.ids.indexOf(row.key) >= 0)); });
-	const	above = rows.slice(0, target.at).reverse().find(function(row) { return (same(row) && !(target.rooms && drag.ids.indexOf(row.key) >= 0)); });
+	const	below = rows.slice(target.at).find(same);
+	const	above = rows.slice(0, target.at).reverse().find(same);
 
 	/* A SHUT GROUP OR FRAME SHOWS NO ROWS TO STAND BETWEEN: ON TOP OF WHAT IS IN IT */
 	const	held = rest.map(function(item, at) { return (target.group ? item.group === target.group ? at : -1 : target.room && item.kind !== "room" && (layer_holder(map, item) || {}).id === target.room ? at : -1); });
@@ -767,15 +1096,15 @@ function
 	const	list = rest.slice(0, spot).concat(moving, rest.slice(spot));
 	const	kept = layer_whole_groups(map, drag.ids);
 	const	room = target.room ? map.items.find(function(item) { return (item.id === target.room); }) : null;
-	const	going = target.rooms ? [] : moving.filter(function(item) { const holder = layer_holder(map, item); return ((holder ? holder.id : null) !== target.room); });
+	const	going = moving.filter(function(item) { const holder = layer_holder(map, item); return ((holder ? holder.id : null) !== target.room); });
 	const	box = going.length ? bounds_of(going) : null;
 	const	place = box ? room ? layer_place_in(map, box, room, drag.ids) : layer_place_out(map, box, drag.ids) : null;
 	const	named = target.group ? rest.find(function(item) { return (item.group === target.group && item.group_name); }) : null;
-	const	regroup = !target.rooms && moving.some(function(item) { return (kept.indexOf(item.group) < 0 && (item.group || null) !== target.group); });
+	const	regroup = moving.some(function(item) { return (kept.indexOf(item.group) < 0 && (item.group || null) !== target.group); });
 
-	if (box && !place)
+	if (box && (!place || place === "full"))
 	{
-		toast(t(1681), "error");
+		toast(t(place ? 1698 : 1681), "error");
 		return ;
 	}
 
@@ -786,9 +1115,6 @@ function
 		function()
 		{
 			map.items = list;
-
-			if (target.rooms)
-				return ;
 
 			if (place)
 				going.forEach(
@@ -958,8 +1284,10 @@ function
 				ghost.appendChild(node.querySelector(".layer_icon").cloneNode(true));
 				ghost.appendChild(el("span", null, node.querySelector(".layer_name").textContent));
 
-				if (drag.ids.length > 1)
-					ghost.appendChild(el("b", null, String(drag.ids.length)));
+				const	count = (drag.picked || drag.ids).length;
+
+				if (count > 1)
+					ghost.appendChild(el("b", null, String(count)));
 
 				document.body.appendChild(ghost);
 				LAYERS.drag = drag;
@@ -985,7 +1313,9 @@ function
 
 			stop();
 
-			if (drag)
+			if (drag && drag.target && drag.kind === "room")
+				layer_drop_frames(drag);
+			else if (drag && drag.target)
 				layer_drop(drag);
 		}
 	);

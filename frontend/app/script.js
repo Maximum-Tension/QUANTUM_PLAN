@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1048,7 +1048,7 @@ function
 
 	if (ctrl && key === "x" && !app.readonly)
 	{
-		copy_selection();
+		copy_selection(true);
 		delete_selection();
 		return ;
 	}
@@ -1067,7 +1067,7 @@ function
 	if (ctrl && key === "d" && !app.readonly)
 	{
 		event.preventDefault();
-		duplicate_items(selected_items(), 24, 24);
+		duplicate_selection();
 		return ;
 	}
 
