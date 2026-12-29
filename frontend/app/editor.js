@@ -41,6 +41,7 @@ const	SVG_NS = "http://www.w3.org/2000/svg";
 
 const	SNAP_PX = 6; /* HOW NEAR (SCREEN PIXELS) AN EDGE SNAPS */
 const	HANDLE_PX = 8;
+const	JOIN_PX = 9; /* HOW NEAR A FRAME'S CORNER HAS TO COME TO THE ONE NEXT TO IT TO BE ONE WITH IT */
 const	EDGE_PX = 5; /* HOW NEAR AN EDGE OF THE SELECTION RESIZES IT (SCREEN PIXELS) */
 const	ROTATE_PX = 22; /* HOW FAR OUTSIDE A FRAME'S CORNER IT TURNS (SCREEN PIXELS) */
 const	RADIUS_MIN_PX = 12; /* WHERE A CORNER RADIUS HANDLE SITS AT LEAST, IN FROM ITS CORNER */
@@ -60,6 +61,8 @@ const	ed = {
 	link: null, /* THE SELECTED LINK'S ID */
 	hover: null,
 	lit: null, /* THE CABLE UNDER THE MOUSE */
+	shape_edit: null, /* THE FRAME WHOSE SHAPE IS BEING EDITED, */
+	shape_picked: [], /* AND WHICH OF ITS CORNERS ARE PICKED */
 	renaming: null, /* THE ITEM WHOSE NAME IS BEING TYPED ON THE MAP */
 	gesture: null,
 	cable_size: "m", /* AND THE SIZE THEY GET: "s", "m" OR "l" */
@@ -1604,10 +1607,19 @@ function
 				overlay_svg.appendChild(svg("circle", {class: "ov_mid", cx: (one.x + next.x) / 2, cy: (one.y + next.y) / 2, r: 3.5}));
 			}
 		);
+		const	joined = ed.gesture && ed.gesture.kind === "vertex" && ed.gesture.join >= 0;
+
 		points.forEach(
 			function(one, index)
 			{
-				overlay_svg.appendChild(svg("rect", {class: "ov_vertex" + (index === ed.shape_point ? " active" : ""), x: one.x - 4.5, y: one.y - 4.5, width: 9, height: 9, rx: 2}));
+				/* THE HELD CORNER IS ON ITS NEIGHBOUR: ONE SQUARE ALREADY, A RING AROUND IT */
+				if (joined && index === ed.gesture.index)
+				{
+					overlay_svg.appendChild(svg("circle", {class: "ov_join", cx: one.x, cy: one.y, r: 10}));
+					return ;
+				}
+
+				overlay_svg.appendChild(svg("rect", {class: "ov_vertex" + (ed.shape_picked.indexOf(index) >= 0 ? " active" : ""), x: one.x - 4.5, y: one.y - 4.5, width: 9, height: 9, rx: 2}));
 			}
 		);
 	}
@@ -1709,7 +1721,7 @@ function
 		}
 	}
 
-	if (gesture && gesture.kind === "marquee")
+	if (gesture && (gesture.kind === "marquee" || gesture.kind === "corners"))
 	{
 		const	x = Math.min(gesture.start.x, gesture.now.x);
 		const	y = Math.min(gesture.start.y, gesture.now.y);
@@ -1911,6 +1923,82 @@ function
 		delete item.shape;
 	else
 		item.shape = shape;
+}
+
+/* HOW FAR A POINT IS FROM A SIDE (FROM a TO b) */
+function
+	side_distance(point, a, b)
+{
+	const	x = b.x - a.x;
+	const	y = b.y - a.y;
+	const	length = x * x + y * y;
+	const	at = length ? Math.max(0, Math.min(1, ((point.x - a.x) * x + (point.y - a.y) * y) / length)) : 0;
+
+	return (Math.hypot(point.x - a.x - x * at, point.y - a.y - y * at));
+}
+
+/* PICKED CORNERS MOVED by THAT MUCH: by IS CHANGED SO THAT THE ONE NEAREST TO SOMETHING IS ON IT */
+function
+	corners_snap(gesture, by)
+{
+	const	own = gesture.points.filter(function(one, index) { return (ed.shape_picked.indexOf(index) < 0); });
+
+	["x", "y"].forEach(
+		function(axis)
+		{
+			const	other = axis === "x" ? "y" : "x";
+			var		best = null;
+
+			ed.shape_picked.forEach(
+				function(index)
+				{
+					const	one = gesture.points[index];
+
+					if (!one)
+						return ;
+
+					const	found = axis_snap(one[axis] + by[axis], axis, [gesture.item.id], one[other] + by[other], own);
+					const	far = Math.abs(found.v - one[axis] - by[axis]);
+
+					if (found.guide && (!best || far < best.far))
+						best = {far: far, by: found.v - one[axis], guide: found.guide};
+				}
+			);
+
+			if (best)
+			{
+				by[axis] = best.by;
+				gesture.guides.push(best.guide);
+			}
+		}
+	);
+}
+
+/*
+** THE NEIGHBOUR A HELD CORNER IS OVER, TO BECOME ONE WITH IT: ITS INDEX, OR -1. A CORNER THAT
+** STARTED CLOSE TO IT HAS TO COME CLOSER, OR GO AWAY FIRST: A CLICK IS NOT A JOIN.
+*/
+function
+	corner_join(gesture, world)
+{
+	const	n = gesture.points.length;
+	const	at = to_screen(world);
+	const	was = to_screen(gesture.points[gesture.index]);
+	const	near = [(gesture.index + n - 1) % n, (gesture.index + 1) % n].map(
+		function(index)
+		{
+			const	one = to_screen(gesture.points[index]);
+			const	far = Math.hypot(one.x - at.x, one.y - at.y);
+			const	first = Math.hypot(one.x - was.x, one.y - was.y);
+
+			if (far > JOIN_PX)
+				gesture.left[index] = true;
+
+			return ({index: index, far: far, reach: first > JOIN_PX || gesture.left[index] ? JOIN_PX : first * .6});
+		}
+	).filter(function(one) { return (one.far <= one.reach); }).sort(function(a, b) { return (a.far - b.far); });
+
+	return (n > 3 && near.length ? near[0].index : -1);
 }
 
 /*
@@ -2244,19 +2332,40 @@ function
 {
 	const	item = ed.shape_edit ? item_of(ed.shape_edit) : null;
 	const	points = item ? frame_points_world(item) : [];
+	const	left = points.filter(function(one, index) { return (ed.shape_picked.indexOf(index) < 0); });
 
-	if (!item || ed.shape_point < 0 || points.length <= 3)
+	if (!item || left.length === points.length || left.length < 3)
 		return ;
+
+	change(function() { frame_set_world_points(item, left); });
+	ed.shape_picked = [];
+	overlay_draw();
+}
+
+/* THE ARROW KEYS MOVE THE PICKED CORNERS. false: NONE IS PICKED, THE FRAME MOVES */
+function
+	shape_points_nudge(dx, dy)
+{
+	const	item = ed.shape_edit ? item_of(ed.shape_edit) : null;
+
+	if (!item || !ed.shape_picked.length)
+		return (false);
 
 	change(
 		function()
 		{
-			points.splice(ed.shape_point, 1);
-			frame_set_world_points(item, points);
+			frame_set_world_points(
+				item,
+				frame_points_world(item).map(
+					function(one, index)
+					{
+						return (ed.shape_picked.indexOf(index) < 0 ? one : {x: one.x + dx, y: one.y + dy});
+					}
+				)
+			);
 		}
 	);
-	ed.shape_point = -1;
-	overlay_draw();
+	return (true);
 }
 
 /* LEAVES OR ENTERS A FRAME'S SHAPE EDITING (ITS CORNERS, LIKE A FIGMA VECTOR) */
@@ -2264,7 +2373,7 @@ function
 	shape_edit(item)
 {
 	ed.shape_edit = item && item.kind === "room" && !item.locked && !app.readonly ? item.id : null;
-	ed.shape_point = -1;
+	ed.shape_picked = [];
 	overlay_draw();
 }
 
@@ -2659,12 +2768,15 @@ function
 /*
 ** DELETES THE SELECTION FROM THE MAP. AN OBJECT THAT STANDS ON NO OTHER MAP
 ** IS DELETED FROM THE PROJECT TOO (WITH WHAT IS INSIDE IT), AFTER ASKING.
+** A FRAME TAKES ALL THAT IS IN IT ALONG, LOCKED OR NOT, AS WHEN IT IS MOVED;
+** alone === true: ONLY WHAT IS PICKED, SO A FRAME GOES AND LEAVES THEM THERE.
 */
 async function
-	delete_selection()
+	delete_selection(alone)
 {
 	const	map = current_map();
-	const	items = selected_items().filter(function(item) { return (!item.locked); }); /* LOCKED ONES STAY */
+	const	picked = selected_items().filter(function(item) { return (!item.locked); }); /* LOCKED ONES STAY */
+	const	items = alone === true ? picked : with_contents(picked);
 
 	if (ed.link)
 	{
@@ -2720,6 +2832,9 @@ async function
 	);
 	ed.selection = [];
 	selection_changed();
+
+	if (items.length > picked.length)
+		toast(t(1700, items.length - picked.length));
 }
 
 /*
@@ -2855,10 +2970,10 @@ function
 
 /* CTRL + C: THE SELECTION, WITH ALL THAT STANDS IN ITS FRAMES. alone (CTRL + X): NOT, IT IS NOT TAKEN AWAY EITHER */
 function
-	copy_selection(alone)
+	copy_selection()
 {
 	const	picked = selected_items();
-	const	items = alone || !picked.length ? picked : with_contents(picked);
+	const	items = picked.length ? with_contents(picked) : picked;
 	const	map = current_map();
 
 	if (!items.length)
@@ -3174,15 +3289,26 @@ function
 	{
 		const	editing = item_of(ed.shape_edit);
 		const	points = frame_points_world(editing).map(to_screen);
-		const	corner = points.findIndex(function(one) { return (Math.hypot(one.x - point.x, one.y - point.y) <= 7); });
+		const	far = points.map(function(one) { return (Math.hypot(one.x - point.x, one.y - point.y)); });
+		const	corner = far.indexOf(Math.min.apply(null, far)); /* THE NEAREST: TWO CAN BE CLOSE TOGETHER */
 
-		if (corner >= 0)
+		if (far[corner] <= 7)
 			return ({kind: "vertex", item: editing, index: corner});
 
 		const	middle = points.findIndex(function(one, index) { const next = points[(index + 1) % points.length]; return (Math.hypot((one.x + next.x) / 2 - point.x, (one.y + next.y) / 2 - point.y) <= 6); });
 
 		if (middle >= 0)
 			return ({kind: "vertex_add", item: editing, index: middle});
+
+		const	side = points.findIndex(function(one, index) { return (side_distance(point, one, points[(index + 1) % points.length]) <= 5); });
+
+		if (side >= 0)
+		{
+			const	a = points[side];
+			const	b = points[(side + 1) % points.length];
+
+			return ({kind: "vertex_side", item: editing, index: side, angle: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI});
+		}
 	}
 
 	/* A LINE: ITS TWO ENDS */
@@ -3890,15 +4016,24 @@ function
 		return ;
 	}
 
-	/* A FRAME'S SHAPE: DRAG A CORNER; A SIDE'S MIDDLE MAKES A NEW ONE THERE */
-	if ((hit.kind === "vertex" || hit.kind === "vertex_add") && !app.readonly)
+	/*
+	** A FRAME'S SHAPE: DRAG A CORNER; A SIDE'S MIDDLE MAKES A NEW ONE THERE; A SIDE TAKES
+	** ITS TWO CORNERS. ALL THE PICKED ONES GO ALONG. SHIFT OR CTRL + CLICK: ONE MORE, OR ONE
+	** LESS (WHEN IT IS LET GO WITHOUT A DRAG).
+	*/
+	if ((hit.kind === "vertex" || hit.kind === "vertex_add" || hit.kind === "vertex_side") && !app.readonly)
 	{
+		const	more = event.shiftKey || event.ctrlKey;
 		var		index = hit.index;
+		var		mine = [index];
 
-		history_keep();
+		if (hit.kind === "vertex_side")
+			mine.push((index + 1) % frame_shape(hit.item).length);
 
 		if (hit.kind === "vertex_add")
 		{
+			history_keep();
+
 			const	points = frame_points_world(hit.item);
 			const	a = points[index];
 			const	b = points[(index + 1) % points.length];
@@ -3906,27 +4041,41 @@ function
 			points.splice(index + 1, 0, {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
 			frame_set_world_points(hit.item, points);
 			index += 1;
+			mine = [index];
+			ed.shape_picked = [];
 		}
 
-		ed.shape_point = index;
-		ed.gesture = {kind: "vertex", item: hit.item, index: index, points: frame_points_world(hit.item)};
+		const	had = mine.every(function(one) { return (ed.shape_picked.indexOf(one) >= 0); });
+
+		if (!had)
+			ed.shape_picked = (more ? ed.shape_picked.filter(function(one) { return (mine.indexOf(one) < 0); }) : []).concat(mine);
+
+		ed.gesture = {
+			kind: "vertex",
+			item: hit.item,
+			index: index,
+			points: frame_points_world(hit.item),
+			start: point,
+			from: to_world(point),
+			mine: mine,
+			had: had,
+			more: more,
+			join: -1,
+			left: {},
+			kept: hit.kind === "vertex_add"
+		};
 		map_draw_items([hit.item]);
 		overlay_draw();
 		return ;
 	}
 
-	/* A CLICK AWAY FROM THE FRAME LEAVES ITS SHAPE EDITING */
+	/* A DRAG ANYWHERE ELSE PICKS THE CORNERS IN ITS BOX; A CLICK AWAY FROM THE FRAME LEAVES ITS SHAPE EDITING */
 	if (ed.shape_edit)
 	{
-		const	editing = item_of(ed.shape_edit);
+		const	base = event.shiftKey || event.ctrlKey ? ed.shape_picked.slice() : [];
 
-		if (!(hit.kind === "item" && hit.item === editing))
-		{
-			shape_edit(null);
-			return ;
-		}
-
-		ed.shape_point = -1;
+		ed.gesture = {kind: "corners", start: point, now: point, base: base, away: !(hit.kind === "item" && hit.item === item_of(ed.shape_edit))};
+		ed.shape_picked = base.slice();
 		overlay_draw();
 		return ;
 	}
@@ -4169,6 +4318,8 @@ function
 			viewport.style.cursor = "move";
 		else if (hit.kind === "vertex_add")
 			viewport.style.cursor = cursor_css("vector_plus", null, "copy");
+		else if (hit.kind === "vertex_side")
+			viewport.style.cursor = cursor_css("resize", hit.angle + 90, Math.abs(Math.sin(hit.angle * Math.PI / 180)) > .7 ? "ew-resize" : "ns-resize");
 		else if (hit.kind === "pivot")
 			viewport.style.cursor = "move";
 		else if (hit.label && ed.tool === "move" && !ed.space)
@@ -4401,11 +4552,50 @@ function
 	if (gesture.kind === "vertex")
 	{
 		const	points = gesture.points.map(function(one) { return ({x: one.x, y: one.y}); });
+		const	picked = ed.shape_picked;
 		var		at = {x: world.x, y: world.y};
+
+		/* A CLICK IS NOT A DRAG */
+		if (!gesture.kept)
+		{
+			if (Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) < 2)
+				return ;
+
+			history_keep();
+			gesture.kept = true;
+		}
 
 		gesture.guides = [];
 
-		if (event.shiftKey)
+		/* SEVERAL: ALL BY THE SAME, AND WHICHEVER OF THEM IS NEAR SOMETHING SNAPS */
+		if (picked.length > 1)
+		{
+			const	first = gesture.points[gesture.index];
+			const	to = {x: first.x + world.x - gesture.from.x, y: first.y + world.y - gesture.from.y};
+			const	straight = event.shiftKey ? angle_lock(first, to) : to;
+			const	by = {x: straight.x - first.x, y: straight.y - first.y};
+
+			if (!event.shiftKey && !event.ctrlKey)
+				corners_snap(gesture, by);
+
+			picked.forEach(
+				function(index)
+				{
+					if (points[index])
+						points[index] = {x: Math.round((points[index].x + by.x) * 10) / 10, y: Math.round((points[index].y + by.y) * 10) / 10};
+				}
+			);
+			frame_set_world_points(gesture.item, points);
+			map_draw_items([gesture.item]);
+			return ;
+		}
+
+		gesture.join = event.ctrlKey ? -1 : corner_join(gesture, world);
+
+		/* OVER THE CORNER NEXT TO IT: ON IT, AND ONE WITH IT WHEN IT IS LET GO */
+		if (gesture.join >= 0)
+			at = gesture.points[gesture.join];
+		else if (event.shiftKey)
 			at = angle_lock(gesture.points[gesture.index], at);
 		else if (!event.ctrlKey)
 		{
@@ -4552,6 +4742,27 @@ function
 		item.x = x;
 		item.y = y;
 		map_draw_items([item]);
+		return ;
+	}
+
+	/* A BOX DRAWN WHILE A FRAME'S SHAPE IS EDITED: THE CORNERS IN IT ARE PICKED */
+	if (gesture.kind === "corners" && item_of(ed.shape_edit))
+	{
+		gesture.now = point;
+		gesture.dragged = gesture.dragged || Math.hypot(point.x - gesture.start.x, point.y - gesture.start.y) >= 3;
+		ed.shape_picked = gesture.base.slice();
+		frame_points_world(item_of(ed.shape_edit)).map(to_screen).forEach(
+			function(one, index)
+			{
+				if (
+					ed.shape_picked.indexOf(index) < 0 &&
+					(one.x - gesture.start.x) * (one.x - point.x) <= 0 &&
+					(one.y - gesture.start.y) * (one.y - point.y) <= 0
+				)
+					ed.shape_picked.push(index);
+			}
+		);
+		overlay_draw();
 		return ;
 	}
 
@@ -4713,6 +4924,33 @@ function
 			link_drawing_from_point(gesture.found);
 		else
 			select_link(gesture.link.id);
+
+		return ;
+	}
+
+	/* DROPPED ON THE CORNER NEXT TO IT: THE TWO ARE ONE */
+	if (gesture.kind === "vertex" && gesture.join >= 0)
+	{
+		frame_set_world_points(gesture.item, gesture.points.filter(function(one, index) { return (index !== gesture.index); }));
+		ed.shape_picked = [gesture.join - (gesture.join > gesture.index ? 1 : 0)];
+	}
+
+	/* A CLICK ON ONE THAT WAS PICKED: ONLY IT, OR WITH SHIFT OR CTRL IT IS LET GO */
+	if (gesture.kind === "vertex" && !gesture.kept)
+	{
+		if (gesture.had)
+			ed.shape_picked = gesture.more ? ed.shape_picked.filter(function(one) { return (gesture.mine.indexOf(one) < 0); }) : gesture.mine;
+
+		overlay_draw();
+		return ;
+	}
+
+	if (gesture.kind === "corners")
+	{
+		if (gesture.away && !gesture.dragged)
+			shape_edit(null);
+		else
+			overlay_draw();
 
 		return ;
 	}
@@ -4986,6 +5224,11 @@ function
 		items.push({label: t(139), icon: "layers", keys: "Ctrl ]", run: function() { order_selection(true); }});
 		items.push({label: t(146), icon: "layers", keys: "Ctrl [", run: function() { order_selection(false); }});
 		items.push("-");
+
+		/* WHAT IS IN A FRAME GOES WITH IT: OR ONLY THE FRAME */
+		if (with_contents(selected_items()).length > selected_items().length)
+			items.push({label: t(1699), icon: "room", danger: true, keys: "Alt Del", run: function() { delete_selection(true); }});
+
 		items.push({label: t(136), icon: "trash", danger: true, keys: "Del", run: delete_selection});
 		menu_open(event.clientX, event.clientY, items);
 		return ;

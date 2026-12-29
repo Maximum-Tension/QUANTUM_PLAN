@@ -2,6 +2,7 @@
  <metadata id="qp_type"><![CDATA[
 {
  "id": "server",
+ "step": 1,
  "name": {"en": "Server", "tr": "Sunucu"},
  "category": "servers",
  "placeable": true,
@@ -15,6 +16,7 @@
   {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
   {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
   {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "units", "label": {"en": "Height in a rack (U)", "tr": "Kabindeki yüksekliği (U)"}, "type": "number", "since": 1},
   {"key": "os", "label": {"en": "Operating system", "tr": "İşletim sistemi"}, "type": "text"},
   {"key": "via", "label": {"en": "Reach through (INWAY)", "tr": "Üzerinden bağlan (INWAY)"}, "type": "text", "hint": {"en": "A PC of that factory, e.g. its Tailscale address", "tr": "O fabrikanın bir PC'si, ör. Tailscale adresi"}},
   {"key": "login", "label": {"en": "Admin login", "tr": "Yönetici girişi"}, "type": "secret"},
@@ -22,7 +24,8 @@
   {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true},
   {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
  ],
- "children": ["cpu", "ram", "mainboard", "disk", "optical_drive", "card_reader", "floppy_drive", "gpu", "network_card", "monitor", "keyboard", "mouse", "software", "service", "share"],
+ "children": ["cpu", "ram", "mainboard", "psu", "disk", "optical_drive", "card_reader", "floppy_drive", "gpu", "network_card", "monitor", "keyboard", "mouse", "software", "service", "share"],
+ "children_since": {"psu": 1},
  "actions": [
   {"id": "inway", "label": {"en": "Connect (INWAY)", "tr": "Bağlan (INWAY)"}, "run": "inway", "target": "{hostname|ip}", "icon": "inway"},
   {"id": "rdp", "label": {"en": "Remote Desktop", "tr": "Uzak Masaüstü"}, "run": "rdp", "target": "{ip|hostname}", "icon": "rdp"},

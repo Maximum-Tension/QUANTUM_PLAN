@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -1266,6 +1266,15 @@ function
 			const	meta = JSON.parse(JSON.stringify(type.meta));
 
 			built.fields.forEach(function(field, at) { type_field_renew(meta, built, field, at, step); });
+
+			/* WHAT CAN GO INSIDE IT SINCE THEN */
+			Object.keys(built.children_since || {}).forEach(
+				function(child)
+				{
+					if (built.children_since[child] > step && Array.isArray(meta.children) && meta.children.indexOf(child) < 0)
+						meta.children.push(child);
+				}
+			);
 			meta.step = built.step;
 			types[id] = type_text(meta, {view: type.view, inner: type.inner});
 		}
@@ -1673,6 +1682,114 @@ function
 	);
 }
 
+/* INTO ANOTHER OBJECT (AN ID), OR OUT OF IT (null). ITS PLACE IN A RACK WAS THE OLD ONE'S */
+function
+	object_put_in(object, parent)
+{
+	if (object.parent !== parent)
+		delete object.place;
+
+	object.parent = parent;
+}
+
+/* ****************************** THE RACK ****************************** */
+
+/*
+** A RACK CABINET IS fields.units HIGH (1 U = 44.45 MM). WHAT IS IN IT HAS object.place, ITS
+** LOWEST U (1 IS AT THE BOTTOM, AS THE NUMBERS ON THE CABINET), AND ITS OWN fields.units.
+*/
+const	RACK_UNITS = 12; /* UNTIL ITS HEIGHT IS GIVEN */
+const	RACK_MOST = 60;
+const	RACK_HIGH = {server: 2, storage: 2, ups: 2}; /* THE USUAL HEIGHT; ANYTHING ELSE 1 */
+
+function
+	rack_is(object)
+{
+	return (!!object && type_root(object.type) === "rack");
+}
+
+/* HOW MANY U A THING IN A RACK TAKES */
+function
+	rack_high(object)
+{
+	return (clamp(Math.round(Number(object.fields.units)) || RACK_HIGH[type_root(object.type)] || 1, 1, RACK_MOST));
+}
+
+/*
+** WHO IS WHERE: {units, given, free, at: {ID: LOWEST U}, cells: [U] = OBJECT}. A SECOND ONE IN
+** THE SAME PLACE HAS NONE. IT IS AS HIGH AS WHAT IS IN IT NEEDS, WHATEVER ITS FIELD SAYS.
+*/
+function
+	rack_layout(rack)
+{
+	const	given = clamp(Math.round(Number(rack.fields.units)) || 0, 0, RACK_MOST);
+	const	out = {units: given || RACK_UNITS, given: given, free: 0, at: {}, cells: []};
+
+	object_children(rack.id).forEach(
+		function(child)
+		{
+			const	place = Math.round(Number(child.place)) || 0;
+			const	high = rack_high(child);
+
+			if (place < 1 || place + high - 1 > RACK_MOST || !rack_fits(out, place, high, null))
+				return ;
+
+			for (var u = place; u < place + high; u++)
+				out.cells[u] = child;
+
+			out.at[child.id] = place;
+			out.units = Math.max(out.units, place + high - 1);
+		}
+	);
+
+	for (var u = 1; u <= out.units; u++)
+		out.free += out.cells[u] ? 0 : 1;
+
+	return (out);
+}
+
+/* NOTHING ELSE IS IN THOSE U (except: IT MAY BE THERE ITSELF) */
+function
+	rack_fits(layout, place, high, except)
+{
+	for (var u = place; u < place + high; u++)
+		if (layout.cells[u] && layout.cells[u] !== except)
+			return (false);
+
+	return (place >= 1);
+}
+
+/* "U 7", "U 7-8": WHERE A THING IS IN ITS RACK. "": IT IS IN NONE, OR HAS NO PLACE */
+function
+	rack_place_text(object)
+{
+	const	rack = object_of(object.parent);
+	const	place = rack_is(rack) && object.place ? rack_layout(rack).at[object.id] : 0;
+	const	high = place ? rack_high(object) : 0;
+
+	return (place ? "U " + place + (high > 1 ? "-" + (place + high - 1) : "") : "");
+}
+
+/* THE HIGHEST FREE PLACE FOR SOMETHING THAT HIGH. 0: NONE */
+function
+	rack_spot(layout, high)
+{
+	for (var place = layout.units - high + 1; place >= 1; place--)
+		if (rack_fits(layout, place, high, null))
+			return (place);
+
+	return (0);
+}
+
+/* 1 = THAT KIND OF THING GOES INTO THIS OBJECT */
+function
+	object_takes(parent, object)
+{
+	const	meta = type_of(parent.type).meta;
+
+	return (!!meta.group || meta.children.indexOf(object.type) >= 0 || meta.children.indexOf(type_root(object.type)) >= 0);
+}
+
 /* THE NAME TO SHOW: ITS OWN NAME, OR ITS HOSTNAME, OR ITS TYPE */
 function
 	object_label(object)
@@ -1706,14 +1823,20 @@ function
 	);
 }
 
-/* DELETES AN OBJECT, WHAT IS INSIDE IT, AND ITS PLACES AND LINKS ON MAPS */
+/*
+** DELETES AN OBJECT, WHAT IS INSIDE IT, AND ITS PLACES AND LINKS ON MAPS. WHAT
+** STANDS ON A MAP ITSELF (A SWITCH IN A RACK) STAYS THERE.
+*/
 function
 	object_delete(id)
 {
 	object_children(id).forEach(
 		function(child)
 		{
-			object_delete(child.id);
+			if (object_maps(child.id).length)
+				object_put_in(child, null);
+			else
+				object_delete(child.id);
 		}
 	);
 	app.doc.maps.forEach(

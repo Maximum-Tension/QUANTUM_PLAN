@@ -2851,6 +2851,231 @@ svg.plug
 	justify-content: center;
 }
 
+/* A RACK CABINET FROM THE FRONT: ITS U NUMBERS, WHAT IS IN THEM, THE FREE ONES */
+.rack_head
+{
+	          gap: 8px;
+	        color: var(--muted);
+	      display: flex;
+	    font-size: 12px;
+	  align-items: center;
+	margin-bottom: 8px;
+}
+
+.rack_head .input
+{
+	  width: 64px;
+	padding: 4px 8px;
+}
+
+.rack_head small
+{
+	  font-size: 12px;
+	margin-left: auto;
+}
+
+.rack
+{
+	               border: 2px solid var(--line_hi);
+	              display: grid;
+	              padding: 6px 8px 6px 2px;
+	              row-gap: 2px;
+	           background: rgba(var(--ink), 0.03);
+	        border-radius: 8px;
+	       grid-auto-rows: 26px;
+	grid-template-columns: 24px minmax(0, 1fr);
+}
+
+.rack_u
+{
+	               color: var(--faint);
+	           font-size: 10.5px;
+	          text-align: center;
+	         line-height: 26px;
+	         grid-column: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.rack_free
+{
+	          color: transparent;
+	         border: 1px dashed var(--line);
+	        display: flex;
+	    grid-column: 2;
+	    align-items: center;
+	  border-radius: 5px;
+	justify-content: center;
+}
+
+.rack_free svg
+{
+	 width: 13px;
+	height: 13px;
+}
+
+.rack_free[title]
+{
+	cursor: pointer;
+}
+
+.rack_free[title]:hover
+{
+	       color: var(--muted);
+	  background: rgba(var(--ink), 0.05);
+	border-color: var(--line_hi);
+}
+
+.rack_unit
+{
+	          gap: 8px;
+	        color: var(--icon);
+	       cursor: grab;
+	       border: 1px solid var(--line_hi);
+	      display: flex;
+	      padding: 0 8px;
+	     overflow: hidden;
+	    min-width: 0;
+	   background: rgba(var(--ink), 0.08);
+	  align-items: center;
+	  grid-column: 2;
+	  user-select: none;
+	border-radius: 5px;
+}
+
+.rack_unit:hover
+{
+	background: rgba(var(--ink), 0.13);
+}
+
+.rack_unit.picked,
+.rack_unit.picked:hover
+{
+	  background: var(--accent_dim);
+	border-color: var(--accent);
+}
+
+.rack_unit.dragged,
+.tile.dragged
+{
+	opacity: .4;
+}
+
+.rack_unit > svg:first-child
+{
+	  flex: none;
+	 width: 18px;
+	height: 18px;
+}
+
+.rack_unit.tall > svg:first-child
+{
+	 width: 26px;
+	height: 26px;
+}
+
+.rack_text
+{
+	        gap: 8px;
+	       flex: 1;
+	    display: flex;
+	  min-width: 0;
+	align-items: baseline;
+}
+
+.rack_unit.tall .rack_text
+{
+	           gap: 1px;
+	flex-direction: column;
+}
+
+.rack_text b,
+.rack_text small
+{
+	     overflow: hidden;
+	    max-width: 100%;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.rack_text b
+{
+	       flex: none;
+	      color: var(--text);
+	  font-size: 12px;
+	  max-width: 100%;
+	font-weight: 500;
+}
+
+.rack_text small
+{
+	    color: var(--faint);
+	font-size: 11px;
+	min-width: 0;
+}
+
+/* THE FRONT OF ONE: SOCKETS, DISK BAYS, WHAT STANDS ON A SHELF */
+.rack_face
+{
+	   flex: none;
+	  color: var(--muted);
+	opacity: .9;
+}
+
+svg.rack_face
+{
+	        fill: none;
+	      stroke: currentColor;
+	stroke-width: .8;
+}
+
+.rack_face .lit
+{
+	  fill: var(--accent);
+	stroke: var(--accent);
+}
+
+span.rack_face
+{
+	    gap: 4px;
+	display: flex;
+}
+
+span.rack_face svg
+{
+	 width: 18px;
+	height: 18px;
+}
+
+/* WHERE A DRAGGED ONE WOULD GO */
+.rack_mark
+{
+	        border: 2px solid var(--accent);
+	    background: var(--accent_dim);
+	   grid-column: 2;
+	 border-radius: 5px;
+	pointer-events: none;
+}
+
+.rack_mark.bad
+{
+	  background: rgba(255, 80, 80, 0.16);
+	border-color: var(--danger);
+}
+
+.rack_ghost
+{
+	         color: var(--text);
+	        border: 1px solid var(--line_hi);
+	       padding: 4px 10px;
+	       z-index: 9999;
+	      position: fixed;
+	     font-size: 12px;
+	    background: var(--pop);
+	   white-space: nowrap;
+	 border-radius: 8px;
+	pointer-events: none;
+}
+
 .stat_row
 {
 	            gap: 6px;
@@ -6118,6 +6343,14 @@ html[data-theme="light"] .settings_layer
 {
 	        fill: var(--blue);
 	fill-opacity: .55;
+}
+
+/* THE HELD CORNER IS ON THE ONE NEXT TO IT: LET GO AND THEY ARE ONE */
+.overlay .ov_join
+{
+	        fill: none;
+	      stroke: var(--blue);
+	stroke-width: 1.6;
 }
 
 /* A LOCKED ITEM: NO HOVER, AND A LOCK IN THE LAYERS LIST */

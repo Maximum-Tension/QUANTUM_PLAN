@@ -2,6 +2,7 @@
  <metadata id="qp_type"><![CDATA[
 {
  "id": "patch_panel",
+ "step": 1,
  "name": {"en": "Patch panel", "tr": "Patch panel"},
  "category": "furniture",
  "placeable": true,
@@ -9,6 +10,7 @@
  "dblclick": "window",
  "fields": [
   {"key": "port_count", "label": {"en": "Ports", "tr": "Port sayısı"}, "type": "number"},
+  {"key": "units", "label": {"en": "Height in a rack (U)", "tr": "Kabindeki yüksekliği (U)"}, "type": "number", "since": 1},
   {"key": "labels", "label": {"en": "Port labels", "tr": "Port etiketleri"}, "type": "textarea"}
  ],
  "children": [],

@@ -978,6 +978,9 @@ function
 	if (parent)
 		row.inside = object_label(parent) + " (" + parent.id + ")";
 
+	if (rack_place_text(object))
+		row.rack_unit = rack_place_text(object);
+
 	if (maps.length)
 		row.maps = maps.map(function(map) { return (map.name); });
 
@@ -1464,7 +1467,7 @@ function
 {
 	if (text === "" || text === null)
 	{
-		object.parent = null;
+		object_put_in(object, null);
 		return ;
 	}
 
@@ -1483,7 +1486,36 @@ function
 	if (!meta.group && meta.children.indexOf(object.type) < 0 && meta.children.indexOf(type_root(object.type)) < 0)
 		agent_fail("A " + object.type + " does not go inside a " + parent.type + ". What does: " + (meta.children.join(", ") || "nothing"));
 
-	object.parent = parent.id;
+	object_put_in(object, parent.id);
+
+	/* IN A RACK: THE HIGHEST FREE PLACE, UNTIL rack_unit SAYS WHICH */
+	if (rack_is(parent) && !object.place)
+		rack_put(rack_layout(parent), object, 0);
+}
+
+/* WHICH U OF ITS RACK: THE LOWEST IT TAKES */
+function
+	agent_rack_unit(object, value)
+{
+	const	rack = object_of(object.parent);
+	const	place = Math.round(Number(value));
+	const	high = rack_high(object);
+
+	if (!rack_is(rack))
+		agent_fail(object_label(object) + " is not in a rack cabinet: say which one with \"inside\".");
+
+	delete object.place;
+
+	const	layout = rack_layout(rack);
+
+	for (var u = place; u < place + high; u++)
+		if (layout.cells[u])
+			agent_fail("U " + u + " of " + object_label(rack) + " is taken by " + object_label(layout.cells[u]) + ".");
+
+	if (!(place >= 1) || place + high - 1 > layout.units)
+		agent_fail(object_label(rack) + " has U 1 (the bottom) to " + layout.units + ", and " + object_label(object) + " is " + high + " U high.");
+
+	object.place = place;
 }
 
 /* A PLACE NOTHING STANDS ON: IN A FRAME (IT GROWS WHEN IT IS FULL), ELSE UNDER WHAT IS ON THE MAP */
@@ -1699,6 +1731,9 @@ const	AGENT_OPS = {
 		if (op.inside)
 			agent_inside(object, op.inside, state);
 
+		if (typeof(op.rack_unit) !== "undefined")
+			agent_rack_unit(object, op.rack_unit);
+
 		if (!op.inside || op.map || op.frame || typeof(op.x) === "number")
 			agent_put(object, op, state);
 
@@ -1736,6 +1771,9 @@ const	AGENT_OPS = {
 
 		if (typeof(op.inside) !== "undefined")
 			agent_inside(object, op.inside, state);
+
+		if (typeof(op.rack_unit) !== "undefined")
+			agent_rack_unit(object, op.rack_unit);
 
 		state.objects[object.id] = true;
 	},

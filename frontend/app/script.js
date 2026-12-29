@@ -1048,7 +1048,7 @@ function
 
 	if (ctrl && key === "x" && !app.readonly)
 	{
-		copy_selection(true);
+		copy_selection();
 		delete_selection();
 		return ;
 	}
@@ -1103,7 +1103,7 @@ function
 		return ;
 	}
 
-	/* A FRAME'S SHAPE BEING EDITED: DELETE TAKES ITS PICKED CORNER, ENTER IS DONE */
+	/* A FRAME'S SHAPE BEING EDITED: DELETE TAKES ITS PICKED CORNERS, ENTER IS DONE */
 	if (ed.shape_edit && !typing(event) && app.view === "map")
 	{
 		if (key === "Delete" || key === "Backspace")
@@ -1137,7 +1137,7 @@ function
 
 	if ((key === "Delete" || key === "Backspace") && !app.readonly)
 	{
-		delete_selection();
+		delete_selection(event.altKey);
 		return ;
 	}
 
@@ -1145,11 +1145,14 @@ function
 	{
 		const	step = event.shiftKey ? 10 : 1;
 
+		const	dx = key === "ArrowLeft" ? -step : (key === "ArrowRight" ? step : 0);
+		const	dy = key === "ArrowUp" ? -step : (key === "ArrowDown" ? step : 0);
+
 		event.preventDefault();
-		nudge(
-			key === "ArrowLeft" ? -step : (key === "ArrowRight" ? step : 0),
-			key === "ArrowUp" ? -step : (key === "ArrowDown" ? step : 0)
-		);
+
+		if (!shape_points_nudge(dx, dy))
+			nudge(dx, dy);
+
 		return ;
 	}
 
@@ -1325,7 +1328,7 @@ async function
 		"mousedown",
 		function(event)
 		{
-			if (CHILD_PICK.ids.length && !event.target.closest(".tile[data-child], .menu"))
+			if (CHILD_PICK.ids.length && !event.target.closest("[data-child], .menu"))
 			{
 				CHILD_PICK.ids = [];
 				children_pick_paint();

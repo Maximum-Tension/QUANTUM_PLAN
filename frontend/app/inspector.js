@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -589,7 +589,7 @@ function
 		["inway", object.fields.hostname],
 		["list", object.fields.number || object.fields.extension],
 		["map", app.viewer ? "" : maps.map(function(map) { return (map.name); }).join(", ")],
-		["folder", parent ? t(825, object_label(parent)) : ""]
+		["folder", parent ? [t(825, object_label(parent)), rack_place_text(object)].filter(Boolean).join(" · ") : ""]
 	].forEach(
 		function(fact)
 		{
@@ -884,14 +884,14 @@ const	SOFTWARE_TYPES = ["software", "service", "share"];
 function
 	children_pick_paint()
 {
-	document.querySelectorAll(".tiles .tile[data-child]").forEach(function(tile) { tile.classList.toggle("picked", CHILD_PICK.ids.indexOf(tile.dataset.child) >= 0); });
+	document.querySelectorAll("[data-child]").forEach(function(tile) { tile.classList.toggle("picked", CHILD_PICK.ids.indexOf(tile.dataset.child) >= 0); });
 }
 
 /* DEL: THE PICKED THINGS INSIDE AN OBJECT GO. 1: THERE WERE SOME (THE KEY IS USED) */
 function
 	children_pick_delete()
 {
-	const	ids = CHILD_PICK.ids.filter(function(id) { return (object_of(id) && document.querySelector(".tile[data-child=\"" + id + "\"]")); });
+	const	ids = CHILD_PICK.ids.filter(function(id) { return (object_of(id) && document.querySelector("[data-child=\"" + id + "\"]")); });
 
 	if (!ids.length || app.readonly)
 		return (0);
@@ -906,7 +906,8 @@ function
 ** WHAT IS INSIDE AN OBJECT, AS TILES: ITS PARTS FIRST, ITS PROGRAMS UNDER
 ** THEIR OWN HEADING. A CLICK PICKS ONE (CTRL: ONE MORE, SHIFT: ALL BETWEEN),
 ** DEL DELETES WHAT IS PICKED, A DOUBLE CLICK OPENS ONE. "+" ADDS ONE OF
-** WHAT ITS TYPE ALLOWS.
+** WHAT ITS TYPE ALLOWS. A RACK IS DRAWN AS IT STANDS THERE (rack_draw): ONLY
+** WHAT HAS NO PLACE IN IT YET IS A TILE.
 */
 function
 	children_card(object, on_open)
@@ -916,7 +917,10 @@ function
 	const	box = card(t(826));
 	const	parts = children.filter(function(child) { return (SOFTWARE_TYPES.indexOf(child.type) < 0); });
 	const	programs = children.filter(function(child) { return (SOFTWARE_TYPES.indexOf(child.type) >= 0); });
-	const	order = parts.concat(programs);
+	const	rack = rack_is(object) ? rack_layout(object) : null;
+	const	loose = parts.filter(function(child) { return (!rack || !rack.at[child.id]); });
+	const	placed = parts.filter(function(child) { return (loose.indexOf(child) < 0); }).sort(function(a, b) { return (rack.at[b.id] - rack.at[a.id]); });
+	const	order = placed.concat(loose, programs);
 	var		tiles = el("div", "tiles");
 
 	if (!meta.children.length && !children.length)
@@ -959,53 +963,104 @@ function
 		children_pick_paint();
 	}
 
-	order.forEach(
+	/* WHAT THE MOUSE DOES ON ONE OF THEM, A TILE OR A PLACE IN THE RACK */
+	function
+		live(node, child)
+	{
+		node.dataset.child = child.id;
+		node.classList.toggle("picked", CHILD_PICK.ids.indexOf(child.id) >= 0);
+		node.addEventListener("click", function(event) { pick(child, event); });
+		node.addEventListener("dblclick", function() { on_open(child.id); });
+		node.addEventListener(
+			"contextmenu",
+			function(event)
+			{
+				event.preventDefault();
+
+				if (CHILD_PICK.ids.indexOf(child.id) < 0)
+					pick(child, {});
+
+				const	many = CHILD_PICK.ids.length > 1;
+
+				menu_open(
+					event.clientX,
+					event.clientY,
+					[{label: t(800), icon: "open", run: function() { on_open(child.id); }}].concat(
+						rack && !many && !app.readonly ? rack_menu(object, rack, child) : [],
+						app.readonly ? [] : ["-", {label: many ? t(1397, CHILD_PICK.ids.length) : t(828), icon: "trash", danger: true, keys: "Del", run: children_pick_delete}]
+					)
+				);
+			}
+		);
+
+		if (rack && !app.readonly)
+			rack_drag(object, rack, node, child);
+	}
+
+	/* WHAT CAN BE ADDED, AS A MENU (place: THE U IT WAS OPENED ON, 0: ANY) */
+	function
+		add_menu(event, place)
+	{
+		menu_open(
+			event.clientX,
+			event.clientY,
+			meta.children.filter(function(type_id) { return (!!app.types[type_id]); }).map(
+				function(type_id)
+				{
+					return ({
+						label: local(type_of(type_id).meta.name),
+						icon: "plus",
+						run: function()
+						{
+							change(
+								function()
+								{
+									const	child = object_new(type_id, object.id);
+
+									if (rack)
+										rack_put(rack, child, place);
+
+									object_note_history(object, "added:" + child.type);
+								}
+							);
+						}
+					});
+				}
+			).concat(rack ? ["-", {label: t(1704), icon: "search", run: function() { rack_pick(object, place); }}] : [])
+		);
+	}
+
+	if (rack)
+	{
+		box.appendChild(rack_draw(object, rack, live, add_menu));
+
+		if (loose.length)
+			box.appendChild(el("div", "tiles_head", t(1703)));
+	}
+
+	loose.concat(programs).forEach(
 		function(child, index)
 		{
-			const	tile = el("div", "tile" + (CHILD_PICK.ids.indexOf(child.id) >= 0 ? " picked" : ""));
+			const	tile = el("div", "tile");
 			const	child_meta = type_of(child.type).meta;
 			const	detail = child.fields.capacity || child.fields.model || child.fields.version || local(child_meta.name);
 
 			/* THE PROGRAMS UNDER THEIR OWN HEADING, AFTER THE PARTS */
-			if (index === parts.length && parts.length && programs.length)
+			if (index === loose.length && loose.length && programs.length)
 			{
 				box.appendChild(el("div", "tiles_head", t(1395)));
 				box.appendChild(tiles);
 				tiles = el("div", "tiles");
 				box.appendChild(el("div", "tiles_head", t(1396, programs.length)));
 			}
-			else if (index === 0 && !parts.length && programs.length)
+			else if (index === 0 && !loose.length && programs.length)
 				box.appendChild(el("div", "tiles_head", t(1396, programs.length)));
 
-			tile.dataset.child = child.id;
 			tile.innerHTML = object_icon(child);
 			tile.appendChild(el("b", null, object_label(child)));
 			tile.appendChild(el("small", null, detail));
 			tile.title = object_label(child) + "\n" + detail;
-			tile.addEventListener("click", function(event) { pick(child, event); });
-			tile.addEventListener("dblclick", function() { on_open(child.id); });
-			tile.addEventListener(
-				"contextmenu",
-				function(event)
-				{
-					const	many = CHILD_PICK.ids.indexOf(child.id) >= 0 && CHILD_PICK.ids.length > 1;
-
-					event.preventDefault();
-
-					if (CHILD_PICK.ids.indexOf(child.id) < 0)
-						pick(child, {});
-
-					menu_open(
-						event.clientX,
-						event.clientY,
-						[
-							{label: t(800), icon: "open", run: function() { on_open(child.id); }},
-							"-",
-							{label: many ? t(1397, CHILD_PICK.ids.length) : t(828), icon: "trash", danger: true, keys: "Del", run: children_pick_delete}
-						]
-					);
-				}
-			);
+			live(tile, child);
 			tiles.appendChild(tile);
 		}
 	);
@@ -1016,41 +1071,327 @@ function
 
 		add.innerHTML = icon("plus");
 		add.appendChild(el("small", null, t(829)));
-		add.addEventListener(
-			"click",
-			function(event)
-			{
-				menu_open(
-					event.clientX,
-					event.clientY,
-					meta.children.map(
-						function(type_id)
-						{
-							return ({
-								label: local(type_of(type_id).meta.name),
-								icon: "plus",
-								run: function()
-								{
-									change(
-										function()
-										{
-											const	child = object_new(type_id, object.id);
+		add.addEventListener("click", function(event) { add_menu(event, 0); });
 
-											object_note_history(object, "added:" + child.type);
-										}
-									);
-								}
-							});
-						}
-					)
-				);
-			}
-		);
-		tiles.appendChild(add);
+		/* A RACK'S FREE PLACES ARE ITS "+", UNLESS IT IS FULL */
+		if (!rack || !rack.free)
+			tiles.appendChild(add);
 	}
 
-	box.appendChild(tiles);
+	if (tiles.firstChild)
+		box.appendChild(tiles);
+
 	return (box);
+}
+
+/* ****************************** THE RACK ****************************** */
+
+/* SOMETHING NEW IN A RACK: IN THAT U IF IT FITS (place IS THE HIGHEST IT TAKES, OR ELSE THE LOWEST), ELSE THE HIGHEST FREE PLACE */
+function
+	rack_put(layout, child, place)
+{
+	const	high = rack_high(child);
+	const	spot = [place - high + 1, place].find(function(one) { return (place && one >= 1 && one + high - 1 <= layout.units && rack_fits(layout, one, high, child)); }) || rack_spot(layout, high);
+
+	if (spot)
+		child.place = spot;
+	else
+		delete child.place;
+}
+
+/* ONE THAT IS IN THE PROJECT ALREADY. IT STAYS ON ITS MAP, WITH ITS CABLES */
+function
+	rack_pick(rack, place)
+{
+	const	where = object_window.stack && modal_is_open() ? object_window_where() : null;
+
+	palette_open(
+		function(object)
+		{
+			change(
+				function()
+				{
+					object_put_in(object, rack.id);
+					rack_put(rack_layout(rack), object, place);
+					object_note_history(rack, "added:" + object.type);
+				}
+			);
+			object_window_back(where);
+		},
+		function(object) { return (object.parent !== rack.id && object.id !== rack.id && object_takes(rack, object)); }
+	);
+}
+
+/* ITS HEIGHT. OF A MODEL: EVERY ONE OF THEM */
+function
+	rack_high_set(child, units)
+{
+	const	variant = variant_linked(child);
+
+	if (variant && variant_shared(variant).indexOf("units") >= 0)
+		variant_field_set(variant, "units", String(units));
+	else
+		child.fields.units = String(units);
+}
+
+/* THE RIGHT CLICK ON ONE IN A RACK: HOW HIGH IT IS, OUT OF THE RACK */
+function
+	rack_menu(rack, layout, child)
+{
+	const	place = layout.at[child.id] || 0;
+	const	high = rack_high(child);
+	const	items = ["-"];
+
+	if (type_of(child.type).meta.fields.some(function(field) { return (field.key === "units"); }))
+		[1, 2, 3, 4].forEach(
+			function(units)
+			{
+				/* HIGHER: IT GROWS UP, OR DOWN WHEN THERE IS SOMETHING OVER IT */
+				const	spot = place ? [place, place + high - units].find(function(one) { return (one + units - 1 <= layout.units && rack_fits(layout, one, units, child)); }) : 1;
+
+				if (units !== high && spot)
+					items.push({
+						label: t(1706, units),
+						icon: "dist_v",
+						run: function() { change(function() { rack_high_set(child, units); if (place) child.place = spot; }); }
+					});
+			}
+		);
+
+	items.push({label: t(1705), icon: "up", run: function() { change(function() { object_put_in(child, null); }); }});
+	return (items);
+}
+
+/*
+** THE RACK FROM THE FRONT: ITS U NUMBERS, 1 AT THE BOTTOM, WHAT IS IN THEM AS
+** HIGH AS IT IS, AND THE FREE ONES. A CLICK ON A FREE ONE PUTS SOMETHING THERE.
+*/
+function
+	rack_draw(rack, layout, live, add_menu)
+{
+	const	box = el("div");
+	const	head = box.appendChild(el("div", "rack_head"));
+	const	units = el("input", "input");
+	const	frame = box.appendChild(el("div", "rack"));
+
+	units.type = "number";
+	units.min = 1;
+	units.max = RACK_MOST;
+	units.value = layout.given || "";
+	units.placeholder = layout.units;
+	units.disabled = app.readonly;
+	units.addEventListener(
+		"change",
+		function()
+		{
+			/* NOT LOWER THAN WHAT IS IN IT */
+			const	top = layout.cells.length - 1;
+
+			change(
+				function()
+				{
+					if (Number(units.value) > 0)
+						rack_high_set(rack, clamp(Math.round(Number(units.value)), Math.max(1, top), RACK_MOST));
+					else
+						delete rack.fields.units;
+				}
+			);
+		}
+	);
+	head.appendChild(el("span", null, t(1701)));
+	head.appendChild(units);
+	head.appendChild(el("span", null, "U"));
+	head.appendChild(el("small", null, t(layout.free ? 1702 : 1707, layout.free)));
+	frame.dataset.units = layout.units;
+
+	for (var u = layout.units; u >= 1; u--)
+	{
+		const	at = u;
+		const	child = layout.cells[u];
+		const	number = frame.appendChild(el("span", "rack_u", String(u)));
+
+		number.style.gridRow = layout.units - u + 1;
+
+		if (!child)
+		{
+			const	free = frame.appendChild(el("div", "rack_free"));
+
+			free.style.gridRow = layout.units - u + 1;
+
+			if (!app.readonly)
+			{
+				free.innerHTML = icon("plus");
+				free.title = t(1708, u);
+				free.addEventListener("click", function(event) { add_menu(event, at); });
+			}
+
+			continue ;
+		}
+
+		if (layout.at[child.id] !== u)
+			continue ;
+
+		const	high = rack_high(child);
+		const	node = frame.appendChild(el("div", "rack_unit" + (high > 1 ? " tall" : "")));
+		const	text = el("div", "rack_text");
+		const	detail = child.fields.ip || child.fields.model || local(type_of(child.type).meta.name);
+
+		node.style.gridRow = (layout.units - u - high + 2) + " / span " + high;
+		node.innerHTML = object_icon(child);
+		text.appendChild(el("b", null, object_label(child)));
+		text.appendChild(el("small", null, detail));
+		node.appendChild(text);
+		node.insertAdjacentHTML("beforeend", rack_face(child));
+		node.title = object_label(child) + "\n" + detail + "\nU " + u + (high > 1 ? " - " + (u + high - 1) : "");
+		live(node, child);
+	}
+
+	return (box);
+}
+
+/*
+** THE FRONT OF ONE: ITS SOCKETS (THE ONES WITH A CABLE LIT), ITS DISK BAYS (THE
+** ONES WITH A DISK LIT), A UPS' BATTERY, OR WHAT STANDS ON A SHELF.
+*/
+function
+	rack_face(child)
+{
+	const	root = type_root(child.type);
+	const	inside = object_children(child.id);
+	var		out = "";
+	var		n;
+
+	function
+		face(width, height, body)
+	{
+		return ("<svg class=\"rack_face\" viewBox=\"0 0 " + width + " " + height + "\" width=\"" + width + "\" height=\"" + height + "\">" + body + "</svg>");
+	}
+
+	if (root === "rack_shelf")
+		return ("<span class=\"rack_face\">" + inside.slice(0, 5).map(function(one) { return (object_icon(one)); }).join("") + "</span>");
+
+	if (["server", "storage", "camera_recorder"].indexOf(root) >= 0)
+	{
+		const	disks = inside.filter(function(one) { return (type_root(one.type) === "disk"); }).length;
+		const	bays = clamp(disks, 4, 12);
+
+		for (n = 0; n < bays; n++)
+			out += "<rect" + (n < disks ? " class=\"lit\"" : "") + " x=\"" + (n * 6 + .5) + "\" y=\".5\" width=\"4\" height=\"13\" rx=\"1\"/>";
+
+		return (face(bays * 6 - 1, 14, out));
+	}
+
+	if (root === "ups")
+		return (face(26, 14, "<rect x=\".5\" y=\".5\" width=\"22\" height=\"13\" rx=\"2\"/><path d=\"M25 5v4\"/><rect class=\"lit\" x=\"3\" y=\"3\" width=\"4\" height=\"8\"/><rect class=\"lit\" x=\"9.5\" y=\"3\" width=\"4\" height=\"8\"/><rect class=\"lit\" x=\"16\" y=\"3\" width=\"4\" height=\"8\"/>"));
+
+	const	plugs = ports_of(child).filter(function(port) { return (root === "power_strip" ? port.dir === "out" : ["rj45", "sfp", "fiber", "rj11"].indexOf(port.connector) >= 0); });
+	const	used = plugs.map(function(port) { return (!!port_user(child.id, port.key, null)); });
+	const	count = clamp(Math.max(plugs.length, Math.round(Number(child.fields.port_count)) || 0), 0, 48);
+	const	columns = count > 6 ? Math.ceil(count / 2) : count;
+
+	for (n = 0; n < count; n++)
+	{
+		/* TWO ROWS, COUNTED AS ON A SWITCH: 1 OVER 2, 3 OVER 4 ... */
+		const	x = columns === count ? n : Math.floor(n / 2);
+		const	y = columns === count ? .5 : n % 2;
+
+		out += "<rect" + (used[n] ? " class=\"lit\"" : "") + " x=\"" + (x * 5 + .5) + "\" y=\"" + (y * 6 + 1) + "\" width=\"3.6\" height=\"4\" rx=\".6\"/>";
+	}
+
+	return (count ? face(columns * 5, 14, out) : "");
+}
+
+/*
+** DRAGGING ONE UP OR DOWN IN ITS RACK, OR FROM THE TILES INTO IT. WHERE IT
+** WOULD GO IS MARKED, RED WHEN IT DOES NOT FIT; OVER THE TILES IT LOSES ITS PLACE.
+*/
+function
+	rack_drag(rack, layout, node, child)
+{
+	node.addEventListener(
+		"pointerdown",
+		function(event)
+		{
+			const	card_node = node.closest(".card");
+			const	frame = card_node ? card_node.querySelector(".rack") : null;
+			const	high = rack_high(child);
+			const	start = {x: event.clientX, y: event.clientY};
+			var		mark = null;
+			var		ghost = null;
+			var		to = null; /* {place, fits}, "out", OR null */
+			var		held = 0; /* WHICH OF ITS U THE MOUSE HAS, FROM ITS TOP */
+
+			if (event.button !== 0 || !frame)
+				return ;
+
+			const	step = function() { return (frame.querySelector(".rack_u").getBoundingClientRect().height + (parseFloat(getComputedStyle(frame).rowGap) || 0)); };
+
+			if (node.classList.contains("rack_unit"))
+				held = clamp(Math.floor((event.clientY - node.getBoundingClientRect().top) / step()), 0, high - 1);
+
+			function
+				move(event)
+			{
+				if (!mark)
+				{
+					if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5)
+						return ;
+
+					mark = frame.appendChild(el("div", "rack_mark"));
+					ghost = document.body.appendChild(el("div", "rack_ghost", object_label(child)));
+					node.classList.add("dragged");
+				}
+
+				const	box = frame.getBoundingClientRect();
+				const	padding = parseFloat(getComputedStyle(frame).paddingTop) || 0;
+				const	over = event.clientX > box.left - 30 && event.clientX < box.right + 30 && event.clientY > box.top - 14 && event.clientY < box.bottom + 14;
+
+				ghost.style.left = event.clientX + 14 + "px";
+				ghost.style.top = event.clientY + 12 + "px";
+				mark.hidden = !over;
+				to = null;
+
+				if (over)
+				{
+					const	row = Math.floor((event.clientY - box.top - padding) / step()) - held;
+					const	place = clamp(layout.units - row - high + 1, 1, Math.max(1, layout.units - high + 1));
+
+					to = {place: place, fits: rack_fits(layout, place, high, child) && place + high - 1 <= layout.units};
+					mark.style.gridRow = (layout.units - place - high + 2) + " / span " + high;
+					mark.classList.toggle("bad", !to.fits);
+				}
+				else if (event.target && event.target.closest && event.target.closest(".tiles") && card_node.contains(event.target))
+					to = "out";
+			}
+
+			function
+				done(event)
+			{
+				document.removeEventListener("pointermove", move);
+				document.removeEventListener("pointerup", done);
+				document.removeEventListener("pointercancel", done);
+
+				if (!mark)
+					return ;
+
+				mark.remove();
+				ghost.remove();
+				node.classList.remove("dragged");
+
+				if (event.type === "pointercancel" || !to || !object_of(child.id))
+					return ;
+
+				if (to === "out" && layout.at[child.id])
+					change(function() { delete child.place; });
+				else if (to.fits && to.place !== layout.at[child.id])
+					change(function() { child.place = to.place; });
+			}
+
+			document.addEventListener("pointermove", move);
+			document.addEventListener("pointerup", done);
+			document.addEventListener("pointercancel", done);
+		}
+	);
 }
 
 /* THE LINKS OF AN OBJECT ON THE CURRENT MAP */
@@ -3949,9 +4290,9 @@ function
 	left.appendChild(object_card(object, true));
 	left.appendChild(actions_card(object));
 
-	/* A PART OR A PROGRAM INSIDE ANOTHER ONE HAS NO CABLES (A GROUP'S OBJECTS DO) */
+	/* A PART OR A PROGRAM INSIDE ANOTHER ONE HAS NO CABLES (A GROUP'S OBJECTS DO, AND WHAT STANDS ON A MAP TOO) */
 	[
-		!object.parent || type_of((object_of(object.parent) || {}).type).meta.group ? ports_card(object) : null,
+		!object.parent || type_of((object_of(object.parent) || {}).type).meta.group || object_maps(object.id).length ? ports_card(object) : null,
 		history_card(object)
 	].forEach(
 		function(node)

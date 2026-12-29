@@ -2,6 +2,7 @@
  <metadata id="qp_type"><![CDATA[
 {
  "id": "rack",
+ "step": 1,
  "name": {"en": "Rack cabinet", "tr": "Kabinet"},
  "category": "furniture",
  "placeable": true,
@@ -11,7 +12,8 @@
   {"key": "units", "label": {"en": "Height (U)", "tr": "Yükseklik (U)"}, "type": "number"},
   {"key": "location", "label": {"en": "Where exactly", "tr": "Tam yeri"}, "type": "text"}
  ],
- "children": ["switch", "server", "router", "firewall", "ups", "storage", "patch_panel"],
+ "children": ["patch_panel", "switch", "router", "firewall", "modem", "server", "storage", "camera_recorder", "pbx", "ups", "power_strip", "rack_shelf"],
+ "children_since": {"modem": 1, "camera_recorder": 1, "pbx": 1, "power_strip": 1, "rack_shelf": 1},
  "actions": []
 }
  ]]></metadata>

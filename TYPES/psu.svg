@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+ <metadata id="qp_type"><![CDATA[
+{
+ "id": "psu",
+ "name": {"en": "Power supply", "tr": "Güç kaynağı"},
+ "category": "components",
+ "placeable": false,
+ "size": [64, 64],
+ "dblclick": "window",
+ "fields": [
+  {"key": "power", "label": {"en": "Power (W)", "tr": "Güç (W)"}, "type": "number"},
+  {"key": "efficiency", "label": {"en": "Efficiency", "tr": "Verimlilik"}, "type": "select", "options": ["80 PLUS", "80 PLUS Bronze", "80 PLUS Silver", "80 PLUS Gold", "80 PLUS Platinum", "80 PLUS Titanium"]},
+  {"key": "form", "label": {"en": "Size", "tr": "Boyut"}, "type": "select", "options": ["ATX", "SFX", "TFX", "Flex ATX", {"en": "The maker's own (Dell, HP ...)", "tr": "Markanın kendi boyutu (Dell, HP ...)"}]},
+  {"key": "brand", "label": {"en": "Brand", "tr": "Marka"}, "type": "text"},
+  {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
+  {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
+  {"key": "purchase_date", "label": {"en": "Bought on", "tr": "Alım tarihi"}, "type": "date"},
+  {"key": "warranty_until", "label": {"en": "Warranty until", "tr": "Garanti bitişi"}, "type": "date", "expiry": true}
+ ],
+ "children": [],
+ "actions": []
+}
+ ]]></metadata>
+ <g fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="8" y="14" width="48" height="36" rx="4"/>
+  <circle cx="26" cy="32" r="12"/><circle cx="26" cy="32" r="3"/>
+  <path d="M26 20v9M26 35v9M14 32h9M29 32h9" opacity=".55"/>
+  <path d="M48 24l-4 8h5l-3 8" style="stroke: var(--qp_accent, #F5B731)"/>
+ </g>
+</svg>

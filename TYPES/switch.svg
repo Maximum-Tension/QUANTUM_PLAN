@@ -2,6 +2,7 @@
  <metadata id="qp_type"><![CDATA[
 {
  "id": "switch",
+ "step": 1,
  "name": {"en": "Switch", "tr": "Switch"},
  "category": "network",
  "placeable": true,
@@ -16,6 +17,7 @@
   {"key": "model", "label": {"en": "Model", "tr": "Model"}, "type": "text"},
   {"key": "serial", "label": {"en": "Serial number", "tr": "Seri numarası"}, "type": "text"},
   {"key": "port_count", "label": {"en": "Ports", "tr": "Port sayısı"}, "type": "number"},
+  {"key": "units", "label": {"en": "Height in a rack (U)", "tr": "Kabindeki yüksekliği (U)"}, "type": "number", "since": 1},
   {"key": "firmware", "label": {"en": "Firmware", "tr": "Yazılım sürümü"}, "type": "text"},
   {"key": "login", "label": {"en": "Admin login", "tr": "Yönetici girişi"}, "type": "secret"},
   {"key": "web_url", "label": {"en": "Admin page", "tr": "Yönetim sayfası"}, "type": "text", "hint": {"en": "Empty: https:// and the IP", "tr": "Boş: https:// ve IP"}},

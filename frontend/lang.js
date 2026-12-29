@@ -860,7 +860,17 @@ const	lang_table = {
 		1695: "The card you picked draws from the next start on.",
 		1696: "Mixed",
 		1697: "{0} of {1} are locked. A click locks them all.",
-		1698: "It is in that frame already, and the frames in it leave no free place"
+		1698: "It is in that frame already, and the frames in it leave no free place",
+		1699: "Delete only the frame",
+		1700: "Deleted with what was in it ({0}). CTRL + Z brings all back.",
+		1701: "Height",
+		1702: "{0} U free",
+		1703: "No place yet: drag them into the rack",
+		1704: "Something in the project ...",
+		1705: "Take it out of the rack",
+		1706: "{0} U high",
+		1707: "Full",
+		1708: "Put something here (U {0})"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1700,6 +1710,16 @@ const	lang_table = {
 		1695: "Seçtiğin kart bir sonraki açılıştan sonra çizer.",
 		1696: "Karışık",
 		1697: "{1} öğeden {0} tanesi kilitli. Tıklayınca hepsi kilitlenir.",
-		1698: "Zaten o çerçevede, içindeki çerçeveler boş yer bırakmıyor"
+		1698: "Zaten o çerçevede, içindeki çerçeveler boş yer bırakmıyor",
+		1699: "Yalnızca çerçeveyi sil",
+		1700: "İçindeki {0} öğeyle birlikte silindi. CTRL + Z hepsini geri getirir.",
+		1701: "Yükseklik",
+		1702: "{0} U boş",
+		1703: "Henüz yeri yok: kabine sürükleyin",
+		1704: "Projedeki bir şey ...",
+		1705: "Kabinden çıkar",
+		1706: "{0} U yükseklik",
+		1707: "Dolu",
+		1708: "Buraya bir şey koyun (U {0})"
 	} /* tr */
 };

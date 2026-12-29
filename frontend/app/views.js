@@ -1569,7 +1569,7 @@ function
 		const	parent = object_of(object.parent);
 
 		if (parent)
-			return (t(825, object_label(parent)));
+			return ([t(825, object_label(parent)), rack_place_text(object)].filter(Boolean).join(" · "));
 
 		return (object_maps(object.id).map(function(map) { return (map.name); }).join(", "));
 	}
@@ -4579,9 +4579,10 @@ function
 /*
 ** ONE BOX FOR EVERYTHING: OBJECTS (ANY FIELD), MAPS AND DRAWER ENTRIES.
 ** WITH A CALLBACK IT ONLY PICKS AN OBJECT (FOR LINKING ONE TO A REPORT).
+** fits(object): ONLY THESE, AND ALL OF THEM ARE THERE BEFORE A WORD IS TYPED.
 */
 function
-	palette_open(on_pick)
+	palette_open(on_pick, fits)
 {
 	/* SEARCHING EVERYTHING HAPPENS IN THE TITLE BAR NOW; THIS BOX ONLY PICKS */
 	if (!on_pick)
@@ -4626,7 +4627,7 @@ function
 			{
 				const	object = app.doc.objects[id];
 
-				if (query && object_matches(object, query))
+				if (fits ? fits(object) && (!query || object_matches(object, query)) : query && object_matches(object, query))
 					results.push({
 						kind: "object",
 						label: object_label(object),

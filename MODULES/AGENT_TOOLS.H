@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/26 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/26 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -110,8 +110,9 @@ static const char	G_AGENT_TOOLS[] =
 	"one step for the user (Ctrl + Z takes all of it back), and if one fails "
 	"nothing is changed. The user sees it at once; it is saved when the user "
 	"saves.\\nOperations (\\\"do\\\"): add_object {type, name, fields, note, "
-	"map + x, y | frame | inside, ref}; update_object {object, name, type, "
-	"fields, note, inside, show_name}; place_object {object, map, x, y | "
+	"map + x, y | frame | inside, rack_unit, ref}; update_object {object, "
+	"name, type, fields, note, inside, rack_unit, show_name}; place_object "
+	"{object, map, x, y | "
 	"frame}: stand it on a map; move {object | item, map, x, y, w, h}: "
 	"another place or size; remove_from_map {object, map}: it stays in the "
 	"project; delete_object {object}: with all that is inside it; connect "
@@ -156,7 +157,11 @@ static const char	G_AGENT_TOOLS[] =
 	"he id or $ref of the object this one is a part of or stands in: a disk "
 	"in a PC, a switch in a rack. \\\"\\\" takes it out again. Something "
 	"inside another object need not stand on a "
-	"map.\"},\"frame\":{\"type\":\"string\",\"description\":\"add_object, "
+	"map.\"},\"rack_unit\":{\"type\":\"number\",\"description\":\"add_ob"
+	"ject, update_object: where something in a rack cabinet is, the lowest "
+	"height unit (U) it takes; 1 is at the bottom. How high it is: its "
+	"field units. Left out: the highest free "
+	"place.\"},\"frame\":{\"type\":\"string\",\"description\":\"add_object, "
 	"place_object: put it at a free place in this frame (id or $ref). The "
 	"frame grows when it is full.\"},\"x\":{\"type\":\"number\",\"description"
 	"\":\"Left edge in map pixels. y grows downwards. Left out: a free place "
