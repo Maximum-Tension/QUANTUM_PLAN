@@ -389,7 +389,7 @@ const	PORT_PLUGS = {
 		"<circle class=\"plug_wave\" cx=\"0\" cy=\"0\" r=\"3.2\"/>" +
 		"<circle class=\"plug_pin\" cx=\"0\" cy=\"0\" r=\"1.1\"/>"
 };
-const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, chip: 27, type: 28, hand: 29, usb_c: 40};
+const	PORT_FROM = {windows: 24, bios: 25, driver: 26, guess: 27, chip: 27, some: 27, type: 28, hand: 29, usb_c: 40};
 
 /* THE PORTS ITS TYPE HAS OF ONE CONNECTOR: [{id, connector, dir, count}] */
 function
@@ -420,12 +420,15 @@ function
 			const	seen = item.sockets.find(function(one) { return (one.connector === kind[0]); });
 			const	usual = ports_sum(type_ports(item, kind[0]));
 
-			/* THE BOARD DID NOT SAY WHICH PORTS OF ITS CHIPSET ARE SOCKETS: THE USUAL NUMBER, OR MORE WHEN MORE ARE IN USE */
-			if (seen && seen.from === "chip" && usual)
+			/*
+			** "chip": THE BOARD DID NOT SAY WHICH PORTS OF ITS CHIPSET ARE SOCKETS. "some": A LAPTOP, SOME OF
+			** ITS EMPTY ONES ARE NONE. THE USUAL NUMBER, OR MORE WHEN MORE ARE THERE FOR SURE.
+			*/
+			if (seen && (seen.from === "chip" || seen.from === "some") && usual)
 			{
-				const	count = Math.min(seen.count, Math.max(usual, seen.used || 0));
+				const	count = Math.min(seen.count, Math.max(usual, seen.least || 0));
 
-				return ({connector: kind[0], count: count, from: count === usual ? "type" : "guess"});
+				return ({connector: kind[0], count: count, from: seen.from === "chip" && count === usual ? "type" : "guess"});
 			}
 
 			if (seen)

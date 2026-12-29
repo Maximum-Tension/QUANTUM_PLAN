@@ -1198,7 +1198,10 @@ static void
 		USED = strlen(TEXT);
 
 		/* ONLY THE MOST THERE COULD BE: THE PAGE DECIDES HOW MANY */
-		if (strcmp(PORTS->FROM[AT], "chip") == 0)
+		if (
+			(strcmp(PORTS->FROM[AT], "chip") == 0) ||
+			(strcmp(PORTS->FROM[AT], "some") == 0)
+		)
 			snprintf(TEXT + USED, sizeof(TEXT) - USED, "%s", NAMES[AT]);
 		else
 			snprintf(
@@ -1246,7 +1249,8 @@ static void
 
 /*
  * "sockets": [{connector, count, from}] (0: IT HAS NONE; NOT THERE: NOT KNOWN;
- * from "chip": COUNT IS ONLY THE MOST THERE COULD BE, used OF THEM ARE IN USE),
+ * from "chip" AND "some": COUNT IS ONLY THE MOST THERE COULD BE, least OF THEM
+ * ARE THERE FOR SURE),
  * AND "sockets_seen": WHAT EACH SOURCE SAID, FOR WHEN A NUMBER IS WRONG.
  */
 static void
@@ -1272,8 +1276,8 @@ static void
 
 		if (AT == PORTS_USB_A)
 		{
-			JSON_KEY(SCAN->JSON, "used");
-			JSON_INT(SCAN->JSON, SCAN->PORTS.USB_USED);
+			JSON_KEY(SCAN->JSON, "least");
+			JSON_INT(SCAN->JSON, SCAN->PORTS.USB_LEAST);
 		}
 
 		JSON_OBJECT_END(SCAN->JSON);
