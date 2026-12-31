@@ -1027,7 +1027,7 @@ function
 		row.options = field.options.map(function(one) { return (typeof(one) === "string" ? one : one.en); });
 
 	if (os_is_field(field))
-		row.write = "\"Windows 11 Pro 64-bit, auto update\" (then no version to keep), \"Windows 10 Pro 22H2 64-bit\", \"Windows 7 Professional SP1 64-bit\", \"Debian 13\", \"macOS 26 Tahoe\"";
+		row.write = "\"Windows 11 Pro 64-bit, auto update\" (then no version to keep), \"Windows 10 Pro 22H2 64-bit\", \"Windows 7 Professional SP1 64-bit\", \"Debian 13\", \"macOS 26 Tahoe\"" + os_own_list().map(function(one) { return (", \"" + one.name + (one.versions[0].free ? " " + one.versions[0].free : "") + "\""); }).join("");
 	else if (host_is_field(field))
 		row.write = "Letters A-Z, digits and - only; at most " + OS_HOST_WINDOWS + " on Windows, " + OS_HOST + " on others";
 

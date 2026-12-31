@@ -40,14 +40,9 @@ function
 function
 	icon(name)
 {
-	/* ONE THE USER GAVE (os_icon). A DATA ADDRESS OF AN IMAGE: NOTHING IN IT CAN RUN OR LOAD */
-	if (name.indexOf("own:") === 0)
-	{
-		const	own = (app.doc && app.doc.os_icons && app.doc.os_icons[name.slice(4)]) || {};
-		const	src = /^data:image\/(?:png|svg\+xml);base64,[A-Za-z0-9+/=]+$/.test(own.src || "") ? own.src : "";
-
-		return (own.plain ? "<span class=\"icon own\" style=\"--own: url(" + src + ")\"></span>" : "<img class=\"icon own\" alt=\"\" src=\"" + src + "\"/>");
-	}
+	/* AN OPERATING SYSTEM'S (TYPES\systems.js) */
+	if (name.indexOf("os:") === 0)
+		return (os_sign(name.slice(3)));
 
 	return ("<svg class=\"icon\"><use href=\"#i_" + name + "\"/></svg>");
 }

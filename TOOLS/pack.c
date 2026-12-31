@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/19 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -19,6 +19,9 @@
 |*| PUTS EVERY .svg OF A FOLDER INTO ONE JAVASCRIPT ARRAY OF STRINGS, SORTED |*|
 |*| BY NAME: THE BUILT-IN TYPES (TYPES\) BECOME bin\types.js, AND MAKE.bat   |*|
 |*| THEN COMPILES IT INTO THE EXE WITH html2c LIKE THE REST OF THE PAGE.     |*|
+|*|                                                                          |*|
+|*| EVERY .js OF THE FOLDER FOLLOWS AS IT IS: WHAT QUANTUM PLAN AND SCOPE    |*|
+|*| SHARE (THE OPERATING SYSTEMS). BOTH OF THEM PACK TYPES\.                 |*|
 |*|__________________________________________________________________________|*|
 |*'..........................................................................'*|
 |* :                                                                        : *|
@@ -77,24 +80,30 @@
 static char	G_NAMES[PACK_MAX_FILES][PACK_MAX_NAME];
 static int	G_COUNT;
 
-/* 1 = THE NAME ENDS WITH ".svg" (ANY CASE) */
+/* 1 = THE NAME ENDS WITH ENDING (".svg", ANY CASE) */
 static int
-	IS_SVG(const char *NAME)
+	ENDS_WITH(const char *NAME, const char *ENDING)
 {
 	size_t	LENGTH;
+	int		C;
 
 	LENGTH = strlen(NAME);
 
-	if (LENGTH < 5)
+	if (LENGTH <= strlen(ENDING))
 		return (0);
 
-	NAME += LENGTH - 4;
-	return (
-		(NAME[0] == '.') &&
-		((NAME[1] == 's') || (NAME[1] == 'S')) &&
-		((NAME[2] == 'v') || (NAME[2] == 'V')) &&
-		((NAME[3] == 'g') || (NAME[3] == 'G'))
-	);
+	for (NAME += LENGTH - strlen(ENDING); *NAME != '\0'; NAME++, ENDING++)
+	{
+		C = *NAME;
+
+		if ((C >= 'A') && (C <= 'Z'))
+			C += 'a' - 'A';
+
+		if (C != *ENDING)
+			return (0);
+	}
+
+	return (1);
 }
 
 static void
@@ -103,7 +112,7 @@ static void
 	if (
 		(G_COUNT >= PACK_MAX_FILES) ||
 		(strlen(NAME) >= PACK_MAX_NAME) ||
-		!IS_SVG(NAME)
+		(!ENDS_WITH(NAME, ".svg") && !ENDS_WITH(NAME, ".js"))
 	)
 		return ;
 
@@ -117,7 +126,7 @@ static int
 	return (strcmp((const char *)A, (const char *)B));
 }
 
-/* EVERY .svg OF THE FOLDER INTO G_NAMES. 0 = THE FOLDER COULD NOT BE READ */
+/* EVERY .svg AND .js OF THE FOLDER INTO G_NAMES. 0 = IT COULD NOT BE READ */
 static int
 	READ_FOLDER(const char *FOLDER)
 {
@@ -126,7 +135,7 @@ static int
 	HANDLE				SEARCH;
 	char				PATTERN[PACK_MAX_NAME * 2];
 
-	snprintf(PATTERN, sizeof(PATTERN), "%s\\*.svg", FOLDER);
+	snprintf(PATTERN, sizeof(PATTERN), "%s\\*.*", FOLDER);
 	SEARCH = FindFirstFileA(PATTERN, &FOUND);
 
 	if (SEARCH == INVALID_HANDLE_VALUE)
@@ -193,11 +202,34 @@ static int
 	return (1);
 }
 
+/* ONE FILE AS IT IS */
+static int
+	WRITE_PLAIN(const char *PATH)
+{
+	FILE	*FILE_IN;
+	int		C;
+
+	FILE_IN = fopen(PATH, "rb");
+
+	if (FILE_IN == NULL)
+		return (0);
+
+	while ((C = fgetc(FILE_IN)) != EOF)
+		if (C != '\r')
+			putchar(C);
+
+	putchar('\n');
+	fclose(FILE_IN);
+	return (1);
+}
+
 int
 	main(int ARGC, char **ARGV)
 {
 	char	PATH[PACK_MAX_NAME * 2];
 	int		INDEX;
+	int		PASS;
+	int		OK;
 
 	if (ARGC < 3)
 	{
@@ -213,28 +245,40 @@ int
 
 	printf("var\t\t%s = [\n", ARGV[2]);
 
-	for (INDEX = 0; INDEX < G_COUNT; INDEX++)
+	/* THE PICTURES INTO THE ARRAY, THEN THE SCRIPTS AFTER IT */
+	for (PASS = 0; PASS < 2; PASS++)
 	{
-#ifdef _WIN32 /* WINDOWS */
-		snprintf(PATH, sizeof(PATH), "%s\\%s", ARGV[1], G_NAMES[INDEX]);
-#else /* !_WIN32 */
-		snprintf(PATH, sizeof(PATH), "%s/%s", ARGV[1], G_NAMES[INDEX]);
-#endif /* _WIN32 */
-		printf("\t");
-
-		if (!WRITE_STRING(PATH))
+		for (INDEX = 0; INDEX < G_COUNT; INDEX++)
 		{
-			fprintf(stderr, "pack: cannot open %s\n", PATH);
-			return (1);
+			if (ENDS_WITH(G_NAMES[INDEX], ".js") != PASS)
+				continue ;
+
+#ifdef _WIN32 /* WINDOWS */
+			snprintf(PATH, sizeof(PATH), "%s\\%s", ARGV[1], G_NAMES[INDEX]);
+#else /* !_WIN32 */
+			snprintf(PATH, sizeof(PATH), "%s/%s", ARGV[1], G_NAMES[INDEX]);
+#endif /* _WIN32 */
+
+			if (PASS)
+				OK = WRITE_PLAIN(PATH);
+			else
+			{
+				printf("\t");
+				OK = WRITE_STRING(PATH);
+				printf(",\n");
+			}
+
+			if (!OK)
+			{
+				fprintf(stderr, "pack: cannot open %s\n", PATH);
+				return (1);
+			}
 		}
 
-		if (INDEX + 1 < G_COUNT)
-			printf(",");
-
-		printf("\n");
+		if (PASS == 0)
+			printf("];\n");
 	}
 
-	printf("];\n");
 	return (0);
 }
 /* ***************************** [^] WRITE [^] ****************************** */

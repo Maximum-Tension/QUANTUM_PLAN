@@ -165,9 +165,9 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**. **History** says what happened to it and when: hover a line to change its words and time, or to take it out.
 
-**The operating system is picked, not typed.** The button in **Details** opens a list: Windows, Windows Server, Linux, macOS, DOS, Android, BSD, **Custom** (type it) or **Empty**. It goes on by itself with the version, the edition (Home, Pro ...), the service pack of the older ones, and 64 or 32-bit; each part can be changed under the button later. **Windows 10 and 11 have Auto update**: on, and there is no version to keep up by hand; off, and you write it (`26H2`). It stands with its sign at the top of the right panel too.
+**The operating system is picked, not typed.** The button in **Details** opens a list, each with its own logo: Windows, Windows Server, Linux (Ubuntu, Debian, Pardus, Fedora ...), macOS, DOS, Android, iOS, BSD, or **Empty**. It goes on by itself with the version, the edition (Home, Pro ...), the service pack of the older ones, and 64 or 32-bit; each part can be changed under the button later. **Windows 10 and 11 have Auto update**: on, and there is no version to keep up by hand; off, and you write it (`26H2`). It stands with its sign at the top of the right panel too.
 
-**The signs in that list are plain ones of ours**, the logos belong to their makers. **Their own icons ...**, at the end of the list, takes the real ones from you: drop the `.svg` or `.png` files there, all at once, and each goes where its name says (`windows.svg`, `windows-11.png`, `ubuntu.svg`, `apple.svg`). A version can have its own; one without has its family's. They are kept in the project.
+**Not in the list? Custom ... makes your own**: its icon (one of the logos and signs there, or your own `.svg` or `.png`), its name, its versions and editions, if it has 64 and 32-bit, if it updates itself, and how long a hostname may be on it. It is in the list from then on, and kept in the project. **Edit** changes it: a new name goes to every PC that has it. SCOPE has the same list and the same window, and what you make there comes along with the PC.
 
 **A hostname takes only what a hostname may have**: letters A-Z, digits and `-`. `Ç` becomes `C`, a space does not get in, and it stops at the limit of its system: **15 characters on Windows** (the old NetBIOS name), 63 on the others. One that is wrong already is not touched, a line under it says what is wrong.
 
@@ -584,7 +584,7 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 
 **Programs come with their own icons** (the one Windows shows for them, 32 x 32); one without an icon has the program picture. Inside a PC its parts come first and its programs under their own heading.
 
-Each line has a check box. All are checked but **the stick SCOPE runs from**. **Double click one** to change its fields and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
+Each line has a check box. All are checked but **the stick SCOPE runs from**. **Double click one** to change its fields (the operating system is picked from the same list as in Quantum Plan) and what is inside it (double click a part to open it), and **Add a file** puts a driver or a manual in it. **Save the checked ones** writes each one into a folder as `NAME.png`; drop them on Quantum Plan.
 
 ---
 
@@ -630,13 +630,15 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |
 | `SCOPE/frontend/`        | SCOPE's page (it uses Quantum Plan's style.css)                      |
 | `TYPES/`                 | The built-in types, one .svg each                                    |
+| `TYPES/systems.js`       | Operating systems and hostnames, for Quantum Plan and SCOPE          |
+| `TYPES/systems_icons.js` | Their logos                                                          |
 | `frontend/index.html`    | The page, with markers main.c fills                                  |
 | `frontend/style.css`     | The look: dark glass and amber                                       |
 | `frontend/lang.js`       | Every text, English and Turkish                                      |
 | `frontend/app/`          | bridge, core, ui, editor, inspector, views, project, script          |
 | `frontend/js/JS.js`      | My JS framework                                                      |
 | `TOOLS/html2c.c`         | Turns the page's files into C strings                                |
-| `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array                               |
+| `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array, and the .js after it         |
 | `RESOURCES/`             | Icon, manifest, version details                                      |
 | `WEBVIEW/`               | webview-c, its Windows files                                         |
 | `MAKE.bat`, `MAKE32.bat` | Build the 64-bit and the 32-bit exe                                  |
@@ -647,10 +649,14 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 
 **QUANTUM_PLAN is MIT licensed** (see [`LICENSE`](LICENSE)). The parts it carries keep their own licenses:
 
-| Part                 | Where                  | License                                              |
-| -------------------- | ---------------------- | ---------------------------------------------------- |
-| webview-c            | `WEBVIEW/`             | MIT (`WEBVIEW/LICENSE`)                              |
-| WebView2 SDK headers | `WEBVIEW/ms.webview2/` | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`) |
+| Part                  | Where                    | License                                                             |
+| --------------------- | ------------------------ | ------------------------------------------------------------------- |
+| webview-c             | `WEBVIEW/`               | MIT (`WEBVIEW/LICENSE`)                                             |
+| WebView2 SDK headers  | `WEBVIEW/ms.webview2/`   | Microsoft, BSD style (`WEBVIEW/ms.webview2/LICENSE`)                |
+| Simple Icons          | `TYPES/systems_icons.js` | CC0 1.0 ([site](https://simpleicons.org))                           |
+| Material Design Icons | `TYPES/systems_icons.js` | Apache 2.0 ([license](https://www.apache.org/licenses/LICENSE-2.0)) |
+
+**The logos of the operating systems are not mine**: each name and logo belongs to its owner, and is there only to say which system a PC has. None of them made or approved this program. The Windows ones are from Material Design Icons, the others from Simple Icons, unchanged. Some of those have terms of their own: Debian (CC BY-SA 3.0, Software in the Public Interest), Rocky Linux (CC BY-SA 4.0), Android (CC BY 3.0, Google) and Fedora ([its guidelines](https://fedoraproject.org/wiki/Legal:Trademark_guidelines)). Tux is by Larry Ewing and The GIMP.
 
 **No Microsoft file is in the exe**: webview-c finds the PC's WebView2 and starts it by itself, without `WebView2Loader.dll`.
 

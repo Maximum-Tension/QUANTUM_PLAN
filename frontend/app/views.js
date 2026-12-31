@@ -1904,7 +1904,7 @@ async function
 
 	objects.forEach(function(one) { if (icon_data(one.icon)) icons[one.icon] = icon_data(one.icon); });
 
-	const	json = {format: "quantum-plan-object", version: 1, root: object.id, objects: objects, files: files, types: types, icons: icons};
+	const	json = {format: "quantum-plan-object", version: 1, root: object.id, objects: objects, files: files, types: types, icons: icons, systems: os_own_of(objects)};
 
 	return (await call("object.export", {path: path, picture: await object_picture(object.type), json: JSON.stringify(json), files: Object.keys(files)}));
 }
@@ -2082,6 +2082,7 @@ async function
 			);
 			types_renew(app.doc.types);
 			types_load();
+			os_own_take(data.systems);
 			Object.keys(data.files || {}).forEach(
 				function(old)
 				{

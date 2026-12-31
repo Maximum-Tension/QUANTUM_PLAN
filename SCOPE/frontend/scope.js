@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -21,6 +21,8 @@
 
 const	list_box = document.getElementById("list");
 const	modal_layer = document.getElementById("modal_layer");
+const	panel_layer = document.getElementById("panel_layer");
+const	menu_box = document.getElementById("menu");
 const	toast_box = document.getElementById("toasts");
 const	count_box = document.getElementById("count");
 const	computer_box = document.getElementById("computer");
@@ -29,6 +31,7 @@ var		found = []; /* THE ITEMS OF THE LAST SCAN, CHANGED HERE */
 var		computer = "";
 var		lang = "en";
 var		types = {};
+var		own_systems = {}; /* THE USER'S OWN OPERATING SYSTEMS, UNTIL SCOPE CLOSES */
 var		modal_stack = [];
 
 /* ****************************** TEXTS ********************************* */
@@ -295,6 +298,103 @@ function
 
 	list_draw();
 }
+
+/* A LIST UNDER A FIELD: [{label, icon, run}], "-" IS A LINE. AS QUANTUM PLAN'S, FOR TYPES\systems.js */
+function
+	menu_open(x, y, items)
+{
+	menu_box.innerHTML = "";
+	items.forEach(
+		function(item)
+		{
+			if (item === "-")
+			{
+				menu_box.appendChild(el("div", "menu_line"));
+				return ;
+			}
+
+			const	node = button("menu_item", "", function() { menu_close(); item.run(); });
+
+			node.innerHTML = item.icon ? os_sign(item.icon.replace("os:", "")) : "";
+			node.appendChild(el("span", null, item.label));
+			menu_box.appendChild(node);
+		}
+	);
+	menu_box.hidden = false;
+
+	const	box = menu_box.getBoundingClientRect();
+
+	menu_box.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + "px";
+	menu_box.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + "px";
+}
+
+function
+	menu_close()
+{
+	menu_box.hidden = true;
+}
+
+/* A SMALL WINDOW OVER THE OPEN BOX, WHICH STAYS AS IT IS UNDER IT */
+function
+	panel_open(title, body, buttons)
+{
+	const	box = el("div", "modal os_modal");
+	const	head = box.appendChild(el("div", "modal_head"));
+	const	inside = box.appendChild(el("div", "modal_body"));
+	const	foot = box.appendChild(el("div", "modal_foot"));
+
+	head.appendChild(el("h3", null, title));
+	inside.appendChild(body);
+	buttons.forEach(function(one) { foot.appendChild(button("button " + (one.kind || ""), one.text, one.run)); });
+	panel_layer.innerHTML = "";
+	panel_layer.appendChild(box);
+	panel_layer.hidden = false;
+
+	const	first = box.querySelector("input");
+
+	if (first)
+		first.focus();
+}
+
+function
+	panel_close()
+{
+	panel_layer.innerHTML = "";
+	panel_layer.hidden = true;
+}
+
+/* EVERY FOUND THING, AND WHAT IS INSIDE THEM */
+function
+	items_all()
+{
+	const	out = [];
+
+	(function walk(items)
+	{
+		items.forEach(function(one) { out.push(one); walk(one.children || []); });
+	})(found);
+	return (out);
+}
+
+/* THE SYSTEM AND THE HOSTNAME OF THE OPEN BOX, DRAWN ANEW (item_open) */
+function
+	systems_draw()
+{
+	modal_layer.querySelectorAll(".scope_system").forEach(function(node) { node.draw(); });
+}
+
+/* THE SYSTEMS' FIELDS AND PANEL (TYPES\systems.js), AS THIS APP DOES THINGS */
+Object.assign(
+	SYSTEMS,
+	{
+		lang: function() { return (lang); },
+		own: function() { return (own_systems); },
+		things: function() { return (items_all().filter(function(item) { return (item.fields && item.fields.os); })); },
+		change: function(work) { work(); systems_draw(); },
+		window: panel_open,
+		close: panel_close
+	}
+);
 
 /* ****************************** THE TYPES ***************************** */
 
@@ -654,6 +754,28 @@ function
 			if (field.type === "person" || field.type === "object" || field.type === "secret")
 				return ;
 
+			/* THE SYSTEM, AND THE HOSTNAME, WHOSE LENGTH GOES BY IT */
+			if (os_is_field(field) || host_is_field(field))
+			{
+				const	place = el("div", "scope_system");
+
+				place.draw = function()
+				{
+					const	value = item.fields[field.key] || "";
+
+					place.innerHTML = "";
+
+					if (os_is_field(field))
+						place.appendChild(os_field(value, function(text) { item.fields[field.key] = text; systems_draw(); }));
+					else
+						place.appendChild(host_field(item, value, function(text) { item.fields[field.key] = text; }));
+				};
+				place.draw();
+				grid.appendChild(el("label", "muted scope_top", local(field.label) || field.key));
+				grid.appendChild(place);
+				return ;
+			}
+
 			if (field.type === "select")
 			{
 				input = el("select", "input");
@@ -875,7 +997,7 @@ function
 
 	const	root = add(item, null);
 
-	return ({format: "quantum-plan-object", version: 1, root: root, objects: objects, files: files, types: {}});
+	return ({format: "quantum-plan-object", version: 1, root: root, objects: objects, files: files, types: {}, systems: os_own_of(objects)});
 }
 
 /* A FILE NAME FROM A NAME: NO \ / : * ? " < > | */
@@ -1119,7 +1241,26 @@ function
 
 	document.getElementById("scan_again").addEventListener("click", scan);
 	document.getElementById("export").addEventListener("click", save_checked);
-	document.addEventListener("keydown", function(event) { if (event.key === "Escape" && !modal_layer.hidden) modal_close(); });
+	document.addEventListener(
+		"keydown",
+		function(event)
+		{
+			if (event.key !== "Escape")
+				return ;
+
+			if (!menu_box.hidden)
+				menu_close();
+			else if (!panel_layer.hidden)
+				panel_close();
+			else if (!modal_layer.hidden)
+				modal_close();
+		}
+	);
+	document.addEventListener("pointerdown", function(event) { if (!menu_box.hidden && !menu_box.contains(event.target)) menu_close(); }, true);
+
+	/* A FILE DROPPED BESIDE ITS PLACE DOES NOT OPEN IN THE WINDOW */
+	document.addEventListener("dragover", function(event) { event.preventDefault(); });
+	document.addEventListener("drop", function(event) { event.preventDefault(); });
 	scan();
 }
 

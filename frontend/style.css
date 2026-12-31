@@ -2722,7 +2722,7 @@ svg.plug
 	display: none;
 }
 
-.fields .os_part
+.os_field .os_part
 {
 	                  gap: 8px;
 	              display: grid;
@@ -2731,19 +2731,19 @@ svg.plug
 	grid-template-columns: 78px 1fr;
 }
 
-.fields .os_part span
+.os_field .os_part span
 {
 	     overflow: hidden;
 	text-overflow: ellipsis;
 }
 
-.fields .os_part .input
+.os_field .os_part .input
 {
 	    width: 100%;
 	min-width: 0;
 }
 
-.fields .os_auto
+.os_field .os_auto
 {
 	color: var(--text);
 }
@@ -2752,6 +2752,18 @@ svg.plug
 {
 	    color: var(--faint);
 	font-size: 11.5px;
+}
+
+/* A LOGO IS ONE FILLED SHAPE */
+.icon.os_sign
+{
+	  fill: currentColor;
+	stroke: none;
+}
+
+.menu_item:hover .os_sign
+{
+	color: inherit !important;
 }
 
 /* AN ICON THE USER GAVE: AS IT IS, OR (--own) A SHAPE IN THE COLOUR OF THE TEXT */
@@ -2767,74 +2779,139 @@ span.icon.own
 	background: currentColor;
 }
 
-.os_tiles
+/* THE PANEL OF AN OPERATING SYSTEM OF THE USER'S OWN */
+.modal.os_modal
+{
+	width: 620px;
+}
+
+.os_make
+{
+	                  gap: 16px 18px;
+	              display: grid;
+	grid-template-columns: 84px 1fr;
+}
+
+.os_face
+{
+	        width: 84px;
+	       height: 84px;
+	       border: 1px solid var(--line_hi);
+	      display: grid;
+	   background: rgba(var(--ink), 0.04);
+	  place-items: center;
+	border-radius: 16px;
+}
+
+.os_face .icon
+{
+	       width: 46px;
+	      height: 46px;
+	stroke-width: 1.3;
+}
+
+.os_make.drop_here .os_face
+{
+	border-color: var(--accent);
+}
+
+.os_make .fields
+{
+	                  gap: 8px 10px;
+	              display: grid;
+	          align-items: center;
+	grid-template-columns: 130px 1fr;
+}
+
+.os_make .fields label
+{
+	color: var(--muted);
+}
+
+.os_make .fields .check_row
+{
+	color: var(--text);
+}
+
+.os_most
+{
+	        gap: 8px;
+	      color: var(--muted);
+	    display: flex;
+	align-items: center;
+}
+
+.os_most .input
+{
+	width: 76px;
+}
+
+.os_signs
 {
 	                  gap: 6px;
 	              display: grid;
-	        border-bottom: 1px solid var(--line);
-	       padding-bottom: 14px;
-	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	           border-top: 1px solid var(--line);
+	          grid-column: 1 / -1;
+	          padding-top: 14px;
+	grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
 }
 
-.os_tile
+.os_pick_sign
 {
-	          gap: 9px;
-	        color: var(--muted);
+	        color: var(--text);
 	       height: 38px;
-	       border: 1px solid var(--line);
+	       border: 1px solid transparent;
 	       cursor: pointer;
-	      display: flex;
-	      padding: 0 10px;
-	     position: relative;
-	    min-width: 0;
-	   background: rgba(var(--ink), 0.03);
-	   text-align: left;
-	  align-items: center;
-	border-radius: 10px;
+	      display: grid;
+	      padding: 0;
+	   background: rgba(var(--ink), 0.04);
+	  place-items: center;
+	border-radius: 9px;
 }
 
-.os_tile:first-child
+.os_pick_sign .icon
 {
-	font-weight: 650;
+	 width: 20px;
+	height: 20px;
 }
 
-.os_tile:hover,
-.os_tile.drop_here
+.os_pick_sign:hover
+{
+	background: rgba(var(--ink), 0.1);
+}
+
+.os_pick_sign.picked
+{
+	border-color: var(--accent);
+}
+
+.os_pick_file
+{
+	        color: var(--muted);
+	       height: 34px;
+	       border: 1px dashed var(--line_hi);
+	       cursor: pointer;
+	   background: transparent;
+	  grid-column: 1 / -1;
+	border-radius: 9px;
+}
+
+.os_pick_file:hover
 {
 	       color: var(--text);
 	border-color: var(--accent);
 }
 
-.os_tile.given
+.os_wrong
 {
-	     color: var(--text);
-	background: rgba(var(--ink), 0.07);
+	      color: var(--accent);
+	     margin: 0;
+	grid-column: 1 / -1;
 }
 
-.os_tile > span:not(.icon):not(.os_off)
+.os_wrong:empty
 {
-	         flex: 1;
-	     overflow: hidden;
-	  white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.os_off
-{
-	   flex: none;
-	  color: var(--faint);
-	display: flex;
-}
-
-.os_off:hover
-{
-	color: var(--text);
-}
-
-.os_off .icon
-{
-	 width: 13px;
-	height: 13px;
+	display: none;
 }
 
 /* THE NAME OF A TALL FIELD STANDS AT ITS TOP */

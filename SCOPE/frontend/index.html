@@ -21,7 +21,7 @@
 <!--#|___________|_________________|#-->
 <!--#|    Create | 2026/12/19      |#-->
 <!--#|___________|_________________|#-->
-<!--#|    Update | 2026/12/29      |#-->
+<!--#|    Update | 2026/12/31      |#-->
 <!--#|___________|_________________|#-->
 <!--#################################-->
 <html lang="en" class="scope">
@@ -360,6 +360,19 @@ html.scope .modal_layer
 	align-items: center;
 	grid-template-columns: 150px 1fr;
 }
+
+/* THE NAME OF A FIELD THAT HAS MORE UNDER IT */
+.scope_top
+{
+	align-self: start;
+	line-height: 32px;
+}
+
+.scope_fields .os_part > span
+{
+	color: var(--muted);
+	font-size: 12px;
+}
   </style>
   <script type="text/javascript">/*@TYPES_JS@*/</script>
  </head>
@@ -377,6 +390,8 @@ html.scope .modal_layer
    </div>
   </div>
   <div id="modal_layer" class="modal_layer" hidden></div>
+  <div id="panel_layer" class="modal_layer" hidden></div>
+  <div id="menu" class="menu" hidden></div>
   <div id="toasts" class="toasts"></div>
   <script type="text/javascript">/*@SCOPE_JS@*/</script>
  </body>

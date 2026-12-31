@@ -3676,11 +3676,9 @@ async function
 
 	app.drop_card = null;
 
+	/* THE PANEL OF AN OPERATING SYSTEM TAKES ITS ICON ITSELF (os_make) */
 	if (card && card.kind === "os")
-	{
-		await os_icons_take(paths, card.object);
 		return ;
-	}
 
 	if (card && card.kind !== "drawer" && object_of(card.object))
 	{
