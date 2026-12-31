@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/28 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -186,6 +186,25 @@
  */
 /* **************************** [^] INCLUDES [^] **************************** */
 
+/* ************************ [v] SIZE OF THE PAGE [v] ************************ *\
+ * WEBVIEW2 TAKES A PAGE OF 1572834 CHARACTERS AT MOST (2 MB AS BASE64). FOR A
+ * BIGGER ONE NOTHING COMES UP AT ALL, SO SUCH AN EXE IS NOT EVEN BUILT:
+ * "size of array is negative" HERE MEANS THAT THE PAGE HAS TO GET SMALLER.
+\* ************************ [v] SIZE OF THE PAGE [v] ************************ */
+#define LOCALMACRO__PAGE_MOST 1572834
+#define LOCALMACRO__PAGE_SIZE (\
+	sizeof(FRONTEND_INDEX_HTML) + \
+	sizeof(FRONTEND_STYLE_CSS) + \
+	sizeof(FRONTEND_JS_JS) + \
+	sizeof(FRONTEND_LANG_JS) + \
+	sizeof(FRONTEND_TYPES_JS) + \
+	sizeof(FRONTEND_APP_JS)\
+)
+typedef char	T_THE_PAGE_IS_TOO_BIG_FOR_WEBVIEW2[
+	(LOCALMACRO__PAGE_SIZE <= LOCALMACRO__PAGE_MOST) ? 1 : -1
+];
+/* ************************ [^] SIZE OF THE PAGE [^] ************************ */
+
 /* **************************** [v] GLOBALS [v] ***************************** */
 static struct webview			G_WINDOW;
 static int						G_DROP_HOOKED;
@@ -196,6 +215,9 @@ static WCHAR					G_OPEN[1024]; /*
 */
 static int						G_UPDATED; /*
 	STARTED BY THE UPDATER, JUST NOW
+*/
+static int						G_READY; /*
+	THE PAGE SAID "win:ready": IT RUNS, SO IT CAN ANSWER
 */
 static int						G_MAY_CLOSE; /*
 	THE PAGE SAID IT HAS NOTHING UNSAVED
@@ -1412,7 +1434,8 @@ static LRESULT CALLBACK
 	(void)ID;
 	(void)DATA;
 
-	if ((MESSAGE == WM_CLOSE) && !G_MAY_CLOSE)
+	/* A PAGE THAT NEVER CAME UP CAN'T ANSWER: THE WINDOW JUST CLOSES */
+	if ((MESSAGE == WM_CLOSE) && !G_MAY_CLOSE && G_READY)
 	{
 		webview_emit(&G_WINDOW, "close_request", "null");
 		return (0);
@@ -1576,7 +1599,10 @@ static void
 	else if (strcmp(COMMAND, "win:state") == 0)
 		LOCALFUNCTION__SEND_STATE(WINDOW);
 	else if (strcmp(COMMAND, "win:ready") == 0)
+	{
+		G_READY = 1;
 		LOCALFUNCTION__REVEAL(HWND_WINDOW);
+	}
 	else if (strcmp(COMMAND, "win:close") == 0)
 	{
 		/* NOBODY SEES IT BEING TAKEN APART */

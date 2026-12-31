@@ -637,7 +637,7 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `frontend/lang.js`       | Every text, English and Turkish                                      |
 | `frontend/app/`          | bridge, core, ui, editor, inspector, views, project, script          |
 | `frontend/js/JS.js`      | My JS framework                                                      |
-| `TOOLS/html2c.c`         | Turns the page's files into C strings                                |
+| `TOOLS/html2c.c`         | Turns the page's files into C strings, without their comments        |
 | `TOOLS/pack.c`           | Puts every TYPES\\*.svg into one array, and the .js after it         |
 | `RESOURCES/`             | Icon, manifest, version details                                      |
 | `WEBVIEW/`               | webview-c, its Windows files                                         |
