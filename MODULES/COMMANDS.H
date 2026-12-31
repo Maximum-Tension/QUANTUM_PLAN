@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -49,6 +49,7 @@
  * static char	*PROJECT_FILE_ADD(wv_value *);
  * static char	*PROJECT_FILE_EXTRACT(wv_value *);
  * static char	*PROJECT_FILE_READ(wv_value *);
+ * static char	*PROJECT_FILE_PART(wv_value *);
  * static char	*PROJECT_FILE_TAKE_IN(wv_value *);
  */
 #include "LAUNCH.H"
@@ -172,6 +173,7 @@ static const S_COMMAND	G_COMMANDS[] = {
 	{"file.add_data", &PROJECT_FILE_ADD_DATA},
 	{"file.extract", &PROJECT_FILE_EXTRACT},
 	{"file.read", &PROJECT_FILE_READ},
+	{"file.part", &PROJECT_FILE_PART},
 	{"file.take_in", &PROJECT_FILE_TAKE_IN},
 	{"launch.rdp", &LAUNCH_RDP},
 	{"launch.url", &LAUNCH_URL},

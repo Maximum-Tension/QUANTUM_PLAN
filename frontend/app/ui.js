@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2911,6 +2911,10 @@ function
 
 	if (!over && media && target && target.tagName === "IFRAME" && media.ownerDocument !== document)
 		over = media.ownerDocument.defaultView && media.ownerDocument.defaultView.frameElement === target;
+
+	/* A .pdf's READER TELLS NOTHING OF THE MOUSE OVER IT: WINDOWS' OWN CURSOR WHILE ONE IS OPEN (file_view) */
+	if (!over && document.querySelector(".file_view iframe"))
+		over = true;
 
 	if (over !== CURSOR.suspended && !CURSOR.off)
 		cursor_suspend(over);

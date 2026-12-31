@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2802,6 +2802,14 @@ function
 		return (copy);
 	}
 
+	/* A DOCUMENT IS READ FROM THE PROJECT HERE: ITS NAME IS ENOUGH */
+	if (node.classList.contains("file_view"))
+	{
+		copy.className = "file_view none";
+		copy.innerHTML = "<p class=\"file_wait muted\">" + escape_html(node.dataset.name) + "</p>";
+		return (copy);
+	}
+
 	if (node.getAttribute("data-private") === "cover")
 	{
 		copy.innerHTML = "<div class=\"vault_cover\">" + icon("lock") + "<p>" + escape_html(t(1624)) + "</p></div>";
@@ -3462,6 +3470,7 @@ async function
 	app.viewer = null;
 	app.dirty = false;
 	app.undo = [];
+	Object.keys(FILE_THUMBS).forEach(function(id) { delete FILE_THUMBS[id]; });
 	app.redo = [];
 	AGENT_EYE.way = [];
 	AGENT_EYE.now = null;
@@ -3667,7 +3676,7 @@ async function
 
 	app.drop_card = null;
 
-	if (card && object_of(card.object))
+	if (card && card.kind !== "drawer" && object_of(card.object))
 	{
 		for (const path of paths)
 		{
@@ -3709,7 +3718,7 @@ async function
 				await file_add_path_to(object, path);
 		}
 		else
-			await drawer_add_file(path);
+			await drawer_add_file(path, card && card.kind === "drawer" ? card.object : "");
 	}
 
 	/* SEVERAL OBJECTS AT ONCE: SIDE BY SIDE, NOT ON TOP OF EACH OTHER */

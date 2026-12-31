@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2897,6 +2897,1719 @@ async function
 	));
 }
 
+/* ************************* READING A DOCUMENT ************************* */
+
+const	ZIP_MOST = 64 * 1024 * 1024; /* ONE FILE OF A .zip, UNPACKED. MORE THAN THAT IS NOT TEXT */
+
+/*
+** THE FILES OF A .zip WHOSE NAMES want(name) SAYS YES TO: {NAME: BYTES}. null: NOT A .zip.
+** ONE THAT IS BROKEN OR TOO BIG IS LEFT OUT.
+*/
+async function
+	zip_read(bytes, want)
+{
+	const	view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+	const	out = {};
+	var		end = bytes.length - 22;
+
+	/* ITS LIST IS AT THE END, BEFORE A COMMENT OF UP TO 64 KB */
+	while (end >= 0 && end > bytes.length - 65558 && view.getUint32(end, true) !== 0x06054B50)
+		end--;
+
+	if (end < 0 || view.getUint32(end, true) !== 0x06054B50)
+		return (null);
+
+	var		at = view.getUint32(end + 16, true);
+	var		count = view.getUint16(end + 10, true);
+
+	for (; count > 0 && at + 46 <= bytes.length && view.getUint32(at, true) === 0x02014B50; count--)
+	{
+		const	title = view.getUint16(at + 28, true);
+		const	name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + title));
+		const	place = view.getUint32(at + 42, true);
+
+		if (want(name) && place + 30 <= bytes.length)
+		{
+			const	start = place + 30 + view.getUint16(place + 26, true) + view.getUint16(place + 28, true);
+			const	raw = bytes.slice(start, start + view.getUint32(at + 20, true));
+			const	plain = view.getUint16(at + 10, true) === 0 ? raw : await zip_unpack(raw);
+
+			if (plain)
+				out[name] = plain;
+		}
+
+		at += 46 + title + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+	}
+
+	return (out);
+}
+
+async function
+	zip_unpack(raw)
+{
+	const	parts = [];
+	var		size = 0;
+
+	try
+	{
+		const	reader = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+
+		for (;;)
+		{
+			const	step = await reader.read();
+
+			if (step.done)
+				break ;
+
+			size += step.value.length;
+
+			if (size > ZIP_MOST)
+			{
+				reader.cancel();
+				return (null);
+			}
+
+			parts.push(step.value);
+		}
+
+		return (new Uint8Array(await new Blob(parts).arrayBuffer()));
+	}
+	catch (error)
+	{
+		return (null);
+	}
+}
+
+/* THE TEXT IN A PARAGRAPH OF WORD OR POWERPOINT */
+function
+	office_words(node)
+{
+	return (
+		Array.prototype.map.call(
+			node.children,
+			function(child)
+			{
+				const	name = child.localName;
+
+				if (name === "t")
+					return (child.textContent);
+
+				if (name === "tab")
+					return ("\t");
+
+				if (name === "br" || name === "cr")
+					return ("\n");
+
+				/* THE SAME TEXT AGAIN FOR AN OLDER OFFICE; ITS LOOK, NOT ITS WORDS */
+				if (name === "Fallback" || name === "pPr" || name === "rPr")
+					return ("");
+
+				return (office_words(child));
+			}
+		).join("")
+	);
+}
+
+/* THE PARAGRAPHS AND TABLES OF A WORD DOCUMENT AS LINES: "# A HEADING", "- A POINT", "A | ROW" */
+function
+	office_lines(node, out)
+{
+	Array.prototype.forEach.call(
+		node.children,
+		function(child)
+		{
+			const	kids = function(of, name) { return (Array.prototype.filter.call(of.children, function(one) { return (one.localName === name); })); };
+
+			if (child.localName === "p")
+			{
+				const	look = kids(child, "pPr")[0];
+				const	style = look && kids(look, "pStyle")[0] ? kids(look, "pStyle")[0].getAttribute("w:val") || "" : "";
+				const	level = /^(?:Heading|Balk)(\d)/i.exec(style);
+				const	words = office_words(child).trim();
+
+				out.push(words && level ? "#".repeat(Number(level[1])) + " " + words : words && look && kids(look, "numPr").length ? "- " + words : words);
+			}
+			else if (child.localName === "tbl")
+				kids(child, "tr").forEach(
+					function(row)
+					{
+						out.push(kids(row, "tc").map(function(cell) { const lines = []; office_lines(cell, lines); return (lines.filter(Boolean).join(" ")); }).join(" | "));
+					}
+				);
+			else if (child.localName === "sdt" || child.localName === "sdtContent" || child.localName === "body")
+				office_lines(child, out);
+		}
+	);
+}
+
+function
+	office_xml(bytes)
+{
+	return (new DOMParser().parseFromString(new TextDecoder().decode(bytes), "application/xml"));
+}
+
+/* AN EXCEL CELL'S NUMBER AS IT IS SEEN: DAYS SINCE 1900 AS A DATE, 0.25 AS 25 % */
+function
+	office_cell(text, format)
+{
+	const	value = Number(text);
+
+	if (!format || text === "" || isNaN(value))
+		return (text);
+
+	if (format === "%")
+		return (Math.round(value * 10000) / 100 + " %");
+
+	const	date = new Date(Math.round((value - 25569) * 86400) * 1000);
+
+	if (isNaN(date.getTime()))
+		return (text);
+
+	return ([/d/.test(format) ? date.toISOString().slice(0, 10) : "", /t/.test(format) ? date.toISOString().slice(11, 16) : ""].filter(Boolean).join(" "));
+}
+
+/* THE SHEETS OF AN EXCEL FILE: [{name, rows: [{number, cells: [TEXT]}]}], WITHOUT THE EMPTY ROWS */
+function
+	office_sheets(files)
+{
+	const	all = function(node, name) { return (Array.prototype.slice.call(node.getElementsByTagNameNS("*", name))); };
+	const	shared = files["xl/sharedStrings.xml"] ? all(office_xml(files["xl/sharedStrings.xml"]), "si").map(function(one) { return (all(one, "t").filter(function(text) { return (text.parentNode.localName !== "rPh"); }).map(function(text) { return (text.textContent); }).join("")); }) : [];
+	const	where = {};
+	const	own = {};
+	var		formats = [];
+
+	if (!files["xl/workbook.xml"] || !files["xl/_rels/workbook.xml.rels"])
+		return ([]);
+
+	/* WHICH LOOKS ARE A DATE ("d"), A TIME ("t"), BOTH, OR A PERCENTAGE */
+	if (files["xl/styles.xml"])
+	{
+		const	styles = office_xml(files["xl/styles.xml"]);
+
+		all(styles, "numFmt").forEach(function(one) { own[one.getAttribute("numFmtId")] = String(one.getAttribute("formatCode")).replace(/"[^"]*"|\\.|\[[^\]]*\]/g, ""); });
+		formats = word_kids(all(styles, "cellXfs")[0], "xf").map(
+			function(one)
+			{
+				const	id = Number(one.getAttribute("numFmtId")) || 0;
+				const	code = own[id] || (id >= 14 && id <= 17 ? "d" : id === 22 ? "dh" : (id >= 18 && id <= 21) || (id >= 45 && id <= 47) ? "h" : id === 9 || id === 10 ? "%" : "");
+
+				return (/%/.test(code) ? "%" : (/[dy]/i.test(code) ? "d" : "") + (/[hs]/i.test(code) ? "t" : ""));
+			}
+		);
+	}
+
+	all(office_xml(files["xl/_rels/workbook.xml.rels"]), "Relationship").forEach(function(one) { where[one.getAttribute("Id")] = one.getAttribute("Target").replace(/^\/?(?:xl\/)?/, "xl/"); });
+	return (
+		all(office_xml(files["xl/workbook.xml"]), "sheet").filter(function(sheet) { return (!!files[where[word_attr(sheet, "id")]]); }).map(
+			function(sheet)
+			{
+				const	rows = all(office_xml(files[where[word_attr(sheet, "id")]]), "row").map(
+					function(row, index)
+					{
+						const	cells = [];
+
+						all(row, "c").forEach(
+							function(cell)
+							{
+								const	letters = /^[A-Z]+/.exec(cell.getAttribute("r") || "");
+								const	value = all(cell, "v")[0];
+								const	kind = cell.getAttribute("t");
+								const	column = letters ? letters[0].split("").reduce(function(sum, letter) { return (sum * 26 + letter.charCodeAt(0) - 64); }, 0) - 1 : cells.length;
+
+								if (column >= 1000)
+									return ;
+
+								if (kind === "inlineStr")
+									cells[column] = all(cell, "t").map(function(text) { return (text.textContent); }).join("");
+								else if (!value)
+									cells[column] = "";
+								else if (kind === "s")
+									cells[column] = shared[Number(value.textContent)] || "";
+								else if (kind === "b")
+									cells[column] = value.textContent === "1" ? "TRUE" : "FALSE";
+								else
+									cells[column] = kind && kind !== "n" ? value.textContent : office_cell(value.textContent, formats[Number(cell.getAttribute("s")) || 0]);
+							}
+						);
+						return ({number: Number(row.getAttribute("r")) || index + 1, cells: Array.from(cells, function(cell) { return (cell || ""); })});
+					}
+				).filter(function(row) { return (row.cells.some(Boolean)); });
+
+				return ({name: sheet.getAttribute("name"), rows: rows});
+			}
+		)
+	);
+}
+
+/* WHAT OF AN OFFICE FILE HAS ITS WORDS */
+function
+	paper_parts(name)
+{
+	return (/^word\/document\.xml$|^xl\/(?:workbook|sharedStrings|styles)\.xml$|^xl\/_rels\/workbook\.xml\.rels$|^xl\/worksheets\/[^/]+\.xml$|^ppt\/slides\/slide\d+\.xml$/.test(name));
+}
+
+const	PAPER_TEXT = ["txt", "csv", "md", "log", "json", "xml", "ini", "conf", "cfg", "yml", "yaml", "html", "htm", "sql", "bat", "cmd", "ps1", "sh", "reg", "rsc", "svg"];
+
+/* THE WORDS IN A FILE, OR null WHEN IT IS NONE OF THOSE THAT CAN BE READ HERE (.pdf, .doc ...) */
+async function
+	paper_text(name, bytes)
+{
+	const	ending = name.split(".").pop().toLowerCase();
+
+	if (PAPER_TEXT.indexOf(ending) >= 0)
+	{
+		if (bytes[0] === 0xFF && bytes[1] === 0xFE)
+			return (new TextDecoder("utf-16le").decode(bytes));
+
+		try
+		{
+			return (new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+		}
+		catch (error)
+		{
+			/* AN OLD TURKISH NOTEPAD'S */
+			return (new TextDecoder("windows-1254").decode(bytes));
+		}
+	}
+
+	if (["docx", "docm", "xlsx", "xlsm", "pptx", "pptm"].indexOf(ending) < 0)
+		return (null);
+
+	const	files = await zip_read(bytes, paper_parts);
+
+	if (!files)
+		return (null);
+
+	if (files["word/document.xml"])
+	{
+		const	lines = [];
+
+		office_lines(office_xml(files["word/document.xml"]).documentElement, lines);
+		return (lines.join("\n").replace(/\n{3,}/g, "\n\n").trim());
+	}
+
+	if (files["xl/workbook.xml"])
+		return (office_sheets(files).map(function(sheet) { return ("# " + sheet.name + "\n" + sheet.rows.map(function(row) { return (row.cells.join("\t")); }).join("\n")); }).join("\n\n").trim());
+
+	return (
+		Object.keys(files)
+			.filter(function(one) { return (one.indexOf("ppt/") === 0); })
+			.sort(function(a, b) { return (parseInt(a.replace(/\D/g, ""), 10) - parseInt(b.replace(/\D/g, ""), 10)); })
+			.map(
+				function(one, index)
+				{
+					return ("# " + (index + 1) + "\n" + Array.prototype.map.call(office_xml(files[one]).getElementsByTagNameNS("*", "p"), function(line) { return (office_words(line).trim()); }).filter(Boolean).join("\n"));
+				}
+			)
+			.join("\n\n")
+	);
+}
+
+/* ************************ A WORD DOCUMENT AS PAGES ************************ */
+
+/*
+** A .docx DRAWN AS WORD WOULD PRINT IT, NEARLY: ITS PAGES, STYLES, LISTS, TABLES, PICTURES, HEADER
+** AND FOOTER. NO WORD IS NEEDED ON THE PC. EVERY NODE IS MADE HERE FROM WHAT THE FILE SAYS, NOTHING
+** OF IT IS PUT INTO THE PAGE AS IT IS. WHERE A PAGE ENDS IS MEASURED (word_paginate), SO A LINE CAN
+** STAND ON ANOTHER PAGE THAN IN WORD.
+**
+** WORD'S UNITS: 20 TO A POINT (/ 15 = PIXELS), BORDERS 8 TO A POINT, LETTERS 2 TO A POINT,
+** PICTURES 9525 TO A PIXEL.
+*/
+const	WORD_SIGNS = {F0B7: "\u2022", F0A7: "\u25aa", F0D8: "\u27a2", F0FC: "\u2713", F076: "\u2756", F0E0: "\u2192", F06F: "\u25cb", F0A8: "\u25a1", F0FE: "\u2611"};
+
+function
+	word_kids(node, name)
+{
+	return (node ? Array.prototype.filter.call(node.children, function(one) { return (one.localName === name); }) : []);
+}
+
+function
+	word_kid(node, name)
+{
+	return (word_kids(node, name)[0] || null);
+}
+
+/* AN ATTRIBUTE BY ITS NAME WITHOUT "w:" OR "r:" */
+function
+	word_attr(node, name)
+{
+	const	found = node ? Array.prototype.find.call(node.attributes, function(one) { return (one.localName === name); }) : null;
+
+	return (found ? found.value : "");
+}
+
+function
+	word_val(node, name)
+{
+	return (word_attr(word_kid(node, name), "val"));
+}
+
+/* <w:b/> IS ON, <w:b w:val="0"/> OFF, NONE: undefined */
+function
+	word_on(node, name)
+{
+	const	kid = word_kid(node, name);
+
+	return (kid ? !/^(?:0|false|off|none)$/i.test(word_attr(kid, "val")) : undefined);
+}
+
+function
+	word_color(value)
+{
+	return (/^[0-9A-F]{6}$/i.test(value || "") ? "#" + value : "");
+}
+
+function
+	word_border(node)
+{
+	const	kind = word_attr(node, "val");
+
+	if (!node || !kind)
+		return ("");
+
+	if (kind === "nil" || kind === "none")
+		return ("none");
+
+	return (Math.max(1, Math.round(Number(word_attr(node, "sz") || 4) / 6 * 10) / 10) + "px " + ({double: "double", dashed: "dashed", dotted: "dotted", dashSmallGap: "dashed"}[kind] || "solid") + " " + (word_color(word_attr(node, "color")) || "#000"));
+}
+
+/* HOW LETTERS LOOK, FROM A <w:rPr>, ONTO WHAT from SAYS ALREADY */
+function
+	word_run_look(node, from, book)
+{
+	const	look = Object.assign({}, from);
+	const	fonts = word_kid(node, "rFonts");
+	const	theme = word_attr(fonts, "asciiTheme");
+	const	font = theme ? book.fonts[/^major/.test(theme) ? "major" : "minor"] : word_attr(fonts, "ascii") || word_attr(fonts, "hAnsi");
+
+	if (!node)
+		return (look);
+
+	["b", "i", "strike", "dstrike", "caps", "smallCaps", "vanish"].forEach(function(name) { const on = word_on(node, name); if (typeof(on) !== "undefined") look[name] = on; });
+
+	if (word_kid(node, "u"))
+		look.u = word_val(node, "u") !== "none";
+
+	if (font)
+		look.font = font;
+
+	if (Number(word_val(node, "sz")))
+		look.size = Number(word_val(node, "sz")) / 2;
+
+	if (word_kid(node, "color"))
+		look.color = word_color(word_val(node, "color"));
+
+	if (word_kid(node, "highlight"))
+		look.back = {none: "", darkYellow: "#808000", darkBlue: "#000080", darkRed: "#800000", darkGreen: "#008000", darkCyan: "#008080", darkMagenta: "#800080", lightGray: "#C0C0C0", darkGray: "#808080"}[word_val(node, "highlight")];
+
+	if (word_kid(node, "highlight") && typeof(look.back) === "undefined")
+		look.back = /^[a-z]+$/i.test(word_val(node, "highlight")) ? word_val(node, "highlight") : "";
+
+	if (word_kid(node, "shd"))
+		look.back = word_color(word_attr(word_kid(node, "shd"), "fill")) || look.back;
+
+	if (word_kid(node, "vertAlign"))
+		look.up = {superscript: "super", subscript: "sub"}[word_val(node, "vertAlign")] || "";
+
+	return (look);
+}
+
+function
+	word_run_paint(node, look)
+{
+	const	lines = [look.u ? "underline" : "", look.strike || look.dstrike ? "line-through" : ""].filter(Boolean).join(" ");
+	const	style = node.style;
+
+	if (look.b)
+		style.fontWeight = "700";
+
+	if (look.i)
+		style.fontStyle = "italic";
+
+	if (lines)
+		style.textDecoration = lines;
+
+	if (look.font)
+		style.fontFamily = word_font(look.font);
+
+	if (look.size)
+		style.fontSize = (look.up ? look.size * 0.65 : look.size) + "pt";
+
+	if (look.color)
+		style.color = look.color;
+
+	if (look.back)
+		style.backgroundColor = look.back;
+
+	if (look.up)
+		style.verticalAlign = look.up;
+
+	if (look.caps)
+		style.textTransform = "uppercase";
+
+	if (look.smallCaps)
+		style.fontVariant = "small-caps";
+}
+
+/* HOW A PARAGRAPH STANDS, FROM A <w:pPr> */
+function
+	word_line_look(node, from)
+{
+	const	look = Object.assign({}, from);
+	const	space = word_kid(node, "spacing");
+	const	indent = word_kid(node, "ind");
+	const	list = word_kid(node, "numPr");
+	const	borders = word_kid(node, "pBdr");
+	const	number = function(of, names) { const text = names.map(function(name) { return (word_attr(of, name)); }).find(Boolean); return (text && !isNaN(Number(text)) ? Number(text) / 15 : undefined); };
+	const	set = function(name, value) { if (typeof(value) !== "undefined") look[name] = value; };
+
+	if (!node)
+		return (look);
+
+	if (word_kid(node, "jc"))
+		look.align = {center: "center", right: "right", end: "right", both: "justify", distribute: "justify"}[word_val(node, "jc")] || "left";
+
+	set("before", number(space, ["before"]));
+	set("after", number(space, ["after"]));
+
+	if (word_attr(space, "line"))
+		look.line = /^(?:exact|atLeast)$/.test(word_attr(space, "lineRule")) ? Number(word_attr(space, "line")) / 15 + "px" : Number(word_attr(space, "line")) / 240;
+
+	set("left", number(indent, ["left", "start"]));
+	set("right", number(indent, ["right", "end"]));
+
+	if (indent && (word_attr(indent, "firstLine") || word_attr(indent, "hanging")))
+		look.first = word_attr(indent, "hanging") ? -Number(word_attr(indent, "hanging")) / 15 : Number(word_attr(indent, "firstLine")) / 15;
+
+	if (list)
+	{
+		if (word_kid(list, "numId"))
+			look.list = word_val(list, "numId");
+
+		if (word_kid(list, "ilvl"))
+			look.level = Number(word_val(list, "ilvl")) || 0;
+	}
+
+	if (word_kid(node, "shd"))
+		look.back = word_color(word_attr(word_kid(node, "shd"), "fill"));
+
+	["top", "bottom", "left", "right"].forEach(function(side) { const border = word_border(word_kid(borders, side)); if (border) look["border_" + side] = border; });
+	["keepNext", "contextualSpacing", "pageBreakBefore"].forEach(function(name) { const on = word_on(node, name); if (typeof(on) !== "undefined") look[name] = on; });
+
+	/* ITS TAB STOPS, FROM LEFT TO RIGHT; "clear" TAKES ONE OF THE STYLE AWAY */
+	if (word_kid(node, "tabs"))
+	{
+		const	stops = word_kids(word_kid(node, "tabs"), "tab").map(function(tab) { return ({kind: word_attr(tab, "val"), at: Number(word_attr(tab, "pos")) || 0, leader: word_attr(tab, "leader")}); });
+
+		look.tabs = (look.tabs || []).filter(function(old) { return (!stops.some(function(stop) { return (stop.at === old.at); })); }).concat(stops.filter(function(stop) { return (stop.kind !== "clear"); })).sort(function(a, b) { return (a.at - b.at); });
+	}
+
+	return (look);
+}
+
+/* A STYLE AND THOSE IT IS BASED ON: {line, run, table} */
+function
+	word_style(book, id)
+{
+	const	node = book.styles[id];
+
+	if (!node)
+		return ({line: {}, run: {}, nodes: []});
+
+	if (book.known[id])
+		return (book.known[id]);
+
+	/* A FILE THAT GOES IN CIRCLES ENDS HERE */
+	book.known[id] = {line: {}, run: {}, nodes: []};
+
+	const	from = word_style(book, word_val(node, "basedOn"));
+
+	book.known[id] = {line: word_line_look(word_kid(node, "pPr"), from.line), run: word_run_look(word_kid(node, "rPr"), from.run, book), nodes: from.nodes.concat([node])};
+	return (book.known[id]);
+}
+
+/* THE FILE, READ: STYLES, LISTS, FONTS, WHERE ITS PICTURES ARE */
+function
+	word_book(files, urls)
+{
+	const	book = {files: files, urls: urls, styles: {}, known: {}, lists: {}, kinds: {}, counts: {}, fonts: {major: "Calibri Light", minor: "Calibri"}, line: {}, run: {size: 10, font: "Times New Roman"}, usual: "", page: 0, pages: 0};
+	const	styles = files["word/styles.xml"] ? office_xml(files["word/styles.xml"]).documentElement : null;
+	const	numbers = files["word/numbering.xml"] ? office_xml(files["word/numbering.xml"]).documentElement : null;
+	const	theme = files["word/theme/theme1.xml"] ? office_xml(files["word/theme/theme1.xml"]) : null;
+
+	if (theme)
+		["major", "minor"].forEach(function(name) { const latin = word_kid(theme.getElementsByTagNameNS("*", name + "Font")[0], "latin"); if (word_attr(latin, "typeface")) book.fonts[name] = word_attr(latin, "typeface"); });
+
+	if (styles)
+	{
+		const	usual = word_kid(styles, "docDefaults");
+
+		book.run = word_run_look(word_kid(word_kid(usual, "rPrDefault"), "rPr"), book.run, book);
+		book.line = word_line_look(word_kid(word_kid(usual, "pPrDefault"), "pPr"), book.line);
+		word_kids(styles, "style").forEach(
+			function(one)
+			{
+				book.styles[word_attr(one, "styleId")] = one;
+
+				if (word_attr(one, "type") === "paragraph" && /^(?:1|true)$/.test(word_attr(one, "default")))
+					book.usual = word_attr(one, "styleId");
+			}
+		);
+	}
+
+	word_kids(numbers, "abstractNum").forEach(function(one) { book.kinds[word_attr(one, "abstractNumId")] = one; });
+	word_kids(numbers, "num").forEach(
+		function(one)
+		{
+			const	levels = {};
+			const	starts = {};
+
+			word_kids(book.kinds[word_val(one, "abstractNumId")], "lvl").forEach(function(level) { levels[word_attr(level, "ilvl")] = level; });
+			word_kids(one, "lvlOverride").forEach(
+				function(over)
+				{
+					const	at = word_attr(over, "ilvl");
+
+					if (word_kid(over, "lvl"))
+						levels[at] = word_kid(over, "lvl");
+
+					if (word_kid(over, "startOverride"))
+						starts[at] = Number(word_val(over, "startOverride"));
+				}
+			);
+			book.lists[word_attr(one, "numId")] = {kind: word_val(one, "abstractNumId"), levels: levels, starts: starts};
+		}
+	);
+	return (book);
+}
+
+/* A PART'S PICTURES AND LINKS BY THEIR IDS ("word/header1.xml": word/_rels/header1.xml.rels) */
+function
+	word_rels(book, part)
+{
+	const	bytes = book.files[part.replace(/([^/]+)$/, "_rels/$1.rels")];
+	const	out = {};
+
+	if (bytes)
+		word_kids(office_xml(bytes).documentElement, "Relationship").forEach(function(one) { out[word_attr(one, "Id")] = word_attr(one, "TargetMode") === "External" ? "" : "word/" + word_attr(one, "Target").replace(/^\/?word\//, ""); });
+
+	return (out);
+}
+
+function
+	word_number(value, kind)
+{
+	const	letters = function(number) { return (String.fromCharCode(97 + (number - 1) % 26).repeat(Math.floor((number - 1) / 26) + 1)); };
+	const	roman = function(number) { var out = ""; [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]].forEach(function(pair) { while (number >= pair[0]) { out += pair[1]; number -= pair[0]; } }); return (out); };
+
+	if (value < 1 || value > 5000)
+		return (String(value));
+
+	return ({lowerLetter: letters(value), upperLetter: letters(value).toUpperCase(), lowerRoman: roman(value), upperRoman: roman(value).toUpperCase(), decimalZero: (value < 10 ? "0" : "") + value, none: ""}[kind] || (kind === "none" ? "" : String(value)));
+}
+
+/* THE NUMBER OR THE POINT BEFORE A PARAGRAPH OF A LIST: {text, look, run} OR null */
+function
+	word_mark(book, look)
+{
+	const	list = book.lists[look.list];
+	const	at = look.level || 0;
+	const	level = list ? list.levels[at] : null;
+
+	if (!level)
+		return (null);
+
+	const	counts = book.counts[list.kind] = book.counts[list.kind] || [];
+	const	begin = function(index) { const one = list.levels[index]; return (typeof(list.starts[index]) === "number" ? list.starts[index] : one && word_kid(one, "start") ? Number(word_val(one, "start")) : 1); };
+
+	/* ANOTHER LIST OF THE SAME KIND THAT STARTS ANEW */
+	if (typeof(list.starts[at]) === "number" && !list["begun" + at])
+		counts[at] = undefined;
+
+	list["begun" + at] = true;
+	counts[at] = typeof(counts[at]) === "number" ? counts[at] + 1 : begin(at);
+	counts.length = at + 1;
+
+	const	kind = word_val(level, "numFmt");
+	const	run = word_run_look(word_kid(level, "rPr"), {}, book);
+	var		text = word_val(level, "lvlText");
+
+	if (kind === "bullet")
+		text = text.split("").map(function(letter) { const code = letter.charCodeAt(0); return (WORD_SIGNS[code.toString(16).toUpperCase()] || (code >= 0xE000 && code <= 0xF8FF ? "\u2022" : letter === "o" && /courier/i.test(run.font || "") ? "\u25cb" : letter)); }).join("");
+	else
+		text = text.replace(/%(\d)/g, function(all, number) { const index = Number(number) - 1; return (word_number(typeof(counts[index]) === "number" ? counts[index] : begin(index), word_on(level, "isLgl") ? "decimal" : word_val(list.levels[index], "numFmt"))); });
+
+	run.font = kind === "bullet" ? "Arial" : undefined;
+
+	if (!run.font)
+		delete run.font;
+
+	return ({text: text, run: run, line: word_line_look(word_kid(level, "pPr"), {})});
+}
+
+/* A PICTURE IN THE TEXT, OR AN EMPTY BOX AS BIG AS ONE THAT A BROWSER CAN'T SHOW (.emf, .wmf) */
+function
+	word_picture(book, part, id, width, height)
+{
+	const	name = part.rels[id] || "";
+	const	bytes = book.files[name];
+	const	kind = {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", bmp: "image/bmp", webp: "image/webp", svg: "image/svg+xml"}[name.split(".").pop().toLowerCase()];
+	const	node = el(bytes && kind ? "img" : "span", "word_picture");
+
+	if (bytes && kind)
+	{
+		node.src = URL.createObjectURL(new Blob([bytes], {type: kind}));
+		book.urls.push(node.src);
+	}
+	else
+		node.classList.add("none");
+
+	if (width)
+		node.style.width = Math.round(width) + "px";
+
+	if (height)
+		node.style[bytes && kind ? "aspectRatio" : "height"] = bytes && kind ? Math.round(width) + " / " + Math.round(height) : Math.round(height) + "px";
+
+	return (node);
+}
+
+function
+	word_drawing(book, part, node, look)
+{
+	const	place = word_kid(node, "inline") || word_kid(node, "anchor");
+	const	size = word_kid(place, "extent");
+	const	blip = node.getElementsByTagNameNS("*", "blip")[0];
+	const	words = node.getElementsByTagNameNS("*", "txbxContent")[0];
+	const	width = Number(word_attr(size, "cx")) / 9525 || 0;
+	const	height = Number(word_attr(size, "cy")) / 9525 || 0;
+	var		out = null;
+
+	if (words)
+	{
+		out = el("span", "word_box");
+		out.style.width = width + "px";
+		word_blocks(book, part, words, out, {run: look});
+	}
+	else if (blip)
+		out = word_picture(book, part, word_attr(blip, "embed"), width, height);
+
+	/* ONE THAT THE TEXT GOES AROUND: AT ITS SIDE */
+	if (out && place && place.localName === "anchor")
+	{
+		const	across = word_kid(place, "positionH");
+		const	side = across && word_kid(across, "align") ? word_kid(across, "align").textContent : "";
+		const	offset = across && word_kid(across, "posOffset") ? Number(word_kid(across, "posOffset").textContent) / 9525 : 0;
+
+		if (word_kid(place, "wrapSquare") || word_kid(place, "wrapTight") || word_kid(place, "wrapThrough"))
+			out.style.cssText += side === "right" || offset > 300 ? "float: right; margin: 0 0 6px 12px;" : "float: left; margin: 0 12px 6px 0;";
+		else if (side === "center" || side === "right")
+			out.style.cssText += "display: block; margin-left: auto;" + (side === "center" ? " margin-right: auto;" : "");
+	}
+
+	return (out);
+}
+
+/* A PAGE'S NUMBER IS NOT WHAT IT WAS WHEN THE FILE WAS SAVED: WRITTEN AT THE END. false: ANOTHER FIELD */
+function
+	word_page_number(field, out)
+{
+	const	kind = /^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b/i.exec(field.asks);
+
+	if (kind && !field.done)
+		out.appendChild(el("span", null, "")).dataset.page = kind[1].toUpperCase() === "PAGE" ? "at" : "of";
+
+	field.done = true;
+	return (!!kind);
+}
+
+/* THE WORDS, PICTURES AND SIGNS IN A PARAGRAPH, INTO out. state.fields: "PAGE" AND THE LIKE, OPEN ONES */
+function
+	word_inline(book, part, node, out, look, state)
+{
+	Array.prototype.forEach.call(
+		node.children,
+		function(child)
+		{
+			const	name = child.localName;
+			const	field = state.fields[state.fields.length - 1];
+
+			if (name === "r")
+			{
+				const	style = word_val(word_kid(child, "rPr"), "rStyle");
+				const	own = word_run_look(word_kid(child, "rPr"), style ? Object.assign({}, look, word_style(book, style).run) : look, book);
+				const	span = el("span");
+
+				if (own.vanish)
+					return ;
+
+				word_inline(book, part, child, span, own, state);
+
+				if (span.firstChild)
+				{
+					word_run_paint(span, own);
+					out.appendChild(span);
+				}
+			}
+			else if (name === "t")
+			{
+				if (field && field.said && word_page_number(field, out))
+					return ;
+
+				/* SOME PROGRAMS WRITE A TAB AS A LETTER */
+				child.textContent.split("\t").forEach(
+					function(words, at)
+					{
+						if (at)
+							out.appendChild(el("span", "word_tab", "\t"));
+
+						if (words)
+							out.appendChild(document.createTextNode(words));
+					}
+				);
+			}
+			else if (name === "tab")
+				out.appendChild(el("span", "word_tab", "\t"));
+			else if ((name === "br" && word_attr(child, "type") !== "page") || name === "cr")
+				out.appendChild(el("br"));
+			else if (name === "noBreakHyphen")
+				out.appendChild(document.createTextNode("\u2011"));
+			else if (name === "softHyphen")
+				out.appendChild(document.createTextNode("\u00ad"));
+			else if (name === "sym")
+				out.appendChild(document.createTextNode(WORD_SIGNS[word_attr(child, "char").toUpperCase()] || "\u2022"));
+			else if (name === "fldChar")
+			{
+				const	kind = word_attr(child, "fldCharType");
+
+				if (kind === "begin")
+					state.fields.push({asks: "", said: false, done: false});
+				else if (field && kind === "separate")
+					field.said = true;
+				else if (kind === "end")
+				{
+					/* ONE THAT HAS NO TEXT IN THE FILE */
+					if (field)
+						word_page_number(field, out);
+
+					state.fields.pop();
+				}
+			}
+			else if (name === "instrText" && field)
+				field.asks += child.textContent;
+			else if (name === "fldSimple")
+			{
+				state.fields.push({asks: word_attr(child, "instr"), said: true, done: false});
+				word_inline(book, part, child, out, look, state);
+				state.fields.pop();
+			}
+			else if (name === "drawing")
+			{
+				const	picture = word_drawing(book, part, child, look);
+
+				if (picture)
+					out.appendChild(picture);
+			}
+			else if (name === "pict" || name === "object")
+			{
+				/* AS OLDER WORDS WROTE THEM: ITS SIZE IS IN A STYLE */
+				const	image = child.getElementsByTagNameNS("*", "imagedata")[0];
+				const	style = image ? word_attr(image.parentNode, "style") : "";
+				const	size = function(which) { const found = new RegExp("(?:^|;)\\s*" + which + ":\\s*([\\d.]+)(pt|px|in)").exec(style); return (found ? Number(found[1]) * {pt: 4 / 3, px: 1, in: 96}[found[2]] : 0); };
+
+				if (image)
+					out.appendChild(word_picture(book, part, word_attr(image, "id"), size("width"), size("height")));
+			}
+			else if (name === "footnoteReference" || name === "endnoteReference")
+				out.appendChild(el("sup", null, word_attr(child, "id")));
+			else if (name === "AlternateContent")
+				word_inline(book, part, word_kid(child, "Choice") || word_kid(child, "Fallback") || child, out, look, state);
+			else if (["hyperlink", "ins", "moveTo", "smartTag", "sdt", "sdtContent", "Choice", "Fallback", "oMath", "oMathPara", "e", "num", "den", "sup", "sub", "f", "rad", "sSup", "sSub", "d"].indexOf(name) >= 0)
+				word_inline(book, part, child, out, look, state);
+		}
+	);
+}
+
+/*
+** "TITLE ........ 7", "LOGO     Confidential     Page 3": THE FIRST TAB GOES TO THE FIRST STOP, THE
+** NEXT TO THE NEXT. ONE TO THE MIDDLE OR THE RIGHT EDGE TAKES THE ROOM THERE IS.
+*/
+function
+	word_tabs_set(line, stops)
+{
+	const	tabs = Array.prototype.slice.call(line.querySelectorAll(".word_tab"));
+	const	wide = tabs.filter(function(tab, at) { return (stops[at] && /^(?:center|right|end)$/.test(stops[at].kind)); });
+
+	if (!wide.length)
+		return ;
+
+	line.classList.add("word_tabbed");
+	wide.forEach(
+		function(tab)
+		{
+			const	stop = stops[tabs.indexOf(tab)];
+
+			tab.className = "word_tab wide" + (/dot/i.test(stop.leader) ? " dots" : /hyphen|under|heavy/i.test(stop.leader) ? " under" : "");
+			tab.textContent = "";
+
+			/* THE PIECES HAVE TO STAND IN ONE ROW */
+			if (tab.parentNode !== line)
+				tab.parentNode.replaceWith.apply(tab.parentNode, tab.parentNode.childNodes);
+		}
+	);
+
+	if (stops[tabs.indexOf(wide[wide.length - 1])].kind === "center")
+		line.appendChild(el("span", "word_tab wide"));
+}
+
+/* HOW HIGH A FONT'S LINE IS, FOR EACH PIXEL OF ITS SIZE (CALIBRI 1.22, ARIAL 1.15 ...) */
+function
+	word_font_high(font)
+{
+	const	known = word_font_high.known = word_font_high.known || {};
+
+	if (!known[font])
+	{
+		const	pen = document.createElement("canvas").getContext("2d");
+
+		pen.font = "100px " + word_font(font);
+
+		const	size = pen.measureText("x");
+
+		known[font] = clamp((size.fontBoundingBoxAscent + size.fontBoundingBoxDescent) / 100 || 1.2, 1, 1.6);
+	}
+
+	return (known[font]);
+}
+
+function
+	word_font(name)
+{
+	return ("\"" + String(name || "Calibri").replace(/["\\;]/g, "") + "\", Calibri, Carlito, Arial, sans-serif");
+}
+
+function
+	word_paragraph(book, part, node, frame)
+{
+	const	own = word_kid(node, "pPr");
+	const	id = word_val(own, "pStyle") || book.usual;
+	const	style = word_style(book, id);
+	const	named = Object.assign({}, book.line, frame.line, style.line);
+	const	direct = word_line_look(own, {});
+	const	run = Object.assign({}, book.run, frame.run, style.run);
+	const	out = el("div", "word_line");
+	const	mark = word_mark(book, Object.assign({}, named, direct));
+	const	look = Object.assign({}, named, mark ? mark.line : {}, direct);
+	const	state = {fields: []};
+	const	css = out.style;
+
+	word_run_paint(out, {size: run.size, font: run.font, color: run.color});
+	css.marginTop = (look.before || 0) + "px";
+	css.marginBottom = (look.after || 0) + "px";
+	css.textAlign = look.align || "left";
+
+	css.lineHeight = typeof(look.line) === "string" ? look.line : String(Math.round((look.line || 1) * word_font_high(run.font) * 1000) / 1000);
+
+	if (look.left || look.right)
+		css.padding = "0 " + (look.right || 0) + "px 0 " + (look.left || 0) + "px";
+
+	if (look.first)
+		css.textIndent = look.first + "px";
+
+	if (look.back)
+		css.backgroundColor = look.back;
+
+	["top", "bottom", "left", "right"].forEach(function(side) { if (look["border_" + side]) css["border" + side[0].toUpperCase() + side.slice(1)] = look["border_" + side]; });
+	out.dataset.style = id;
+
+	if (look.contextualSpacing)
+		out.dataset.tight = "1";
+
+	if (look.keepNext)
+		out.dataset.keep = "1";
+
+	/* A PAGE ENDS HERE: AFTER THIS LINE, UNLESS THE BREAK STANDS BEFORE ITS WORDS */
+	const	order = Array.prototype.filter.call(node.getElementsByTagNameNS("*", "*"), function(one) { return ((one.localName === "br" && word_attr(one, "type") === "page") || (one.localName === "t" && one.textContent.trim())); });
+
+	if (look.pageBreakBefore || (order.length > 1 && order[0].localName === "br"))
+		out.dataset.cut = "before";
+	else if (order.some(function(one) { return (one.localName === "br"); }))
+		out.dataset.cut = "after";
+
+	if (mark && mark.text)
+	{
+		const	sign = out.appendChild(el("span", "word_mark", mark.text));
+
+		word_run_paint(sign, Object.assign({}, run, word_run_look(word_kid(own, "rPr"), {}, book), {u: false}, mark.run));
+		sign.style.minWidth = look.first < 0 ? -look.first + "px" : "1.6em";
+	}
+
+	word_inline(book, part, node, out, run, state);
+
+	word_tabs_set(out, look.tabs || []);
+
+	/* AN EMPTY LINE IS AS HIGH AS ONE WITH WORDS */
+	if (!out.textContent && !out.querySelector("img, .word_box, .word_picture, [data-page]"))
+		out.appendChild(el("br"));
+
+	return (out);
+}
+
+/* IS A COLOUR SO DARK THAT BLACK LETTERS ON IT TURN WHITE (WORD DOES THAT) */
+function
+	word_dark(color)
+{
+	const	value = parseInt(color.slice(1), 16);
+
+	return (((value >> 16) * 0.3 + ((value >> 8) & 255) * 0.59 + (value & 255) * 0.11) < 100);
+}
+
+function
+	word_table(book, part, node, frame)
+{
+	const	own = word_kid(node, "tblPr");
+	const	style = word_style(book, word_val(own, "tblStyle"));
+	const	table = el("table", "word_table");
+	const	columns = word_kids(word_kid(node, "tblGrid"), "gridCol").map(function(one) { return (Number(word_attr(one, "w")) / 15 || 0); });
+	const	total = columns.reduce(function(sum, one) { return (sum + one); }, 0);
+	const	asked = word_kid(own, "tblW");
+	const	look = word_kid(own, "tblLook");
+	const	flag = function(name, bit) { const text = word_attr(look, name); return (text ? /^(?:1|true)$/.test(text) : !!(parseInt(word_attr(look, "val") || "04A0", 16) & bit)); };
+	const	rows = word_kids(node, "tr");
+	const	sides = {};
+	const	pad = {top: 0, right: 7.2, bottom: 0, left: 7.2};
+	const	down = {}; /* COLUMN: THE CELL THAT GOES ON DOWN */
+	const	parts = {};
+
+	/* THE TABLE'S STYLE FIRST, THEN WHAT IT SAYS ITSELF */
+	style.nodes.map(function(one) { word_kids(one, "tblStylePr").forEach(function(piece) { parts[word_attr(piece, "type")] = piece; }); return (word_kid(one, "tblPr")); }).concat([own]).forEach(
+		function(one)
+		{
+			["top", "left", "bottom", "right", "insideH", "insideV"].forEach(function(side) { const border = word_border(word_kid(word_kid(one, "tblBorders"), side)) || word_border(word_kid(word_kid(one, "tblBorders"), {left: "start", right: "end"}[side] || "-")); if (border) sides[side] = border; });
+			["top", "left", "bottom", "right"].forEach(function(side) { const margin = word_kid(word_kid(one, "tblCellMar"), side); if (margin) pad[side] = Number(word_attr(margin, "w")) / 15 || 0; });
+		}
+	);
+
+	if (total)
+	{
+		const	group = table.appendChild(el("colgroup"));
+
+		columns.forEach(function(width) { group.appendChild(el("col")).style.width = width / total * 100 + "%"; });
+		table.style.tableLayout = "fixed";
+	}
+
+	table.style.width = word_attr(asked, "type") === "pct" ? Math.min(100, parseFloat(word_attr(asked, "w")) / (/%/.test(word_attr(asked, "w")) ? 1 : 50)) + "%" : word_attr(asked, "type") === "dxa" && Number(word_attr(asked, "w")) ? Number(word_attr(asked, "w")) / 15 + "px" : total ? total + "px" : "auto";
+
+	if (word_val(own, "jc") === "center")
+		table.style.margin = "0 auto";
+	else if (/^(?:right|end)$/.test(word_val(own, "jc")))
+		table.style.marginLeft = "auto";
+	else if (word_kid(own, "tblInd"))
+		table.style.marginLeft = Number(word_attr(word_kid(own, "tblInd"), "w")) / 15 + "px";
+
+	const	body = table.appendChild(el("tbody"));
+
+	rows.forEach(
+		function(row, at)
+		{
+			const	line = body.appendChild(el("tr"));
+			const	high = Number(word_val(word_kid(row, "trPr"), "trHeight")) / 15;
+			const	cells = word_kids(row, "tc").concat(word_kids(row, "sdt").reduce(function(list, one) { return (list.concat(word_kids(word_kid(one, "sdtContent"), "tc"))); }, []));
+			var		column = Number(word_val(word_kid(row, "trPr"), "gridBefore")) || 0;
+
+			if (high)
+				line.style.height = high + "px";
+
+			if (word_on(word_kid(row, "trPr"), "tblHeader"))
+				line.dataset.head = "1";
+
+			cells.forEach(
+				function(cell, index)
+				{
+					const	cell_look = word_kid(cell, "tcPr");
+					const	wide = Number(word_val(cell_look, "gridSpan")) || 1;
+					const	merge = word_kid(cell_look, "vMerge");
+					const	begin = column;
+
+					column += wide;
+
+					/* THE ONE OVER IT GOES ON */
+					if (merge && word_attr(merge, "val") !== "restart" && down[begin])
+					{
+						down[begin].rowSpan++;
+						return ;
+					}
+
+					const	out = line.appendChild(el("td"));
+					const	used = [];
+					const	band = at - (parts.firstRow && flag("firstRow", 0x20) ? 1 : 0);
+					var		run = Object.assign({}, frame.run, style.run);
+					var		back = "";
+
+					down[begin] = merge ? out : null;
+
+					if (!flag("noHBand", 0x200) && band >= 0)
+						used.push(band % 2 ? "band2Horz" : "band1Horz");
+
+					if (flag("firstColumn", 0x80) && index === 0)
+						used.push("firstCol");
+
+					if (flag("lastColumn", 0x100) && index === cells.length - 1)
+						used.push("lastCol");
+
+					if (flag("lastRow", 0x40) && at === rows.length - 1)
+						used.push("lastRow");
+
+					if (flag("firstRow", 0x20) && at === 0)
+						used.push("firstRow");
+
+					const	edges = {
+						top: at === 0 ? sides.top : sides.insideH,
+						bottom: at === rows.length - 1 ? sides.bottom : sides.insideH,
+						left: index === 0 ? sides.left : sides.insideV,
+						right: index === cells.length - 1 ? sides.right : sides.insideV
+					};
+
+					style.nodes.map(function(one) { return (word_kid(one, "tcPr")); }).concat(used.map(function(name) { return (word_kid(parts[name], "tcPr")); }), [cell_look]).forEach(
+						function(one)
+						{
+							const	shade = word_kid(one, "shd");
+
+							if (shade)
+								back = word_color(word_attr(shade, "fill"));
+
+							["top", "left", "bottom", "right"].forEach(function(side) { const border = word_border(word_kid(word_kid(one, "tcBorders"), side)); if (border) edges[side] = border; });
+							["top", "left", "bottom", "right"].forEach(function(side) { const margin = word_kid(word_kid(one, "tcMar"), side); if (margin) out.style["padding" + side[0].toUpperCase() + side.slice(1)] = Number(word_attr(margin, "w")) / 15 + "px"; });
+						}
+					);
+					used.forEach(function(name) { run = word_run_look(word_kid(parts[name], "rPr"), run, book); });
+
+					if (wide > 1)
+						out.colSpan = wide;
+
+					["top", "left", "bottom", "right"].forEach(
+						function(side)
+						{
+							const	name = side[0].toUpperCase() + side.slice(1);
+
+							out.style["padding" + name] = out.style["padding" + name] || pad[side] + "px";
+
+							if (edges[side])
+								out.style["border" + name] = edges[side];
+						}
+					);
+
+					if (back)
+					{
+						out.style.backgroundColor = back;
+
+						if (word_dark(back) && !run.color)
+							out.style.color = "#FFF";
+					}
+
+					out.style.verticalAlign = {center: "middle", bottom: "bottom"}[word_val(cell_look, "vAlign")] || "top";
+					word_blocks(book, part, cell, out, {run: run, line: style.line});
+				}
+			);
+		}
+	);
+	return (table);
+}
+
+/* PARAGRAPHS AND TABLES OF A PAGE, A CELL, A HEADER, A BOX */
+function
+	word_blocks(book, part, node, out, frame)
+{
+	Array.prototype.forEach.call(
+		node.children,
+		function(child)
+		{
+			if (child.localName === "p")
+			{
+				const	line = word_paragraph(book, part, child, frame);
+				const	last = out.lastChild;
+
+				/* THE SAME KIND AFTER ANOTHER, "NO SPACE BETWEEN THEM" */
+				if (last && last.dataset && last.dataset.tight && line.dataset.tight && last.dataset.style === line.dataset.style)
+				{
+					last.style.marginBottom = "0";
+					line.style.marginTop = "0";
+				}
+
+				out.appendChild(line);
+			}
+			else if (child.localName === "tbl")
+				out.appendChild(word_table(book, part, child, frame));
+			else if (["sdt", "sdtContent", "ins", "smartTag", "customXml"].indexOf(child.localName) >= 0)
+				word_blocks(book, part, child, out, frame);
+			else if (child.localName === "AlternateContent")
+				word_blocks(book, part, word_kid(child, "Choice") || child, out, frame);
+		}
+	);
+}
+
+/*
+** ALL OF IT INTO node, WHICH HAS TO BE IN THE PAGE ALREADY (IT IS MEASURED). urls GETS THE PICTURES'
+** ADDRESSES: revokeObjectURL WHEN IT IS CLOSED.
+*/
+async function
+	word_draw(bytes, node, urls)
+{
+	const	files = await zip_read(bytes, function(name) { return (/^word\/(?:document|styles|numbering|header\d*|footer\d*)\.xml$|^word\/theme\/theme1\.xml$|^word\/_rels\/[^/]+\.rels$|^word\/media\//.test(name)); });
+
+	if (!files || !files["word/document.xml"])
+		return (false);
+
+	const	book = word_book(files, urls);
+	const	part = {name: "word/document.xml", rels: word_rels(book, "word/document.xml")};
+	const	body = word_kid(office_xml(files["word/document.xml"]).documentElement, "body");
+	const	sections = [{nodes: [], look: word_kid(body, "sectPr")}];
+
+	/* EACH SECTION HAS ITS OWN PAPER, HEADER AND FOOTER. ITS LAST PARAGRAPH SAYS WHICH */
+	Array.prototype.forEach.call(
+		body ? body.children : [],
+		function(child)
+		{
+			const	end = child.localName === "p" ? word_kid(word_kid(child, "pPr"), "sectPr") : null;
+
+			if (child.localName === "sectPr")
+				return ;
+
+			sections[sections.length - 1].nodes.push(child);
+
+			if (end)
+			{
+				const	last = sections[sections.length - 1].look;
+
+				sections[sections.length - 1].look = end;
+				sections.push({nodes: [], look: last});
+			}
+		}
+	);
+
+	const	kept = {};
+	var		first = true;
+
+	sections.filter(function(section, at) { return (section.nodes.length || !at); }).forEach(
+		function(section)
+		{
+			const	size = word_kid(section.look, "pgSz");
+			const	margin = word_kid(section.look, "pgMar");
+			const	px = function(from, name, usual) { const value = Number(word_attr(from, name)); return (word_attr(from, name) && !isNaN(value) ? Math.abs(value) / 15 : usual); };
+			const	paper = {w: px(size, "w", 794), h: px(size, "h", 1123), top: px(margin, "top", 96), right: px(margin, "right", 96), bottom: px(margin, "bottom", 96), left: px(margin, "left", 96), header: px(margin, "header", 48), footer: px(margin, "footer", 48)};
+			const	frames = {};
+			const	holder = document.createDocumentFragment();
+
+			/* A SECTION WITHOUT ITS OWN HAS THOSE OF THE ONE BEFORE */
+			["header", "footer"].forEach(function(which) { word_kids(section.look, which + "Reference").forEach(function(one) { kept[which + "_" + (word_attr(one, "type") || "default")] = part.rels[word_attr(one, "id")]; }); });
+			["header_default", "footer_default", "header_first", "footer_first"].forEach(
+				function(name)
+				{
+					const	bytes = files[kept[name]];
+
+					if (!bytes)
+						return ;
+
+					frames[name] = el("div");
+					word_blocks(book, {name: kept[name], rels: word_rels(book, kept[name])}, office_xml(bytes).documentElement, frames[name], {});
+				}
+			);
+			frames.first = first && !!word_on(section.look, "titlePg");
+			section.nodes.forEach(function(one) { word_blocks(book, part, {children: [one]}, holder, {}); });
+			word_paginate(node, holder, paper, frames);
+			first = false;
+		}
+	);
+
+	const	pages = node.querySelectorAll(".word_page");
+
+	pages.forEach(function(page, at) { page.querySelectorAll("[data-page]").forEach(function(one) { one.textContent = one.dataset.page === "at" ? at + 1 : pages.length; }); });
+	return (true);
+}
+
+/* A NEW SHEET WITH ITS HEADER AND FOOTER. A HEADER HIGHER THAN THE MARGIN PUSHES THE TEXT DOWN */
+function
+	word_sheet(node, paper, frames)
+{
+	const	page = node.appendChild(el("div", "word_page"));
+	const	text = page.appendChild(el("div", "word_text"));
+	var		top = paper.top;
+	var		bottom = paper.bottom;
+
+	page.style.width = paper.w + "px";
+	page.style.minHeight = paper.h + "px";
+	["header", "footer"].forEach(
+		function(which)
+		{
+			const	from = frames.first ? frames[which + "_first"] : frames[which + "_default"];
+
+			if (!from)
+				return ;
+
+			const	copy = page.appendChild(from.cloneNode(true));
+
+			copy.className = "word_" + which;
+			copy.style.cssText = "left: " + paper.left + "px; right: " + paper.right + "px; " + (which === "header" ? "top" : "bottom") + ": " + paper[which] + "px;";
+
+			if (which === "header")
+				top = Math.max(top, paper.header + copy.offsetHeight + 4);
+			else
+				bottom = Math.max(bottom, paper.footer + copy.offsetHeight + 4);
+		}
+	);
+	frames.first = false;
+	page.style.padding = top + "px " + paper.right + "px " + bottom + "px " + paper.left + "px";
+	return ({text: text, room: paper.h - top - bottom});
+}
+
+/* THE BLOCKS ONTO SHEETS: WHAT DOES NOT FIT GOES TO THE NEXT ONE, A TABLE ROW BY ROW */
+function
+	word_paginate(node, holder, paper, frames)
+{
+	const	blocks = Array.prototype.slice.call(holder.childNodes);
+	var		sheet = word_sheet(node, paper, frames);
+	var		cut = false;
+
+	function
+		over()
+	{
+		return (sheet.text.offsetHeight > sheet.room + 1);
+	}
+
+	function
+		next()
+	{
+		sheet = word_sheet(node, paper, frames);
+		cut = false;
+	}
+
+	while (blocks.length)
+	{
+		const	block = blocks.shift();
+		const	before = sheet.text.lastChild;
+
+		if ((cut || block.dataset.cut === "before") && before)
+			next();
+
+		sheet.text.appendChild(block);
+		cut = block.dataset.cut === "after";
+
+		if (!over())
+			continue ;
+
+		if (block.tagName === "TABLE" && block.rows.length > 1)
+		{
+			const	rest = word_table_cut(block, over);
+
+			if (rest)
+			{
+				blocks.unshift(rest);
+
+				/* NOT EVEN ITS FIRST ROW */
+				if (!block.rows.length)
+					block.remove();
+
+				if (sheet.text.firstChild)
+					next();
+
+				continue ;
+			}
+		}
+
+		/* IT IS ALONE ON ITS SHEET AND STILL TOO HIGH: THE SHEET GROWS */
+		if (block === sheet.text.firstChild)
+			continue ;
+
+		/* A HEADING DOES NOT STAY BEHIND */
+		const	taken = [block];
+
+		while (taken[0].previousSibling && taken[0].previousSibling.dataset.keep && taken[0].previousSibling !== sheet.text.firstChild)
+			taken.unshift(taken[0].previousSibling);
+
+		next();
+		taken.forEach(function(one) { sheet.text.appendChild(one); });
+	}
+}
+
+/* THE ROWS THAT DO NOT FIT, AS A TABLE OF THEIR OWN WITH THE HEAD AGAIN. null: IT CAN'T BE CUT */
+function
+	word_table_cut(table, over)
+{
+	const	rest = table.cloneNode(false);
+	const	group = table.querySelector("colgroup");
+	const	heads = Array.prototype.filter.call(table.rows, function(row) { return (row.dataset.head); });
+	const	moved = [];
+
+	while (table.rows.length > heads.length && over())
+	{
+		moved.unshift(table.rows[table.rows.length - 1]);
+		moved[0].remove();
+	}
+
+	/* NOT THROUGH A CELL THAT GOES OVER SEVERAL ROWS */
+	while (table.rows.length > heads.length && Array.prototype.some.call(table.rows, function(row, at) { return (Array.prototype.some.call(row.cells, function(cell) { return (at + cell.rowSpan > table.rows.length); })); }))
+	{
+		moved.unshift(table.rows[table.rows.length - 1]);
+		moved[0].remove();
+	}
+
+	/* NOTHING OF IT FITS: ALL OF IT GOES ON; ONE ROW HIGHER THAN A SHEET STAYS WHERE IT IS */
+	if (table.rows.length <= heads.length && !table.previousSibling)
+	{
+		moved.forEach(function(row) { table.tBodies[0].appendChild(row); });
+		return (null);
+	}
+
+	if (group)
+		rest.appendChild(group.cloneNode(true));
+
+	const	body = rest.appendChild(el("tbody"));
+
+	heads.forEach(function(row) { body.appendChild(table.rows.length > heads.length ? row.cloneNode(true) : row); });
+	moved.forEach(function(row) { body.appendChild(row); });
+	return (rest);
+}
+
+/* ************************* SEEING WHAT IS IN A FILE ************************* */
+
+/*
+** A FILE OF THE PROJECT, SHOWN: PICTURES, GIFS, VIDEOS AND SOUND AS THEY ARE, A .pdf IN THE READER
+** WEBVIEW2 HAS INSIDE, A .docx AS PAGES (word_draw), A .xlsx AS TABLES, TEXT AS TEXT. IT COMES OUT OF
+** THE PROJECT IN PIECES (file.part) INTO MEMORY; NOTHING IS WRITTEN ON THE DISK.
+*/
+const	FILE_KINDS = {
+	picture: {png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", jfif: "image/jpeg", gif: "image/gif", webp: "image/webp", bmp: "image/bmp", svg: "image/svg+xml", ico: "image/x-icon", avif: "image/avif"},
+	video: {mp4: "video/mp4", m4v: "video/mp4", webm: "video/webm", mov: "video/mp4", mkv: "video/webm", ogv: "video/ogg"},
+	sound: {mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", opus: "audio/ogg"},
+	pdf: {pdf: "application/pdf"},
+	word: {docx: "", docm: ""},
+	sheet: {xlsx: "", xlsm: ""},
+	slides: {pptx: "", pptm: ""}
+};
+const	FILE_TEXT_MOST = 400000; /* LETTERS OF A TEXT THAT ARE SHOWN */
+const	FILE_THUMBS = {}; /* FILE ID -> A SMALL data: PICTURE FOR ITS CARD. FORGOTTEN WITH THE PROJECT */
+
+/* "picture", "pdf" ...; "": NOTHING THAT CAN BE SHOWN */
+function
+	file_kind(name)
+{
+	const	ending = String(name).split(".").pop().toLowerCase();
+
+	return (Object.keys(FILE_KINDS).find(function(kind) { return (Object.prototype.hasOwnProperty.call(FILE_KINDS[kind], ending)); }) || (PAPER_TEXT.indexOf(ending) >= 0 ? "text" : ""));
+}
+
+/* THE WHOLE FILE AS A Blob. on_step(0 TO 1); gone() SAYS IT IS NOT WANTED ANY MORE (THEN null) */
+async function
+	file_blob(file_id, mime, on_step, gone)
+{
+	const	parts = [];
+	var		at = 0;
+
+	for (;;)
+	{
+		const	answer = await call("file.part", {id: file_id, at: at});
+
+		if (!answer.ok)
+			throw new Error(answer.error);
+
+		if (gone && gone())
+		{
+			call("file.part", {id: file_id, at: -1});
+			return (null);
+		}
+
+		const	part = await (await fetch("data:application/octet-stream;base64," + answer.data.data)).arrayBuffer();
+
+		parts.push(part);
+		at += part.byteLength;
+
+		if (at >= answer.data.size || !part.byteLength)
+			break ;
+
+		if (on_step)
+			on_step(at / answer.data.size);
+	}
+
+	return (new Blob(parts, {type: mime || "application/octet-stream"}));
+}
+
+/* A NODE THAT SHOWS A FILE. node.stop() WHEN ITS WINDOW CLOSES: ITS MEMORY IS GIVEN BACK */
+function
+	file_view(file_id)
+{
+	const	file = app.doc.files[file_id] || {name: "", size: 0};
+	const	kind = file_kind(file.name);
+	const	ending = file.name.split(".").pop().toLowerCase();
+	const	node = el("div", "file_view " + (kind || "none"));
+	const	wait = node.appendChild(el("p", "file_wait muted", kind ? t(1743, 0) : t(1744)));
+	const	urls = [];
+	var		gone = false;
+
+	node.dataset.name = file.name;
+	node.stop = function()
+	{
+		gone = true;
+		node.querySelectorAll("video, audio").forEach(function(one) { one.pause(); one.removeAttribute("src"); one.load(); });
+
+		if (node.querySelector("iframe"))
+			cursor_suspend(false);
+
+		node.innerHTML = "";
+		urls.forEach(function(url) { URL.revokeObjectURL(url); });
+	};
+
+	if (!kind)
+		return (node);
+
+	function
+		say(text)
+	{
+		node.innerHTML = "";
+		node.className = "file_view none";
+		node.appendChild(el("p", "file_wait muted", text));
+	}
+
+	function
+		url_of(blob)
+	{
+		urls.push(URL.createObjectURL(blob));
+		return (urls[urls.length - 1]);
+	}
+
+	/* PAGES AND TABLES: AS WIDE AS THE WINDOW AT FIRST, THEN "-" AND "+", OR CTRL + WHEEL */
+	function
+		zoom_add(pages, wide)
+	{
+		const	bar = node.parentNode ? el("div", "file_zoom") : null;
+		const	text = el("span");
+		var		zoom = clamp(Math.floor((node.clientWidth - 48) / wide * 20) / 20, 0.4, 1);
+
+		if (!bar)
+			return ;
+
+		function
+			set(value)
+		{
+			zoom = clamp(Math.round(value * 20) / 20, 0.3, 3);
+			pages.style.zoom = zoom;
+			text.textContent = Math.round(zoom * 100) + " %";
+		}
+
+		bar.appendChild(button("icon_button small", "zoom_out", null, function() { set(zoom - 0.1); }));
+		bar.appendChild(text);
+		bar.appendChild(button("icon_button small", "plus", null, function() { set(zoom + 0.1); }));
+		node.appendChild(bar);
+		node.addEventListener("wheel", function(event) { if (event.ctrlKey) { event.preventDefault(); set(zoom + (event.deltaY < 0 ? 0.1 : -0.1)); } }, {passive: false});
+		set(zoom);
+	}
+
+	async function
+		show()
+	{
+		const	blob = await file_blob(file_id, kind === "text" ? "" : FILE_KINDS[kind][ending], function(part) { wait.textContent = t(1743, Math.round(part * 100)); }, function() { return (gone); });
+
+		if (!blob || gone)
+			return ;
+
+		if (kind === "picture")
+		{
+			const	picture = el("img");
+
+			picture.alt = "";
+			picture.onerror = function() { say(t(1744)); };
+
+			/* A CLICK: AS BIG AS IT IS, AND BACK */
+			picture.addEventListener("click", function() { node.classList.toggle("whole"); });
+			picture.src = url_of(blob);
+			wait.replaceWith(picture);
+		}
+		else if (kind === "video" || kind === "sound")
+		{
+			const	player = el(kind === "video" ? "video" : "audio");
+
+			player.controls = true;
+			player.onerror = function() { if (!gone) say(t(1744)); };
+			player.src = url_of(blob);
+			wait.replaceWith(player);
+		}
+		else if (kind === "pdf")
+		{
+			const	reader = el("iframe");
+
+			reader.src = url_of(blob) + "#navpanes=0&view=FitH";
+			wait.replaceWith(reader);
+
+			if (!CURSOR.off)
+				cursor_suspend(true);
+		}
+		else if (kind === "word")
+		{
+			const	pages = node.appendChild(el("div", "word_pages"));
+
+			/* IT IS MEASURED AS IT IS DRAWN, SO THE LETTERS HAVE TO BE THERE */
+			if (!(await word_draw(new Uint8Array(await blob.arrayBuffer()), pages, urls)))
+			{
+				say(t(1744));
+				return ;
+			}
+
+			wait.remove();
+			zoom_add(pages, pages.firstChild ? pages.firstChild.offsetWidth : 800);
+		}
+		else if (kind === "sheet")
+		{
+			const	files = await zip_read(new Uint8Array(await blob.arrayBuffer()), paper_parts);
+			const	sheets = files ? office_sheets(files) : [];
+
+			if (!sheets.length)
+			{
+				say(t(1744));
+				return ;
+			}
+
+			wait.remove();
+			file_sheets_draw(node, sheets);
+		}
+		else
+		{
+			const	text = await paper_text(file.name, new Uint8Array(await blob.arrayBuffer()));
+
+			if (text === null)
+			{
+				say(t(1744));
+				return ;
+			}
+
+			wait.replaceWith(el("pre", "file_text", text.slice(0, FILE_TEXT_MOST) + (text.length > FILE_TEXT_MOST ? "\n\n..." : "")));
+		}
+	}
+
+	/* WHEN IT STANDS IN ITS WINDOW */
+	setTimeout(function() { if (!gone) show().catch(function(error) { if (!gone) say(t(1744) + "\n" + error.message); }); }, 0);
+	return (node);
+}
+
+/* THE SHEETS OF AN .xlsx: A TAB FOR EACH, ITS CELLS AS A TABLE */
+function
+	file_sheets_draw(node, sheets)
+{
+	const	tabs = node.appendChild(el("div", "sheet_tabs"));
+	const	box = node.appendChild(el("div", "sheet_box"));
+
+	function
+		open(sheet, tab)
+	{
+		const	table = el("table");
+		const	wide = Math.min(100, sheet.rows.reduce(function(most, row) { return (Math.max(most, row.cells.length)); }, 0));
+		const	head = table.appendChild(el("tr"));
+
+		tabs.querySelectorAll(".active").forEach(function(one) { one.classList.remove("active"); });
+		tab.classList.add("active");
+		box.innerHTML = "";
+		head.appendChild(el("th"));
+
+		for (var column = 0; column < wide; column++)
+			head.appendChild(el("th", null, (column >= 26 ? String.fromCharCode(64 + Math.floor(column / 26)) : "") + String.fromCharCode(65 + column % 26)));
+
+		sheet.rows.slice(0, 2000).forEach(
+			function(row)
+			{
+				const	line = table.appendChild(el("tr"));
+
+				line.appendChild(el("th", null, String(row.number)));
+
+				for (var column = 0; column < wide; column++)
+					line.appendChild(el("td", /^-?[\d.,]+ ?%?$/.test(row.cells[column] || "") ? "number" : null, row.cells[column] || ""));
+			}
+		);
+		box.appendChild(table);
+		box.scrollTop = 0;
+	}
+
+	sheets.forEach(
+		function(sheet, index)
+		{
+			const	tab = tabs.appendChild(button("chip", null, sheet.name, function() { open(sheet, tab); }));
+
+			if (!index)
+				open(sheet, tab);
+		}
+	);
+}
+
+/* A FILE IN A WINDOW OF ITS OWN: ONE OF AN OBJECT'S (A MANUAL, A DRIVER) */
+function
+	file_show(file_id)
+{
+	const	view = file_view(file_id);
+
+	modal_open({
+		title: (app.doc.files[file_id] || {}).name || "",
+		big: true,
+		class_name: "doc_modal alone",
+		body: view,
+		buttons: [{text: t(1163), icon: "down", run: function() { file_save_out(file_id); }}],
+		on_close: view.stop
+	});
+}
+
+/* THE SMALL PICTURE ON A CARD OF THE DRAWER, MADE WHEN THE CARD IS SEEN */
+function
+	file_thumb(file, node)
+{
+	function
+		put()
+	{
+		node.style.backgroundImage = "url(\"" + FILE_THUMBS[file.id] + "\")";
+	}
+
+	if (FILE_THUMBS[file.id])
+	{
+		put();
+		return ;
+	}
+
+	const	watch = new IntersectionObserver(
+		async function(seen)
+		{
+			if (!seen.some(function(one) { return (one.isIntersecting); }))
+				return ;
+
+			watch.disconnect();
+
+			try
+			{
+				const	blob = await file_blob(file.id, FILE_KINDS.picture[file.name.split(".").pop().toLowerCase()], null, function() { return (!node.isConnected); });
+				const	url = blob ? URL.createObjectURL(blob) : "";
+				const	picture = new Image();
+
+				if (!url)
+					return ;
+
+				picture.src = url;
+				await picture.decode();
+
+				const	scale = Math.min(1, 640 / picture.naturalWidth);
+				const	canvas = document.createElement("canvas");
+
+				canvas.width = Math.max(1, Math.round(picture.naturalWidth * scale));
+				canvas.height = Math.max(1, Math.min(480, Math.round(picture.naturalHeight * scale)));
+				canvas.getContext("2d").drawImage(picture, 0, 0, canvas.width, Math.round(picture.naturalHeight * scale));
+				FILE_THUMBS[file.id] = canvas.toDataURL("image/webp", 0.8);
+				URL.revokeObjectURL(url);
+				put();
+			}
+			catch (error)
+			{
+				node.remove();
+			}
+		},
+		{root: drawer_list, rootMargin: "200px"}
+	);
+
+	watch.observe(node);
+}
+
 const	XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 const	OFFICE = "http://schemas.openxmlformats.org/";
 
@@ -3143,19 +4856,284 @@ function
 
 /* ******************************* DRAWER ******************************* */
 
+/*
+** NOTES AND DOCUMENTS. THE ONES THAT BELONG TOGETHER (A REPORT IN TWO LANGUAGES, ITS OLDER
+** VERSIONS) ARE A GROUP, ONE CARD WITH ALL OF THEM. entry.group IS THE GROUP'S NAME: THE SAME
+** NAME IS THE SAME GROUP. ONE CARD DRAGGED ONTO ANOTHER MAKES ONE; ONE DRAGGED OUT LEAVES IT.
+*/
+function
+	drawer_group(name)
+{
+	return (
+		app.doc.drawer
+			.filter(function(entry) { return (!!name && entry.group === name); })
+			.sort(function(a, b) { return (String(a.title).localeCompare(String(b.title))); })
+	);
+}
+
+function
+	drawer_groups()
+{
+	return (unique_list(app.doc.drawer.map(function(entry) { return (entry.group); }).filter(Boolean)).sort(function(a, b) { return (a.localeCompare(b)); }));
+}
+
+/* ITS DAY: THE ONE THAT WAS GIVEN IT (WHEN IT HAPPENED), ELSE WHEN IT WAS CHANGED LAST */
+function
+	drawer_day(entry)
+{
+	return (entry.date || String(entry.modified || entry.created || ""));
+}
+
+/* WHAT A SEARCH LOOKS IN */
+function
+	drawer_words(entry)
+{
+	const	file = entry.file ? app.doc.files[entry.file] : null;
+
+	return ([entry.title, entry.text, entry.group, entry.date, file ? file.name : ""].join(" ").toLowerCase());
+}
+
+/* INTO A GROUP, OR OUT OF IT (""). ONE THAT IS LEFT ALONE BY THAT IS NO GROUP ANY MORE */
+function
+	drawer_group_put(ids, name)
+{
+	change(
+		function()
+		{
+			const	left = [];
+
+			app.doc.drawer.forEach(
+				function(entry)
+				{
+					if (ids.indexOf(entry.id) < 0 || (entry.group || "") === name)
+						return ;
+
+					if (entry.group)
+						left.push(entry.group);
+
+					if (name)
+						entry.group = name;
+					else
+						delete entry.group;
+				}
+			);
+			left.forEach(function(one) { const rest = drawer_group(one); if (rest.length === 1) delete rest[0].group; });
+		}
+	);
+}
+
+/* A NAME NO GROUP HAS YET */
+function
+	drawer_group_new(name)
+{
+	const	have = drawer_groups();
+	var		count = 2;
+
+	if (have.indexOf(name) < 0)
+		return (name);
+
+	while (have.indexOf(name + " " + count) >= 0)
+		count++;
+
+	return (name + " " + count);
+}
+
+/* "Server olay raporu" AND "Server incident report": "Server". NOTHING THE SAME: THE FIRST ONE */
+function
+	drawer_common(a, b)
+{
+	const	one = String(a || "").trim().split(/\s+/);
+	const	two = String(b || "").trim().split(/\s+/);
+	var		count = 0;
+
+	while (count < one.length && count < two.length && one[count].toLowerCase() === two[count].toLowerCase())
+		count++;
+
+	return (one.slice(0, count).join(" ").replace(/[\s\-_:,.(]+$/, "") || one.join(" ") || t(1727));
+}
+
+/* WHAT A TITLE SAYS BESIDE ITS GROUP'S NAME: IN "Server", "Server olay raporu" IS "olay raporu". SHOWN WHEN ALL OF IT START SO */
+function
+	drawer_rest(title, group)
+{
+	const	text = String(title || "").trim();
+	const	rest = text.slice(group.length).replace(/^[\s\-_:,.]+/, "");
+
+	return (rest && text.slice(0, group.length).toLowerCase() === group.toLowerCase() && !/^[^\s\-_:,.(]/.test(text.slice(group.length)) ? rest : text);
+}
+
+/* THESE ONTO THAT CARD: INTO ITS GROUP, OR A NEW ONE OF THEM, WHOSE NAME IS ASKED WHERE IT STANDS */
+function
+	drawer_join(ids, target)
+{
+	const	first = app.doc.drawer.find(function(entry) { return (entry.id === ids[0]); });
+	const	entry = app.doc.drawer.find(function(one) { return (one.id === target); });
+
+	if (!first || !entry)
+		return ;
+
+	/* A WHOLE GROUP DRAGGED ONTO A SINGLE ONE KEEPS ITS NAME */
+	if (first.group && drawer_group(first.group).length === ids.length)
+	{
+		drawer_group_put([target], first.group);
+		return ;
+	}
+
+	const	name = drawer_group_new(drawer_common(entry.title, first.title));
+
+	drawer_group_put(ids.concat([target]), name);
+	drawer_rename(name);
+}
+
+/* A GROUP'S NAME, CHANGED WHERE IT STANDS (ENTER OR A CLICK SOMEWHERE ELSE KEEPS IT, ESC NOT) */
+function
+	drawer_rename(name)
+{
+	const	card = Array.prototype.find.call(drawer_list.querySelectorAll(".doc_group"), function(node) { return (node.dataset.group === name); });
+	const	head = card && card.querySelector("h3");
+	const	input = el("input", "layer_edit");
+	var		done = false;
+
+	if (!head || app.readonly)
+		return ;
+
+	function
+		finish(keep)
+	{
+		const	text = input.value.trim();
+
+		if (done)
+			return ;
+
+		done = true;
+
+		/* THE NAME OF ANOTHER GROUP: THEY BECOME ONE */
+		if (keep && text && text !== name)
+			drawer_group_put(drawer_group(name).map(function(entry) { return (entry.id); }), text);
+		else
+			drawer_draw();
+	}
+
+	input.value = name;
+	input.spellcheck = false;
+	input.addEventListener(
+		"keydown",
+		function(event)
+		{
+			event.stopPropagation();
+
+			if (event.key === "Enter")
+				finish(true);
+			else if (event.key === "Escape")
+				finish(false);
+		}
+	);
+	input.addEventListener("blur", function() { finish(true); });
+	head.replaceWith(input);
+	input.focus();
+	input.select();
+	card.scrollIntoView({block: "nearest"});
+}
+
+function
+	drawer_delete(ids)
+{
+	change(function() { app.doc.drawer = app.doc.drawer.filter(function(one) { return (ids.indexOf(one.id) < 0); }); });
+}
+
+/* A CARD WITH SEVERAL IN IT: ITS NAME, A LINE FOR EACH */
+function
+	drawer_group_card(name, entries)
+{
+	const	card = el("div", "doc_card doc_group");
+	const	head = el("div", "doc_group_head");
+	const	same = drawer_group(name).every(function(entry) { return (drawer_rest(entry.title, name) !== String(entry.title || "").trim()); });
+
+	card.dataset.group = name;
+
+	/* FILES DROPPED ON IT FROM EXPLORER GO INTO IT (files_dropped) */
+	if (!app.readonly)
+	{
+		card.dataset.drop = "drawer";
+		card.dataset.object = name;
+	}
+
+	head.innerHTML = icon("layers");
+	head.appendChild(el("h3", null, name)).title = name;
+	head.appendChild(el("span", "muted", String(drawer_group(name).length)));
+
+	if (!app.readonly)
+	{
+		const	add = button("icon_button small", "plus", null, function() { drawer_add_menu(add, name); });
+
+		add.title = t(1731);
+		head.appendChild(add);
+	}
+
+	card.appendChild(head);
+	entries.forEach(
+		function(entry)
+		{
+			const	row = el("div", "doc_row");
+			const	file = entry.file ? app.doc.files[entry.file] : null;
+
+			row.dataset.entry = entry.id;
+			row.innerHTML = icon(file ? "file" : "edit");
+			row.appendChild(el("span", null, (same ? drawer_rest(entry.title, name) : entry.title) || t(311)));
+			row.appendChild(el("small", null, file ? file.name.split(".").pop().toUpperCase() : ""));
+			row.title = [entry.title, file ? size_text(file.size) : "", date_text(drawer_day(entry))].filter(Boolean).join(" · ");
+			card.appendChild(row);
+		}
+	);
+	return (card);
+}
+
+function
+	drawer_card(entry)
+{
+	const	node = el("div", "doc_card");
+	const	meta = el("div", "doc_meta");
+	const	file = entry.file ? app.doc.files[entry.file] : null;
+
+	node.dataset.entry = entry.id;
+
+	if (file && file_kind(file.name) === "picture")
+		file_thumb(file, node.appendChild(el("div", "doc_thumb")));
+
+	node.appendChild(el("h3", null, entry.title || t(311)));
+	node.appendChild(el("p", null, entry.text || (file ? file.name : "")));
+	meta.appendChild(el("span", "pill quiet", date_text(drawer_day(entry))));
+
+	if (file)
+		meta.appendChild(el("span", "pill", file.name.split(".").pop().toUpperCase() + " · " + size_text(file.size)));
+
+	(entry.links || []).forEach(
+		function(id)
+		{
+			if (object_of(id))
+				meta.appendChild(el("span", "pill quiet", object_label(object_of(id))));
+		}
+	);
+	node.appendChild(meta);
+	return (node);
+}
+
 function
 	drawer_draw()
 {
 	const	query = drawer_search.value.trim().toLowerCase();
+	const	scroll = drawer_list.scrollTop;
+	const	drawn = {};
 
 	drawer_list.innerHTML = "";
 
 	if (!app.doc)
 		return ;
 
+	/* THE NEWEST FIRST; A GROUP STANDS WHERE ITS NEWEST ONE WOULD */
 	const	entries = app.doc.drawer
-		.filter(function(entry) { return (!query || ((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(query) >= 0); })
-		.sort(function(a, b) { return (String(b.modified).localeCompare(String(a.modified))); });
+		.filter(function(entry) { return (!query || drawer_words(entry).indexOf(query) >= 0); })
+		.sort(function(a, b) { return (drawer_day(b).localeCompare(drawer_day(a))); });
 
 	if (!entries.length)
 	{
@@ -3166,33 +5144,242 @@ function
 	entries.forEach(
 		function(entry)
 		{
-			const	node = el("div", "doc_card");
-			const	meta = el("div", "doc_meta");
-			const	file = entry.file ? app.doc.files[entry.file] : null;
-
-			node.appendChild(el("h3", null, entry.title || t(311)));
-			node.appendChild(el("p", null, entry.text || (file ? file.name : "")));
-			meta.appendChild(el("span", "pill quiet", date_text(entry.modified)));
-
-			if (file)
-				meta.appendChild(el("span", "pill", file.name.split(".").pop().toUpperCase() + " · " + size_text(file.size)));
-
-			(entry.links || []).forEach(
-				function(id)
-				{
-					if (object_of(id))
-						meta.appendChild(el("span", "pill quiet", object_label(object_of(id))));
-				}
-			);
-			node.appendChild(meta);
-			node.addEventListener("click", function() { drawer_open(entry); });
-			drawer_list.appendChild(node);
+			if (!entry.group)
+				drawer_list.appendChild(drawer_card(entry));
+			else if (!drawn[entry.group])
+			{
+				drawn[entry.group] = true;
+				drawer_list.appendChild(drawer_group_card(entry.group, drawer_group(entry.group).filter(function(one) { return (entries.indexOf(one) >= 0); })));
+			}
 		}
 	);
+
+	/* HOW TO, UNTIL THERE IS A FIRST GROUP */
+	if (!query && !app.readonly && entries.length > 1 && !Object.keys(drawn).length)
+		drawer_list.appendChild(el("p", "muted small drawer_hint", t(1732)));
+
+	drawer_list.scrollTop = scroll;
+}
+
+/* WHAT A CARD OR A LINE OF ONE HOLDS: {ids, row, card, group} */
+function
+	drawer_at(node)
+{
+	const	card = node && node.closest ? node.closest(".doc_card") : null;
+	const	row = node && node.closest ? node.closest(".doc_row") : null;
+
+	if (!card || !drawer_list.contains(card))
+		return (null);
+
+	if (row)
+		return ({ids: [row.dataset.entry], row: row, card: card, group: card.dataset.group});
+
+	return ({ids: card.dataset.entry ? [card.dataset.entry] : drawer_group(card.dataset.group).map(function(entry) { return (entry.id); }), row: null, card: card, group: card.dataset.group || ""});
+}
+
+/*
+** ONE IS DRAGGED: ONTO ANOTHER CARD (THEY ARE A GROUP), ONTO A GROUP (INTO IT), OR A LINE OF
+** A GROUP TO WHERE NO CARD IS (OUT OF IT). A SMALL COPY GOES ALONG AND SAYS WHAT WILL HAPPEN.
+*/
+function
+	drawer_press(event)
+{
+	const	what = drawer_at(event.target);
+	const	from = {x: event.clientX, y: event.clientY};
+	const	last = {x: event.clientX, y: event.clientY};
+	var		ghost = null;
+	var		over = null;
+	var		out = false;
+	var		frame_id = 0;
+
+	if (!what || event.button !== 0 || app.readonly || event.target.closest("button, input"))
+		return ;
+
+	function
+		look()
+	{
+		const	under = document.elementFromPoint(last.x, last.y);
+		const	hit = drawer_at(under);
+		const	card = hit && hit.card !== what.card ? hit.card : null;
+		const	title = card ? card.dataset.group || (app.doc.drawer.find(function(entry) { return (entry.id === card.dataset.entry); }) || {}).title || t(311) : "";
+
+		if (over && over !== card)
+			over.classList.remove("over");
+
+		over = card;
+		out = !hit && !!what.row && !!under && drawer_list.contains(under);
+
+		if (over)
+			over.classList.add("over");
+
+		ghost.style.transform = "translate(" + (last.x + 12) + "px, " + (last.y + 10) + "px)";
+		ghost.lastChild.textContent = over ? t(over.dataset.group ? 1730 : 1729, title) : out ? t(1728) : "";
+		ghost.lastChild.hidden = !ghost.lastChild.textContent;
+	}
+
+	/* NEAR THE TOP OR THE BOTTOM THE LIST GOES ON */
+	function
+		roll()
+	{
+		const	box = drawer_list.getBoundingClientRect();
+		const	step = last.y < box.top + 40 ? -9 : last.y > box.bottom - 40 ? 9 : 0;
+
+		if (step)
+		{
+			drawer_list.scrollTop += step;
+			look();
+		}
+
+		frame_id = requestAnimationFrame(roll);
+	}
+
+	function
+		move(now)
+	{
+		last.x = now.clientX;
+		last.y = now.clientY;
+
+		if (!ghost)
+		{
+			if (Math.hypot(last.x - from.x, last.y - from.y) < 6)
+				return ;
+
+			const	first = app.doc.drawer.find(function(entry) { return (entry.id === what.ids[0]); });
+
+			ghost = el("div", "doc_ghost");
+			ghost.appendChild(el("b", null, what.row || !what.group ? (first && first.title) || t(311) : what.group));
+			ghost.appendChild(el("span"));
+			document.body.appendChild(ghost);
+			(what.row || what.card).classList.add("dragged");
+			frame_id = requestAnimationFrame(roll);
+		}
+
+		look();
+	}
+
+	function
+		stop(now)
+	{
+		window.removeEventListener("pointermove", move);
+		window.removeEventListener("pointerup", stop);
+		window.removeEventListener("pointercancel", stop);
+		window.removeEventListener("keydown", key, true);
+		cancelAnimationFrame(frame_id);
+
+		if (!ghost)
+		{
+			/* NOT DRAGGED: A CLICK. A GROUP ITSELF HAS NOTHING TO OPEN */
+			if (now.type === "pointerup" && what.ids.length && (what.row || !what.group))
+				drawer_open(app.doc.drawer.find(function(entry) { return (entry.id === what.ids[0]); }));
+
+			return ;
+		}
+
+		ghost.remove();
+		(what.row || what.card).classList.remove("dragged");
+
+		if (over)
+			over.classList.remove("over");
+
+		if (now.type !== "pointerup")
+			return ;
+
+		if (over && over.dataset.group)
+			drawer_group_put(what.ids, over.dataset.group);
+		else if (over)
+			drawer_join(what.ids, over.dataset.entry);
+		else if (out)
+			drawer_group_put(what.ids, "");
+	}
+
+	function
+		key(now)
+	{
+		if (now.key !== "Escape")
+			return ;
+
+		now.preventDefault();
+		now.stopPropagation();
+		stop(now);
+	}
+
+	window.addEventListener("pointermove", move);
+	window.addEventListener("pointerup", stop);
+	window.addEventListener("pointercancel", stop);
+	window.addEventListener("keydown", key, true);
+}
+
+/* "+" ON A GROUP: ANOTHER NOTE OR FILE IN IT */
+function
+	drawer_add_menu(node, group)
+{
+	const	at = node.getBoundingClientRect();
+
+	menu_open(at.left, at.bottom + 4, [
+		{label: t(302), icon: "edit", run: function() { drawer_new_note(group); }},
+		{label: t(303), icon: "file", run: function() { drawer_add_file(null, group); }}
+	]);
 }
 
 function
-	drawer_new_note()
+	drawer_menu(event)
+{
+	const	what = drawer_at(event.target);
+	const	entry = what && app.doc.drawer.find(function(one) { return (one.id === what.ids[0]); });
+	const	x = event.clientX;
+	const	y = event.clientY;
+	const	items = [];
+
+	event.preventDefault();
+
+	if (!entry || event.target.closest("input"))
+		return ;
+
+	if (what.row || !what.group)
+	{
+		items.push({label: t(800), icon: "open", run: function() { drawer_open(entry); }});
+
+		if (entry.file && app.doc.files[entry.file])
+			items.push({label: t(1733), icon: "down", run: function() { file_save_out(entry.file); }});
+
+		if (!app.readonly)
+		{
+			items.push(
+				"-",
+				{
+					label: t(1726),
+					icon: "layers",
+					run: function()
+					{
+						const	make = function() { const name = drawer_group_new(drawer_common(entry.title, "")); drawer_group_put([entry.id], name); drawer_rename(name); };
+
+						/* THE CLICK THAT ASKED FOR IT HAS TO BE OVER */
+						setTimeout(function() { menu_open(x, y, [{label: t(1727), icon: "plus", run: make}].concat(drawer_groups().length ? ["-"] : [], drawer_groups().filter(function(name) { return (name !== entry.group); }).map(function(name) { return ({label: name, icon: "layers", run: function() { drawer_group_put([entry.id], name); }}); }))); }, 0);
+					}
+				}
+			);
+
+			if (entry.group)
+				items.push({label: t(1728), icon: "logout", run: function() { drawer_group_put([entry.id], ""); }});
+
+			items.push("-", {label: t(315), icon: "trash", danger: true, run: function() { drawer_delete([entry.id]); }});
+		}
+	}
+	else if (!app.readonly)
+		items.push(
+			{label: t(137), icon: "edit", run: function() { drawer_rename(what.group); }},
+			{label: t(302), icon: "edit", run: function() { drawer_new_note(what.group); }},
+			{label: t(303), icon: "file", run: function() { drawer_add_file(null, what.group); }},
+			"-",
+			{label: t(1196), icon: "logout", run: function() { drawer_group_put(what.ids, ""); }}
+		);
+
+	if (items.length)
+		menu_open(x, y, items);
+}
+
+function
+	drawer_new_note(group)
 {
 	var		entry = null;
 
@@ -3200,6 +5387,10 @@ function
 		function()
 		{
 			entry = {id: uid(), title: t(312), text: "", file: null, links: [], created: now_text(), modified: now_text()};
+
+			if (group)
+				entry.group = group;
+
 			app.doc.drawer.push(entry);
 		}
 	);
@@ -3207,7 +5398,7 @@ function
 }
 
 async function
-	drawer_add_file(path)
+	drawer_add_file(path, group)
 {
 	if (!path)
 		path = await window.qp.browse("open", t(303));
@@ -3223,27 +5414,75 @@ async function
 	change(
 		function()
 		{
-			app.doc.drawer.push({id: uid(), title: data.name.replace(/\.[^.]+$/, ""), text: "", file: data.id, links: [], created: now_text(), modified: now_text()});
+			const	entry = {id: uid(), title: data.name.replace(/\.[^.]+$/, ""), text: "", file: data.id, links: [], created: now_text(), modified: now_text()};
+
+			if (group)
+				entry.group = group;
+
+			app.doc.drawer.push(entry);
 		}
 	);
 }
 
-/* ONE ENTRY: ITS TITLE, TEXT, FILE AND THE OBJECTS IT IS ABOUT */
+/*
+** ONE ENTRY: ITS TITLE, DAY, GROUP, TEXT AND THE OBJECTS IT IS ABOUT. ONE WITH A FILE HAS THE FILE
+** ITSELF AT THE LEFT, AS IT LOOKS (file_view).
+*/
 function
 	drawer_open(entry)
 {
-	const	body = el("div", "stack");
+	const	file = entry.file ? app.doc.files[entry.file] : null;
+	const	body = el("div", "stack doc_side");
 	const	title = el("input", "input");
 	const	text = el("textarea", "input");
+	const	grid = el("div", "fields");
+	const	day = el("input", "input");
+	const	group = el("input", "input");
+	const	groups = el("datalist");
 	const	links = el("div", "doc_meta");
-	const	file = entry.file ? app.doc.files[entry.file] : null;
+	const	view = file ? file_view(file.id) : null;
 
 	title.value = entry.title || "";
 	text.value = entry.text || "";
-	text.style.minHeight = "260px";
-	title.disabled = app.readonly;
-	text.disabled = app.readonly;
+	day.type = "date";
+	day.value = entry.date || local_day(entry.modified || entry.created);
+	group.value = entry.group || "";
+	groups.id = "drawer_groups";
+	drawer_groups().forEach(function(name) { groups.appendChild(el("option")).value = name; });
+	group.setAttribute("list", groups.id);
+	text.placeholder = t(1747);
+	[title, text, day, group].forEach(function(node) { node.disabled = app.readonly; });
+
+	/* THE OTHERS OF ITS GROUP, ONE CLICK AWAY */
+	if (entry.group && drawer_group(entry.group).length > 1)
+	{
+		const	others = body.appendChild(el("div", "doc_meta"));
+
+		drawer_group(entry.group).forEach(
+			function(one)
+			{
+				const	chip = button("chip" + (one.id === entry.id ? " active" : ""), null, one.title || t(311), function()
+				{
+					if (one.id === entry.id)
+						return ;
+
+					/* WHAT WAS TYPED IS KEPT AS IT CLOSES */
+					modal_close();
+					drawer_open(app.doc.drawer.find(function(each) { return (each.id === one.id); }));
+				});
+
+				others.appendChild(chip);
+			}
+		);
+	}
+
 	body.appendChild(title);
+	grid.appendChild(el("label", null, t(1745)));
+	grid.appendChild(day);
+	grid.appendChild(el("label", null, t(1725)));
+	grid.appendChild(group);
+	grid.appendChild(groups);
+	body.appendChild(grid);
 	body.appendChild(text);
 
 	if (file)
@@ -3251,9 +5490,9 @@ function
 		const	row = el("div", "file_row");
 
 		row.innerHTML = icon("file");
-		row.appendChild(el("span", null, file.name));
+		row.appendChild(el("span", null, file.name)).title = file.name;
 		row.appendChild(el("small", null, size_text(file.size)));
-		row.appendChild(button("icon_button small", "down", null, function() { file_save_out(file.id); }));
+		row.appendChild(button("icon_button small", "down", null, function() { file_save_out(file.id); })).title = t(1163);
 		body.appendChild(row);
 	}
 
@@ -3290,35 +5529,64 @@ function
 	body.appendChild(el("div", "card_sub", t(314)));
 	body.appendChild(links);
 	links_draw();
+	body.appendChild(el("p", "muted small", t(1746, date_text(entry.created), date_text(entry.modified))));
+
+	const	both = view ? el("div", "doc_both") : body;
+
+	if (view)
+	{
+		both.appendChild(view);
+		both.appendChild(body);
+	}
+
 	modal_open({
-		title: t(300),
-		body: body,
-		big: false,
+		title: entry.group || t(300),
+		body: both,
+		big: !!view,
+		class_name: view ? "doc_modal" : "note_modal",
 		buttons: app.readonly ? [] : [
-			{text: t(315), kind: "danger", icon: "trash", run: function() { modal_close(); change(function() { app.doc.drawer = app.doc.drawer.filter(function(one) { return (one.id !== entry.id); }); }); }},
+			{text: t(315), kind: "danger", icon: "trash", run: function() { modal_close(); drawer_delete([entry.id]); }},
 			{text: t(902), kind: "primary", run: function() { modal_close(); }}
 		],
 		on_close: function()
 		{
-			if (app.readonly)
+			const	said = title.value !== (entry.title || "") || text.value !== (entry.text || "");
+			const	moved = group.value.trim() !== (entry.group || "");
+			const	dated = day.value !== (entry.date || local_day(entry.modified || entry.created));
+
+			if (view)
+				view.stop();
+
+			if (app.readonly || !app.doc)
 				return ;
 
-			if (title.value !== entry.title || text.value !== entry.text)
+			if (!said && !moved && !dated)
 			{
-				change(
-					function()
+				render_all();
+				return ;
+			}
+
+			change(
+				function()
+				{
+					if (said)
 					{
 						entry.title = title.value;
 						entry.text = text.value;
 						entry.modified = now_text();
 					}
-				);
-			}
-			else
-				render_all();
+
+					if (dated && day.value)
+						entry.date = day.value;
+					else if (dated)
+						delete entry.date;
+				}
+			);
+
+			if (moved)
+				drawer_group_put([entry.id], group.value.trim());
 		}
 	});
-	modal_layer.querySelector(".modal").style.width = "720px";
 }
 
 /* ******************************* TYPES ******************************** */
@@ -4651,8 +6919,8 @@ function
 			app.doc.drawer.forEach(
 				function(entry)
 				{
-					if (query && ((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(query.toLowerCase()) >= 0)
-						results.push({kind: "doc", label: entry.title, sub: t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
+					if (query && drawer_words(entry).indexOf(query.toLowerCase()) >= 0)
+						results.push({kind: "doc", label: entry.title, sub: entry.group || t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
 				}
 			);
 		}
@@ -4767,8 +7035,8 @@ function
 	app.doc.drawer.forEach(
 		function(entry)
 		{
-			if (((entry.title || "") + " " + (entry.text || "")).toLowerCase().indexOf(lower) >= 0)
-				results.push({label: entry.title, sub: t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
+			if (drawer_words(entry).indexOf(lower) >= 0)
+				results.push({label: entry.title, sub: entry.group || t(300), icon: icon("file"), run: function() { view_show("drawer"); drawer_open(entry); }});
 		}
 	);
 	return ({results: results, found: found});
@@ -4953,6 +7221,9 @@ function
 	library_search.addEventListener("input", library_draw);
 	object_search.addEventListener("input", objects_draw);
 	drawer_search.addEventListener("input", drawer_draw);
+	drawer_list.addEventListener("pointerdown", drawer_press);
+	drawer_list.addEventListener("contextmenu", drawer_menu);
+	drawer_list.addEventListener("dblclick", function(event) { const head = event.target.closest(".doc_group_head"); if (head && !event.target.closest("button, input")) drawer_rename(head.parentNode.dataset.group); });
 	type_search.addEventListener("input", types_draw);
 	DOM.GET.ID("type_new").addEventListener("click", function() { if (!app.readonly) type_editor_open(null, false); });
 	DOM.GET.ID("object_add").addEventListener("click", function() { if (!app.readonly) object_add(); });

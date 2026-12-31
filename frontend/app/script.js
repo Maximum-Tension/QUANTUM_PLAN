@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -991,7 +991,14 @@ function
 	}
 
 	/* ONE OBJECT ALONE: ITS WINDOW IS ALWAYS OPEN, SO ITS STEPS GO BACK FROM IN IT */
-	if (ctrl && (key === "z" || key === "y") && app.viewer && !typing(event) && !app.pe && modal_layer.querySelector(".object_modal"))
+	if (
+		ctrl && (key === "z" || key === "y") && !typing(event) && !app.pe &&
+		(
+			(app.viewer && modal_layer.querySelector(".object_modal")) ||
+			/* THE LISTS, THE DRAWER AND THE CATALOG: AS ON THE MAP */
+			(app.doc && app.view !== "map" && !app.te && !modal_is_open())
+		)
+	)
 	{
 		event.preventDefault();
 

@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -175,6 +175,18 @@ function
 		return (String(iso));
 
 	return (date.toLocaleDateString(app.lang === "tr" ? "tr-TR" : "en-GB"));
+}
+
+/* THE DAY HERE OF A TIME, AS A DATE BOX WANTS IT: "YYYY-MM-DD" */
+function
+	local_day(iso)
+{
+	const	date = new Date(iso || "");
+
+	if (isNaN(date.getTime()))
+		return ("");
+
+	return (date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0"));
 }
 
 /* DAYS FROM TODAY TO A "YYYY-MM-DD" DATE (NEGATIVE: PAST), OR null */
@@ -1692,6 +1704,304 @@ function
 	object.parent = parent;
 }
 
+/* ************************ THE OPERATING SYSTEM ************************ */
+
+/*
+** A DEVICE'S fields.os IS ONE LINE OF TEXT, SO THE SEARCH, THE LISTS, AN EXPORT AND AN AI READ
+** IT AS IT IS. THE PICKER (os_field) AND SCOPE WRITE IT IN ONE WAY:
+**
+**     Windows 10 Pro 22H2 64-bit (19045)
+**     Windows 11 Pro 64-bit, auto update
+**     Windows 7 Professional SP1 64-bit
+**     Ubuntu 24.04 LTS 64-bit
+**
+** os_parse TAKES IT APART AGAIN, ALSO AS OLDER SCOPES WROTE IT ("Microsoft Windows 10 Pro 64 bit
+** (10.0.19045)"). WHAT IT DOES NOT KNOW IS family "custom": SHOWN AND KEPT AS IT IS.
+**
+** OS_LIST: before IS WHAT ITS NAME STARTS WITH, host HOW LONG A HOSTNAME MAY BE. A version:
+** v ITS NAME, editions, releases (OR services: SERVICE PACKS), builds {BUILD: RELEASE}, bits;
+** auto: IT CAN UPDATE ITSELF; free: ITS NUMBER IS TYPED.
+*/
+const	OS_BITS = ["64-bit", "32-bit"];
+const	OS_HOST_WINDOWS = 15; /* THE NETBIOS NAME */
+const	OS_HOST = 63; /* ONE PART OF A DNS NAME */
+const	OS_LIST = [
+	{id: "windows", name: "Windows", before: "Windows", icon: "os_windows", host: OS_HOST_WINDOWS, versions: [
+		{
+			v: "11", auto: true, bits: ["64-bit", "ARM64"],
+			editions: ["Home", "Home Single Language", "Pro", "Pro Education", "Pro for Workstations", "Education", "Enterprise", "Enterprise LTSC", "IoT Enterprise", "IoT Enterprise LTSC", "SE"],
+			builds: {28000: "26H1", 26300: "26H2", 26200: "25H2", 26100: "24H2", 22631: "23H2", 22621: "22H2", 22000: "21H2"},
+			releases: ["26H2", "26H1", "25H2", "24H2", "23H2", "22H2", "21H2"]
+		},
+		{
+			v: "10", auto: true, bits: ["64-bit", "32-bit", "ARM64"],
+			editions: ["Home", "Home Single Language", "Pro", "Pro Education", "Pro for Workstations", "Education", "Enterprise", "Enterprise LTSC", "IoT Enterprise", "IoT Enterprise LTSC"],
+			builds: {19045: "22H2", 19044: "21H2", 19043: "21H1", 19042: "20H2", 19041: "2004", 18363: "1909", 18362: "1903", 17763: "1809", 17134: "1803", 16299: "1709", 15063: "1703", 14393: "1607", 10586: "1511", 10240: "1507"},
+			releases: ["22H2", "21H2", "21H1", "20H2", "2004", "1909", "1903", "1809", "1803", "1709", "1703", "1607", "1511", "1507"]
+		},
+		{v: "8.1", editions: ["Home", "Single Language", "Pro", "Enterprise"], bits: OS_BITS},
+		{v: "8", editions: ["Home", "Single Language", "Pro", "Enterprise"], bits: OS_BITS},
+		{v: "7", editions: ["Starter", "Home Basic", "Home Premium", "Professional", "Enterprise", "Ultimate"], services: ["SP1"], builds: {7601: "SP1"}, bits: OS_BITS},
+		{v: "Vista", editions: ["Starter", "Home Basic", "Home Premium", "Business", "Enterprise", "Ultimate"], services: ["SP2", "SP1"], builds: {6002: "SP2", 6001: "SP1"}, bits: OS_BITS},
+		{v: "XP", editions: ["Home Edition", "Professional", "Professional x64 Edition", "Media Center Edition", "Tablet PC Edition"], services: ["SP3", "SP2", "SP1"], bits: OS_BITS},
+		{v: "2000", editions: ["Professional", "Server", "Advanced Server"], services: ["SP4", "SP3", "SP2", "SP1"]},
+		{v: "Me"},
+		{v: "98", editions: ["Second Edition"]},
+		{v: "95"},
+		{v: "NT 4.0", editions: ["Workstation", "Server"], services: ["SP6a", "SP6", "SP5", "SP4", "SP3"]},
+		{v: "3.11"},
+		{v: "Embedded Standard 7", services: ["SP1"], bits: OS_BITS},
+		{v: "Mobile", free: "6.5"},
+		{v: "CE", free: "6.0"}
+	]},
+	{id: "windows_server", name: "Windows Server", before: "Windows Server", icon: "os_server", host: OS_HOST_WINDOWS, versions: [
+		{v: "2025", editions: ["Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2022", editions: ["Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2019", editions: ["Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2016", editions: ["Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2012 R2", editions: ["Foundation", "Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2012", editions: ["Foundation", "Essentials", "Standard", "Datacenter"], bits: ["64-bit"]},
+		{v: "2008 R2", editions: ["Foundation", "Web", "Standard", "Enterprise", "Datacenter"], services: ["SP1"], builds: {7601: "SP1"}, bits: ["64-bit"]},
+		{v: "2008", editions: ["Foundation", "Web", "Standard", "Enterprise", "Datacenter"], services: ["SP2", "SP1"], builds: {6002: "SP2", 6001: "SP1"}, bits: OS_BITS},
+		{v: "2003 R2", editions: ["Web", "Standard", "Enterprise", "Datacenter"], services: ["SP2", "SP1"], bits: OS_BITS},
+		{v: "2003", editions: ["Web", "Standard", "Enterprise", "Datacenter"], services: ["SP2", "SP1"], bits: OS_BITS}
+	]},
+	{id: "linux", name: "Linux", before: "", icon: "os_linux", host: OS_HOST, versions: [
+		{v: "Ubuntu", free: "24.04 LTS"}, {v: "Ubuntu Server", free: "24.04 LTS"}, {v: "Debian", free: "13"}, {v: "Linux Mint", free: "22"}, {v: "Pardus", free: "23"}, {v: "Fedora", free: "43"},
+		{v: "Red Hat Enterprise Linux", free: "10"}, {v: "Rocky Linux", free: "10"}, {v: "AlmaLinux", free: "10"}, {v: "CentOS", free: "7"}, {v: "openSUSE", free: "Leap 15.6"},
+		{v: "Arch Linux", free: ""}, {v: "Kali Linux", free: "2026.1"}, {v: "Alpine Linux", free: "3.22"}, {v: "Raspberry Pi OS", free: "13"}, {v: "Proxmox VE", free: "9"}
+	]},
+	{id: "macos", name: "macOS", before: "macOS", icon: "os_macos", host: OS_HOST, versions: [
+		{v: "27 Golden Gate"}, {v: "26 Tahoe"}, {v: "15 Sequoia"}, {v: "14 Sonoma"}, {v: "13 Ventura"}, {v: "12 Monterey"}, {v: "11 Big Sur"}, {v: "10.15 Catalina"}, {v: "10.14 Mojave"},
+		{v: "10.13 High Sierra"}, {v: "10.12 Sierra"}, {v: "10.11 El Capitan"}, {v: "10.10 Yosemite"}, {v: "10.9 Mavericks"}, {v: "10.8 Mountain Lion"}, {v: "10.7 Lion"}, {v: "10.6 Snow Leopard"}
+	]},
+	{id: "dos", name: "DOS", before: "", icon: "os_dos", host: OS_HOST_WINDOWS, versions: [
+		{v: "MS-DOS", free: "6.22"}, {v: "PC DOS", free: "7.0"}, {v: "DR-DOS", free: "7.03"}, {v: "FreeDOS", free: "1.4"}
+	]},
+	{id: "android", name: "Android", before: "Android", icon: "os_android", host: OS_HOST, versions: [
+		{v: "17"}, {v: "16"}, {v: "15"}, {v: "14"}, {v: "13"}, {v: "12"}, {v: "11"}, {v: "10"}, {v: "9"}, {v: "8.1"}, {v: "8.0"}, {v: "7.1"}, {v: "7.0"}, {v: "6.0"}, {v: "5.1"}, {v: "4.4"}
+	]},
+	{id: "bsd", name: "BSD", before: "", icon: "os_bsd", host: OS_HOST, versions: [
+		{v: "FreeBSD", free: "15.0"}, {v: "OpenBSD", free: "7.8"}, {v: "NetBSD", free: "10.1"}, {v: "pfSense", free: "2.8"}, {v: "OPNsense", free: "26.1"}
+	]}
+];
+
+/* THE FIELD OF A DEVICE THAT HOLDS IT (A PROJECT'S OWN COPY OF A TYPE HAS THE SAME KEY) */
+function
+	os_is_field(field)
+{
+	return (field.key === "os" && field.type === "text");
+}
+
+function
+	os_family(id)
+{
+	return (OS_LIST.find(function(one) { return (one.id === id); }) || null);
+}
+
+/* THE VERSION OF WHAT os_parse GAVE, FROM THE LIST; {} WHEN IT IS NOT IN IT */
+function
+	os_version(os)
+{
+	const	family = os_family(os.family);
+
+	return ((family ? family.versions.find(function(one) { return (one.v === os.v); }) : null) || {});
+}
+
+/* THE LONGEST OF names THAT text STARTS WITH */
+function
+	os_starts(text, names)
+{
+	return (
+		names.filter(
+			/* NOT "8" OF "8.1", NOT "Pro" OF "Professional" */
+			function(name)
+			{
+				return (text.slice(0, name.length).toLowerCase() === name.toLowerCase() && !/[\w.]/.test(text.charAt(name.length)));
+			}
+		).sort(function(a, b) { return (b.length - a.length); })[0] || ""
+	);
+}
+
+function
+	os_parse(value)
+{
+	const	os = {family: "", v: "", edition: "", release: "", bits: "", build: "", auto: false, text: String(value || "").trim()};
+	var		text = os.text.replace(/\bmicrosoft\b/gi, " ").replace(/\u00ae|\u2122|\((?:r|tm)\)/gi, " ");
+	var		found;
+
+	if (!os.text)
+		return (os);
+
+	os.auto = /,\s*auto update\s*$/i.test(text);
+	text = text.replace(/,\s*auto update\s*$/i, "").replace(/,/g, " ");
+
+	/* (10.0.19045), (19045.5247), (Build 19045) */
+	found = text.match(/\((?:build )?(?:\d{1,2}\.\d{1,2}\.)?(\d{3,5}(?:\.\d+)?)\)/i);
+
+	if (found)
+	{
+		os.build = found[1];
+		text = text.replace(found[0], " ");
+	}
+
+	/* 64-bit, 64 bit, (x64), ARM 64-bit Processor. "Professional x64 Edition" IS AN EDITION */
+	text = text.replace(/\(?\bx64\b\)?(?! edition)/i, " 64-bit ").replace(/\(?\bx86\b\)?/i, " 32-bit ");
+	found = text.match(/\b(32|64)[- ]?bits?\b/i);
+
+	if (/\barm(?:64)?\b/i.test(text))
+		os.bits = "ARM64";
+	else if (found)
+		os.bits = found[1] + "-bit";
+
+	text = text.replace(/\barm(?:64)?\b/i, " ").replace(/\b(?:32|64)[- ]?bits?\b/i, " ").replace(/\bprocessor\b/i, " ");
+	text = text.replace(/\s+/g, " ").trim().replace(/^mac ?os x\b|^os x\b|^mac ?os\b/i, "macOS");
+
+	/* WHICH ONE: "Windows Server" BEFORE "Windows", "Linux Mint" BEFORE "Linux" */
+	const	named = os_starts(text, OS_LIST.map(function(one) { return (one.before); }).filter(Boolean));
+	const	family = OS_LIST.find(
+		function(one)
+		{
+			if (one.before)
+				return (one.before === named);
+
+			return (!named && !!os_starts(text, one.versions.map(function(version) { return (version.v); }).concat(one.name)));
+		}
+	);
+
+	if (!family)
+	{
+		os.family = "custom";
+		return (os);
+	}
+
+	os.family = family.id;
+	text = text.slice(family.before.length).trim();
+	os.v = os_starts(text, family.versions.map(function(one) { return (one.v); }));
+
+	/* "Linux": NOT SAID WHICH */
+	if (!os.v && !family.before)
+	{
+		os.release = text.slice(family.name.length).trim();
+		return (os);
+	}
+
+	/* A VERSION THAT IS NOT IN THE LIST: ITS FIRST WORD ("26" ALONE IS "26 Tahoe") */
+	if (!os.v)
+	{
+		const	word = text.split(" ")[0];
+		const	whole = family.versions.find(function(one) { return (one.v.split(" ")[0] === word); });
+
+		os.v = whole ? whole.v : word;
+		text = text.slice(word.length).trim();
+	}
+	else
+		text = text.slice(os.v.length).trim();
+
+	const	version = os_version(os);
+
+	/* THE EDITION, THEN THE REST; WITH ONE THAT IS NOT KNOWN, WHAT IS NOT A RELEASE IS IT */
+	text = text.replace(/\bservice pack (\d\w?)/i, "SP$1");
+	os.edition = os_starts(text, version.editions || []);
+
+	if (os.edition)
+	{
+		text = text.slice(os.edition.length).trim().replace(/^edition\b\s*/i, "");
+		found = text.match(/^(?:KN|N|E)\b/);
+
+		if (found)
+		{
+			os.edition += " " + found[0];
+			text = text.slice(found[0].length).trim();
+		}
+
+		os.release = text;
+	}
+	else if (typeof(version.free) === "string")
+		os.release = text;
+	else
+	{
+		found = text.match(/\b(?:SP\d\w?|\d\dH\d|(?:1[5-9]|20)\d\d)\b/i);
+		os.release = found ? found[0] : "";
+		os.edition = (found ? text.replace(found[0], " ") : text).replace(/\s+/g, " ").trim();
+	}
+
+	if (!os.release && !os.auto && os.build)
+		os.release = (version.builds || {})[os.build.split(".")[0]] || "";
+
+	return (os);
+}
+
+/* ITS LINE OF TEXT. short: WITHOUT THE BITS AND THE BUILD */
+function
+	os_text(os, short)
+{
+	const	family = os_family(os.family);
+
+	if (!family)
+		return (os.text || "");
+
+	const	parts = [family.before || (os.v ? "" : family.name), os.v, os.edition, os.release, short ? "" : os.bits];
+
+	return (parts.filter(Boolean).join(" ") + (os.build && !short ? " (" + os.build + ")" : "") + (os.auto && !short ? ", auto update" : ""));
+}
+
+function
+	os_icon(os)
+{
+	return ((os_family(os.family) || {}).icon || (os.family ? "edit" : "os_none"));
+}
+
+/* ******************************* HOSTNAMES ******************************* */
+
+function
+	host_is_field(field)
+{
+	return (field.key === "hostname" && field.type === "text");
+}
+
+/*
+** HOW LONG A DEVICE'S HOSTNAME MAY BE: AS ITS SYSTEM WANTS IT. A COMPUTER WHOSE SYSTEM IS NOT
+** GIVEN COUNTS AS WINDOWS; A PRINTER, A SWITCH ... HAS NO SUCH FIELD AND MAY BE LONGER.
+*/
+function
+	host_rule(object)
+{
+	const	os = os_parse(object.fields.os);
+	const	family = os_family(os.family);
+
+	if (family)
+		return ({most: family.host, name: family.name});
+
+	if (!os.family && type_of(object.type).meta.fields.some(os_is_field))
+		return ({most: OS_HOST_WINDOWS, name: "Windows"});
+
+	return ({most: OS_HOST, name: ""});
+}
+
+/* ONLY LETTERS A-Z, DIGITS AND "-". A TURKISH OR ACCENTED LETTER BECOMES ITS PLAIN ONE */
+function
+	host_clean(text)
+{
+	return (String(text).replace(/\u0131/g, "i").replace(/\u00df/g, "ss").normalize("NFD").replace(/[^A-Za-z0-9-]/g, ""));
+}
+
+/* WHAT IS WRONG WITH A HOSTNAME, TO SAY IT. "": NOTHING */
+function
+	host_problem(text, rule)
+{
+	if (!text)
+		return ("");
+
+	if (host_clean(text) !== text || /^-|-$/.test(text))
+		return (t(1721));
+
+	if (text.length > rule.most)
+		return (rule.name ? t(1722, rule.most, rule.name) : t(1723, rule.most));
+
+	return (/^\d+$/.test(text) ? t(1724) : "");
+}
+
 /* ****************************** THE RACK ****************************** */
 
 /*
@@ -1779,6 +2089,151 @@ function
 			return (place);
 
 	return (0);
+}
+
+/* ***************************** THE PC CASE ***************************** */
+
+/*
+** A DESKTOP PC IS DRAWN OPEN, FROM ITS SIDE: THE MAINBOARD WITH PROCESSOR, RAM AND CARDS, THE
+** DRIVE BAYS AT THE FRONT, THE POWER SUPPLY. A PART'S object.place IS "ram:2", THE KIND OF PLACE
+** AND WHICH ONE. WITHOUT IT, IT STANDS WHERE SUCH A PART USUALLY IS: A PC THAT SCOPE FOUND IS
+** FULL AT ONCE. HOW MANY OF A KIND THERE ARE: pc.case_slots {ram: 2}, ELSE WHAT THE BOARD SAYS,
+** ELSE THE USUAL NUMBER.
+*/
+const	CASE_PLACES = {
+	board: {usual: 1, most: 1, takes: ["mainboard"]},
+	cpu: {usual: 1, most: 2, takes: ["cpu"]},
+	ram: {usual: 4, most: 12, takes: ["ram"]},
+	m2: {usual: 1, most: 4, takes: ["disk"]},
+	pci: {usual: 3, most: 7, takes: ["gpu", "network_card"]},
+	chip: {usual: 0, most: 6, takes: ["network_card", "gpu"]}, /* ON THE BOARD ITSELF, NOT A CARD */
+	big: {usual: 1, most: 4, takes: ["optical_drive", "card_reader", "floppy_drive", "disk"]}, /* 5.25" */
+	mid: {usual: 2, most: 8, takes: ["disk", "floppy_drive", "card_reader"]}, /* 3.5" */
+	small: {usual: 1, most: 8, takes: ["disk"]}, /* 2.5" */
+	psu: {usual: 1, most: 1, takes: ["psu"]}
+};
+
+function
+	case_is(object)
+{
+	return (!!object && type_root(object.type) === "desktop_pc");
+}
+
+/* THE KIND OF PLACE A PART USUALLY HAS. "": IT IS NOT IN THE CASE (A MONITOR, A VPN'S ADAPTER) */
+function
+	case_home(child)
+{
+	const	root = type_root(child.type);
+	const	words = [child.name, child.fields.kind, child.fields.model, child.fields.brand].join(" ");
+
+	if (root === "disk")
+		return (/nvme|m\.2/i.test(words) ? "m2" : /ssd|solid/i.test(words) ? "small" : "mid");
+
+	/* GRAPHICS THAT ARE PART OF THE PROCESSOR ARE NO CARD */
+	if (root === "gpu")
+		return ((/intel/i.test(words) && !/\barc\b/i.test(words)) || /radeon(?:\(tm\))?(?: (?:rx )?vega(?: ?\d+)?| r\d)? graphics|basic display/i.test(words) ? "chip" : "pci");
+
+	if (root === "network_card")
+		return (/tunnel|virtual|vpn|\btap\b|hyper-v|loopback|wireguard|tailscale|bluetooth/i.test(words) ? "" : "chip");
+
+	return ({mainboard: "board", cpu: "cpu", ram: "ram", psu: "psu", optical_drive: "big", card_reader: "mid", floppy_drive: "mid"}[root] || "");
+}
+
+function
+	case_takes(kind, child)
+{
+	return (!!CASE_PLACES[kind] && CASE_PLACES[kind].takes.indexOf(type_root(child.type)) >= 0);
+}
+
+/* WHAT IS WHERE: {cells: {"ram:1": OBJECT}, at: {ID: "ram:1"}, count: {ram: 4}, known: {ram: true}} */
+function
+	case_layout(pc)
+{
+	const	out = {cells: {}, at: {}, count: {}, known: {}};
+	const	own = pc.case_slots || {};
+	const	parts = object_children(pc.id).sort(function(a, b) { return (String(a.fields.slot || a.name || "").localeCompare(String(b.fields.slot || b.name || ""), undefined, {numeric: true})); });
+	const	board = parts.find(function(child) { return (type_root(child.type) === "mainboard"); });
+
+	function
+		put(child, kind, number)
+	{
+		out.cells[kind + ":" + number] = child;
+		out.at[child.id] = kind + ":" + number;
+	}
+
+	/* THOSE THAT WERE PUT SOMEWHERE FIRST, THE OTHERS IN WHAT IS LEFT */
+	parts.forEach(
+		function(child)
+		{
+			const	place = String(child.place || "").split(":");
+			const	number = Math.round(Number(place[1])) || 0;
+
+			if (case_takes(place[0], child) && number >= 1 && number <= CASE_PLACES[place[0]].most && !out.cells[place[0] + ":" + number])
+				put(child, place[0], number);
+		}
+	);
+	parts.forEach(
+		function(child)
+		{
+			const	kind = out.at[child.id] ? "" : case_home(child);
+
+			if (!kind)
+				return ;
+
+			for (var number = 1; number <= CASE_PLACES[kind].most; number++)
+				if (!out.cells[kind + ":" + number])
+				{
+					put(child, kind, number);
+					return ;
+				}
+		}
+	);
+	Object.keys(CASE_PLACES).forEach(
+		function(kind)
+		{
+			const	said = Number(own[kind]) || (kind === "ram" && board ? Number(board.fields.ram_slots) : 0) || 0;
+			const	most = CASE_PLACES[kind].most;
+			var		top = 0;
+
+			for (var number = 1; number <= most; number++)
+				if (out.cells[kind + ":" + number])
+					top = number;
+
+			out.known[kind] = said > 0 || own[kind] === 0;
+			out.count[kind] = clamp(Math.max(out.known[kind] ? Math.round(said) : CASE_PLACES[kind].usual, top), 0, most);
+		}
+	);
+	return (out);
+}
+
+/* EVERYTHING STAYS WHERE IT IS SEEN NOW: MOVING ONE DOES NOT MAKE ANOTHER JUMP */
+function
+	case_settle(layout)
+{
+	Object.keys(layout.at).forEach(function(id) { if (object_of(id)) object_of(id).place = layout.at[id]; });
+}
+
+/* WHAT IS WRITTEN ON A PART IN THE DRAWING: "i5-2320", "8 GB", "RTX 3050" */
+function
+	case_short(child)
+{
+	const	root = type_root(child.type);
+	const	name = object_label(child).replace(/\((?:R|TM)\)|\u00ae|\u2122/gi, " ").replace(/\s+/g, " ").trim();
+	const	size = /\d+(?:[.,]\d+)? ?[KMGT]B/i.exec(child.fields.capacity || name);
+
+	if (root === "cpu")
+		return (name.replace(/@.*$/, "").replace(/\b(?:\d+th Gen|Intel|AMD|Core|CPU|Processor|\d+-Core|with .*)\b/gi, " ").replace(/\s+/g, " ").trim() || name);
+
+	if ((root === "ram" || root === "disk") && size)
+		return (size[0]);
+
+	if (root === "gpu")
+		return (name.replace(/\b(?:NVIDIA|GeForce|AMD|Intel)\b/gi, " ").replace(/\s+/g, " ").trim() || name);
+
+	if (root === "psu" && child.fields.power)
+		return (String(child.fields.power) + (/^\d+$/.test(child.fields.power) ? " W" : ""));
+
+	return (name);
 }
 
 /* 1 = THAT KIND OF THING GOES INTO THIS OBJECT */

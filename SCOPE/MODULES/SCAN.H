@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -79,6 +79,10 @@
  * 	S_DRIVES *, IWbemClassObject *, unsigned long, unsigned long
  * );
  * static void	DRIVES_FIND(S_DRIVES *, int);
+ */
+#include "SYSTEM.H"
+/******* "^^^^^^^^"
+ * static char	*SYSTEM_TEXT(IWbemClassObject *);
  */
 #include "STEPS.H"
 /******* "^^^^^^^"
@@ -187,6 +191,7 @@ typedef struct S_SCAN
 {
 	S_JSON			*JSON;
 	int				LAPTOP;
+	int				RAM_SLOTS;
 	S_SCAN_INPUT	INPUTS[SCAN_MAX_INPUTS];
 	int				INPUT_COUNT;
 	S_SCAN_MONITOR	MONITORS[SCAN_MAX_MONITORS];
@@ -408,28 +413,7 @@ static void
 static void
 	LOCALFUNCTION__OS(IWbemClassObject *ROW, void *DATA)
 {
-	S_SCAN_PC	*PC;
-	char		*CAPTION;
-	char		*VERSION;
-	char		*BITS;
-	char		TEXT[256];
-
-	PC = (S_SCAN_PC *)DATA;
-	CAPTION = WMI_TEXT(ROW, L"Caption");
-	VERSION = WMI_TEXT(ROW, L"Version");
-	BITS = WMI_TEXT(ROW, L"OSArchitecture");
-	snprintf(
-		TEXT,
-		sizeof(TEXT),
-		"%s %s (%s)",
-		TEXT_OR(CAPTION, "Windows"),
-		TEXT_OR(BITS, ""),
-		TEXT_OR(VERSION, "?")
-	);
-	PC->OS = _strdup(TEXT);
-	free(CAPTION);
-	free(VERSION);
-	free(BITS);
+	((S_SCAN_PC *)DATA)->OS = SYSTEM_TEXT(ROW);
 }
 
 /* THE START OF A CHILD: {"type": TYPE, "name": NAME, "fields": { */
@@ -550,11 +534,20 @@ static void
 	LOCALFUNCTION__CHILD_END(SCAN);
 }
 
+/* HOW MANY RAM SLOTS THE BOARD HAS, AS ITS BIOS SAYS (Use 3: MAIN MEMORY) */
+static void
+	LOCALFUNCTION__RAM_SLOTS(IWbemClassObject *ROW, void *DATA)
+{
+	if (WMI_NUMBER(ROW, L"Use") == 3)
+		((S_SCAN *)DATA)->RAM_SLOTS += (int)WMI_NUMBER(ROW, L"MemoryDevices");
+}
+
 static void
 	LOCALFUNCTION__BOARD(IWbemClassObject *ROW, void *DATA)
 {
 	S_SCAN	*SCAN;
 	char	*MODEL;
+	char	TEXT[16];
 
 	SCAN = (S_SCAN *)DATA;
 	MODEL = WMI_TEXT(ROW, L"Product");
@@ -562,6 +555,13 @@ static void
 	LOCALFUNCTION__FIELD(SCAN->JSON, "brand", WMI_TEXT(ROW, L"Manufacturer"));
 	LOCALFUNCTION__FIELD(SCAN->JSON, "model", MODEL);
 	LOCALFUNCTION__FIELD(SCAN->JSON, "serial", WMI_TEXT(ROW, L"SerialNumber"));
+
+	if ((SCAN->RAM_SLOTS > 0) && (SCAN->RAM_SLOTS <= 64))
+	{
+		snprintf(TEXT, sizeof(TEXT), "%d", SCAN->RAM_SLOTS);
+		LOCALFUNCTION__FIELD_TEXT(SCAN->JSON, "ram_slots", TEXT);
+	}
+
 	LOCALFUNCTION__CHILD_END(SCAN);
 }
 
@@ -1404,8 +1404,9 @@ static void
 	STEPS_ITEM(PC.MODEL, 0, 0);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT SerialNumber, SMBIOSBIOSVersion FROM "
 		L"Win32_BIOS", &LOCALFUNCTION__BIOS, &PC);
-	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Caption, Version, OSArchitecture FROM "
-		L"Win32_OperatingSystem", &LOCALFUNCTION__OS, &PC);
+	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT Caption, Version, OSArchitecture, "
+		L"ServicePackMajorVersion FROM Win32_OperatingSystem",
+		&LOCALFUNCTION__OS, &PC);
 	WMI_QUERY(L"ROOT\\Microsoft\\Windows\\Storage", L"SELECT DeviceId, "
 		L"MediaType, BusType FROM MSFT_PhysicalDisk",
 		&LOCALFUNCTION__DISK_KIND, SCAN);
@@ -1449,6 +1450,8 @@ static void
 		&LOCALFUNCTION__CPU, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_PhysicalMemory",
 		&LOCALFUNCTION__RAM, SCAN);
+	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_PhysicalMemoryArray",
+		&LOCALFUNCTION__RAM_SLOTS, SCAN);
 	WMI_QUERY(L"ROOT\\CIMV2", L"SELECT * FROM Win32_BaseBoard",
 		&LOCALFUNCTION__BOARD, SCAN);
 	STEPS_BEGIN("disks");

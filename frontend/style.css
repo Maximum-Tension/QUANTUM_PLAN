@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -2636,6 +2636,131 @@ svg.plug
 	grid-template-columns: 112px 1fr;
 }
 
+/* A HOSTNAME: HOW MUCH OF IT IS USED, AND WHAT IT DOES NOT TAKE */
+.host_field
+{
+	 position: relative;
+	min-width: 0;
+}
+
+.host_field .input
+{
+	        width: 100%;
+	padding-right: 56px;
+}
+
+.host_count
+{
+	                 top: 0;
+	               right: 10px;
+	               color: var(--faint);
+	              height: 32px;
+	            position: absolute;
+	           font-size: 11px;
+	         line-height: 32px;
+	      pointer-events: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.host_count.full
+{
+	color: var(--accent);
+}
+
+.host_note
+{
+	     color: var(--accent);
+	 font-size: 11.5px;
+	margin-top: 4px;
+}
+
+.host_note[hidden]
+{
+	display: none;
+}
+
+/* THE OPERATING SYSTEM: ITS PICTURE AND NAME, AND ITS PARTS UNDER IT */
+.os_field
+{
+	      gap: 6px;
+	  display: grid;
+	min-width: 0;
+}
+
+.os_pick
+{
+	        gap: 8px;
+	      width: 100%;
+	     cursor: pointer;
+	    display: flex;
+	 text-align: left;
+	align-items: center;
+}
+
+.os_pick:disabled
+{
+	cursor: default;
+}
+
+.os_pick .icon
+{
+	  flex: none;
+	 width: 16px;
+	height: 16px;
+}
+
+.os_rest
+{
+	         gap: 6px;
+	     display: grid;
+	 border-left: 1px solid var(--line_hi);
+	padding-left: 10px;
+}
+
+.os_rest:empty
+{
+	display: none;
+}
+
+.fields .os_part
+{
+	                  gap: 8px;
+	              display: grid;
+	             overflow: visible;
+	          align-items: center;
+	grid-template-columns: 78px 1fr;
+}
+
+.fields .os_part span
+{
+	     overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.fields .os_part .input
+{
+	    width: 100%;
+	min-width: 0;
+}
+
+.fields .os_auto
+{
+	color: var(--text);
+}
+
+.os_seen
+{
+	    color: var(--faint);
+	font-size: 11.5px;
+}
+
+/* THE NAME OF A TALL FIELD STANDS AT ITS TOP */
+.fields .tall_label
+{
+	 align-self: start;
+	line-height: 32px;
+}
+
 .fields label
 {
 	        color: var(--muted);
@@ -2852,6 +2977,368 @@ svg.plug
 }
 
 /* A RACK CABINET FROM THE FRONT: ITS U NUMBERS, WHAT IS IN THEM, THE FREE ONES */
+/* A PC, OPEN, FROM ITS SIDE: THE BOARD AT THE LEFT, THE BAYS AT ITS FRONT, THE POWER SUPPLY */
+.pc_case
+{
+	                  gap: 8px;
+	               border: 2px solid var(--line_hi);
+	              display: grid;
+	              padding: 9px;
+	            max-width: 460px;
+	           background: rgba(var(--ink), 0.03);
+	        margin-bottom: 12px;
+	        border-radius: 10px;
+	  grid-template-areas: "board bays" "psu bays";
+	grid-template-columns: minmax(0, 1fr) 84px;
+}
+
+.pc_case.psu_top
+{
+	grid-template-areas: "psu bays" "board bays";
+}
+
+.pc_plate
+{
+	                  gap: 8px;
+	               border: 1px solid rgba(61, 214, 176, 0.32);
+	              display: grid;
+	              padding: 8px;
+	             position: relative;
+	            grid-area: board;
+	           background: rgba(61, 214, 176, 0.05);
+	        border-radius: 6px;
+	  grid-template-areas: "chips middle rams" "chips m2 m2" "chips cards cards" "chips name name";
+	grid-template-columns: 24px minmax(0, 1fr) auto;
+}
+
+.pc_plate.empty
+{
+	    border: 1px dashed var(--line_hi);
+	background: transparent;
+}
+
+.pc_place
+{
+	            gap: 6px;
+	          color: var(--faint);
+	         border: 1px dashed var(--line_hi);
+	        display: flex;
+	       position: relative;
+	       overflow: hidden;
+	      min-width: 0;
+	      font-size: 10px;
+	    align-items: center;
+	  border-radius: 5px;
+	justify-content: center;
+}
+
+.pc_place small
+{
+	     font-size: 9.5px;
+	   white-space: nowrap;
+	letter-spacing: 0.02em;
+}
+
+.pc_place.open
+{
+	cursor: pointer;
+}
+
+.pc_place.open:hover
+{
+	     color: var(--text);
+	background: rgba(var(--ink), 0.06);
+}
+
+.pc_place.full
+{
+	     color: var(--icon);
+	    border: 1px solid var(--line_hi);
+	    cursor: grab;
+	background: rgba(var(--ink), 0.10);
+}
+
+.pc_place.full:hover
+{
+	background: rgba(var(--ink), 0.16);
+}
+
+.pc_place.full b
+{
+	        color: var(--text);
+	     overflow: hidden;
+	    font-size: 11px;
+	  font-weight: 500;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.pc_place > svg
+{
+	  flex: none;
+	 width: 18px;
+	height: 18px;
+}
+
+.pc_place.picked,
+.pc_place.picked:hover
+{
+	  background: var(--accent_dim);
+	border-color: var(--accent);
+}
+
+.pc_place.dragged
+{
+	opacity: 0.35;
+}
+
+.pc_case .over
+{
+	  box-shadow: 0 0 0 2px var(--accent);
+	border-color: var(--accent);
+}
+
+.pc_case .over.bad
+{
+	  box-shadow: 0 0 0 2px var(--danger);
+	border-color: var(--danger);
+}
+
+/* AT THE BACK EDGE: WHAT IS BUILT INTO THE BOARD */
+.pc_chips
+{
+	           gap: 5px;
+	       display: flex;
+	     grid-area: chips;
+	    min-height: 60px;
+	  border-right: 2px solid var(--line);
+	 border-radius: 4px 0 0 4px;
+	 padding-right: 5px;
+	flex-direction: column;
+}
+
+.pc_chip
+{
+	  flex: none;
+	height: 22px;
+}
+
+.pc_chip b
+{
+	display: none;
+}
+
+.pc_chip > svg
+{
+	 width: 14px;
+	height: 14px;
+}
+
+.pc_middle
+{
+	        display: flex;
+	      grid-area: middle;
+	      min-width: 0;
+	 flex-direction: column;
+	justify-content: center;
+}
+
+.pc_cpus
+{
+	            gap: 6px;
+	        display: flex;
+	justify-content: center;
+}
+
+.pc_cpu
+{
+	           gap: 3px;
+	         width: 84px;
+	        height: 76px;
+	       padding: 4px;
+	flex-direction: column;
+}
+
+.pc_cpu > svg
+{
+	 width: 28px;
+	height: 28px;
+}
+
+.pc_cpu b
+{
+	max-width: 100%;
+}
+
+.pc_m2s
+{
+	           gap: 5px;
+	       display: flex;
+	     grid-area: m2;
+	flex-direction: column;
+}
+
+.pc_m2
+{
+	  width: 72%;
+	 height: 22px;
+	padding: 0 6px;
+}
+
+.pc_m2 > svg
+{
+	 width: 14px;
+	height: 14px;
+}
+
+.pc_rams
+{
+	              gap: 3px;
+	           height: 108px;
+	          display: grid;
+	        grid-area: rams;
+	   grid-auto-flow: column;
+	grid-auto-columns: 15px;
+}
+
+/* MORE THAN FOUR STICKS: TWO BANKS, ONE OVER THE OTHER */
+.pc_rams.two
+{
+	            height: 124px;
+	grid-template-rows: 1fr 1fr;
+}
+
+.pc_rams.two b
+{
+	font-size: 10px;
+}
+
+.pc_ram
+{
+	border-radius: 3px;
+}
+
+.pc_ram > svg
+{
+	display: none;
+}
+
+.pc_ram b,
+.pc_ram small
+{
+	   transform: rotate(180deg);
+	writing-mode: vertical-rl;
+}
+
+.pc_ram.full
+{
+	  background: rgba(245, 183, 49, 0.13);
+	border-color: rgba(245, 183, 49, 0.5);
+}
+
+.pc_cards
+{
+	           gap: 5px;
+	       display: flex;
+	     grid-area: cards;
+	   margin-left: -6px;
+	flex-direction: column;
+}
+
+.pc_pci
+{
+	         height: 20px;
+	        padding: 0 8px;
+	justify-content: flex-start;
+}
+
+.pc_pci.full
+{
+	     height: 30px;
+	border-left: 4px solid var(--muted);
+}
+
+.pc_place.pc_board
+{
+	         height: 24px;
+	        display: flex;
+	        padding: 0 8px;
+	      grid-area: name;
+	     background: transparent;
+	   border-color: transparent;
+	justify-content: flex-start;
+}
+
+.pc_place.pc_board:not(.full)
+{
+	         border: 1px dashed var(--line_hi);
+	justify-content: center;
+}
+
+.pc_place.pc_board.full
+{
+	cursor: pointer;
+}
+
+.pc_place.pc_board.picked
+{
+	    border: 1px solid var(--accent);
+	background: var(--accent_dim);
+}
+
+.pc_place.pc_board > svg
+{
+	 width: 14px;
+	height: 14px;
+}
+
+.pc_bays
+{
+	           gap: 6px;
+	       display: flex;
+	     grid-area: bays;
+	flex-direction: column;
+}
+
+.pc_bays .pc_place
+{
+	padding: 0 6px;
+}
+
+.pc_big
+{
+	height: 38px;
+}
+
+.pc_mid
+{
+	height: 32px;
+}
+
+.pc_small
+{
+	height: 24px;
+}
+
+.pc_small > svg
+{
+	 width: 14px;
+	height: 14px;
+}
+
+.pc_psu
+{
+	   height: 46px;
+	  padding: 0 10px;
+	grid-area: psu;
+}
+
+.pc_psu.full > svg
+{
+	 width: 26px;
+	height: 26px;
+}
+
 .rack_head
 {
 	          gap: 8px;
@@ -3417,6 +3904,486 @@ span.rack_face svg
 	      gap: 6px;
 	  display: flex;
 	flex-wrap: wrap;
+}
+
+/* SEVERAL THAT BELONG TOGETHER: ONE CARD, A LINE FOR EACH */
+.doc_group
+{
+	       gap: 2px;
+	    cursor: default;
+	   padding: 12px 8px 8px;
+	background: rgba(245, 183, 49, 0.05);
+}
+
+.doc_group:hover
+{
+	background: rgba(245, 183, 49, 0.07);
+}
+
+.doc_group_head
+{
+	        gap: 8px;
+	    display: flex;
+	    padding: 0 4px 0 8px;
+	 min-height: 30px;
+	align-items: center;
+}
+
+.doc_group_head .icon
+{
+	  flex: none;
+	 width: 16px;
+	 color: var(--accent);
+	height: 16px;
+}
+
+.doc_group_head button .icon
+{
+	color: inherit;
+}
+
+.doc_group_head h3,
+.doc_group_head .layer_edit
+{
+	     flex: 1;
+	min-width: 0;
+}
+
+.doc_group_head h3
+{
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.doc_row
+{
+	          gap: 8px;
+	       cursor: pointer;
+	      display: flex;
+	      padding: 0 8px;
+	   min-height: 32px;
+	  align-items: center;
+	border-radius: 9px;
+}
+
+.doc_row:hover
+{
+	background: rgba(var(--ink), 0.07);
+}
+
+.doc_row .icon
+{
+	  flex: none;
+	 width: 15px;
+	 color: var(--muted);
+	height: 15px;
+}
+
+.doc_row span
+{
+	         flex: 1;
+	     overflow: hidden;
+	    min-width: 0;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.doc_row small
+{
+	     flex: none;
+	    color: var(--faint);
+	font-size: 11px;
+}
+
+/* DRAGGING ONE: WHERE IT WAS, WHERE IT WOULD GO, AND THE NAME THAT GOES ALONG */
+.doc_card.dragged,
+.doc_row.dragged
+{
+	opacity: 0.35;
+}
+
+.doc_card.over
+{
+	  box-shadow: 0 0 0 3px rgba(245, 183, 49, 0.22);
+	border-color: var(--accent);
+}
+
+.doc_ghost
+{
+	           top: 0;
+	          left: 0;
+	        border: 1px solid var(--line_hi);
+	       z-index: 3000;
+	       padding: 8px 12px;
+	      position: fixed;
+	     max-width: 280px;
+	    background: var(--pop);
+	    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+	 border-radius: 12px;
+	pointer-events: none;
+}
+
+.doc_ghost b
+{
+	      display: block;
+	     overflow: hidden;
+	  font-weight: 600;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.doc_ghost span
+{
+	    color: var(--accent);
+	font-size: 12px;
+}
+
+.doc_ghost span[hidden]
+{
+	display: none;
+}
+
+.drawer_hint
+{
+	     margin: 4px 2px;
+	grid-column: 1 / -1;
+}
+
+/* A PICTURE'S CARD SHOWS IT */
+.doc_thumb
+{
+	       height: 120px;
+	       margin: -8px -8px 2px;
+	   background: rgba(var(--ink), 0.05) center / cover no-repeat;
+	border-radius: 11px;
+}
+
+/* A DOCUMENT IN ITS WINDOW: THE FILE ITSELF, AND WHAT IS KNOWN ABOUT IT AT ITS RIGHT */
+.modal.note_modal
+{
+	width: 720px;
+}
+
+.modal.big.doc_modal
+{
+	    width: calc(100vw - 80px);
+	   height: calc(100vh - 80px);
+	max-width: 1500px;
+}
+
+.doc_modal .modal_body
+{
+	 display: flex;
+	overflow: hidden;
+}
+
+.doc_both
+{
+	                  gap: 18px;
+	                 flex: 1;
+	              display: grid;
+	            min-width: 0;
+	           min-height: 0;
+	grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.doc_both .doc_side
+{
+	     overflow: auto;
+	   min-height: 0;
+	padding-right: 4px;
+}
+
+.doc_side .fields
+{
+	grid-template-columns: 70px 1fr;
+}
+
+.doc_side textarea
+{
+	min-height: 150px;
+}
+
+.note_modal .doc_side textarea
+{
+	min-height: 260px;
+}
+
+.file_view
+{
+	          flex: 1;
+	        border: 1px solid var(--line);
+	       display: flex;
+	      position: relative;
+	      overflow: auto;
+	     min-width: 0;
+	    min-height: 0;
+	    background: #26272B;
+	   align-items: center;
+	 border-radius: 14px;
+	flex-direction: column;
+}
+
+.file_wait
+{
+	     margin: auto;
+	    padding: 20px;
+	  max-width: 420px;
+	 text-align: center;
+	white-space: pre-line;
+}
+
+.file_view > img
+{
+	    margin: auto;
+	    cursor: zoom-in;
+	 max-width: 100%;
+	max-height: 100%;
+}
+
+.file_view.whole > img
+{
+	    cursor: zoom-out;
+	 max-width: none;
+	max-height: none;
+}
+
+.file_view > video
+{
+	       margin: auto;
+	    max-width: 100%;
+	   max-height: 100%;
+	border-radius: 8px;
+}
+
+.file_view > audio
+{
+	 width: min(520px, 90%);
+	margin: auto;
+}
+
+.file_view > iframe
+{
+	  flex: 1;
+	 width: 100%;
+	border: 0;
+}
+
+.file_text
+{
+	         flex: 1;
+	         font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace;
+	        width: 100%;
+	        color: #E3E4E8;
+	       margin: 0;
+	      padding: 16px 20px;
+	  white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.file_zoom
+{
+	          gap: 4px;
+	         flex: none;
+	        color: #E3E4E8;
+	       bottom: 12px;
+	       margin: auto 14px 0 0;
+	       border: 1px solid rgba(255, 255, 255, 0.14);
+	      z-index: 3;
+	      display: flex;
+	      padding: 3px 6px;
+	     position: sticky;
+	    font-size: 12px;
+	   align-self: flex-end;
+	   background: rgba(24, 24, 28, 0.92);
+	  align-items: center;
+	border-radius: 999px;
+}
+
+.file_zoom span
+{
+	           min-width: 46px;
+	          text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+
+.file_row.seen
+{
+	cursor: pointer;
+}
+
+.file_row.seen:hover
+{
+	background: rgba(var(--ink), 0.08);
+}
+
+/* THE SHEETS OF AN .xlsx */
+.file_view.sheet
+{
+	   overflow: hidden;
+	align-items: stretch;
+}
+
+.sheet_tabs
+{
+	      gap: 6px;
+	     flex: none;
+	  display: flex;
+	  padding: 10px;
+	flex-wrap: wrap;
+}
+
+.sheet_box
+{
+	      flex: 1;
+	     color: #1B1B1F;
+	  overflow: auto;
+	 font-size: 12.5px;
+	min-height: 0;
+	background: #FFF;
+}
+
+.sheet_box table
+{
+	border-collapse: collapse;
+}
+
+.sheet_box td,
+.sheet_box th
+{
+	        border: 1px solid #DADCE0;
+	       padding: 3px 8px;
+	     max-width: 360px;
+	   white-space: pre-wrap;
+	vertical-align: top;
+}
+
+.sheet_box th
+{
+	        top: 0;
+	       left: 0;
+	      color: #6A6D75;
+	   position: sticky;
+	 background: #F1F2F4;
+	 text-align: center;
+	font-weight: 500;
+}
+
+.sheet_box td.number
+{
+	          text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A .docx AS PAGES (word_draw). WHITE PAPER IN EVERY THEME */
+.word_pages
+{
+	           gap: 18px;
+	          flex: none;
+	       display: flex;
+	       padding: 24px;
+	   align-items: center;
+	flex-direction: column;
+}
+
+.word_page
+{
+	         flex: none;
+	        color: #000;
+	     position: relative;
+	   box-sizing: border-box;
+	   background: #FFF;
+	   box-shadow: 0 3px 18px rgba(0, 0, 0, 0.45);
+	overflow-wrap: anywhere;
+}
+
+.word_page ::selection
+{
+	     color: #000;
+	background: #B5D5FF;
+}
+
+.word_header,
+.word_footer
+{
+	position: absolute;
+}
+
+.word_text
+{
+	display: flow-root;
+}
+
+.word_line
+{
+	   tab-size: 48px;
+	white-space: pre-wrap;
+}
+
+.word_line.word_tabbed
+{
+	    display: flex;
+	align-items: baseline;
+}
+
+.word_tab.wide
+{
+	     flex: 1;
+	   margin: 0 4px;
+	min-width: 12px;
+}
+
+.word_tab.dots
+{
+	border-bottom: 1.5px dotted currentColor;
+}
+
+.word_tab.under
+{
+	border-bottom: 1px solid currentColor;
+}
+
+.word_mark
+{
+	      display: inline-block;
+	   box-sizing: border-box;
+	  text-indent: 0;
+	  white-space: pre;
+	padding-right: 0.4em;
+}
+
+.word_table
+{
+	border-collapse: collapse;
+}
+
+.word_table td
+{
+	overflow: hidden;
+}
+
+.word_picture
+{
+	     max-width: 100%;
+	vertical-align: bottom;
+}
+
+.word_picture.none
+{
+	    border: 1px dashed #B9BCC4;
+	   display: inline-block;
+	background: #F4F5F7;
+}
+
+.word_box
+{
+	        border: 1px solid #C9CCD3;
+	       display: inline-block;
+	       padding: 4px 8px;
+	     max-width: 100%;
+	   text-indent: 0;
+	vertical-align: top;
 }
 
 /* THE VAULT. LOCKED: A CARD OVER SMOKE (vault_mist_draw) */
@@ -4419,6 +5386,8 @@ html[data-theme="light"] .start_card
 	    min-width: 220px;
 	   background: var(--pop);
 	   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+	   max-height: calc(100vh - 16px);
+	   overflow-y: auto;
 	border-radius: 12px;
 }
 
@@ -5229,7 +6198,8 @@ html[data-icon="1"] .app_logo
 }
 
 /* AN OBJECT'S PHOTOS OR FILES CARD WITH FILES DRAGGED OVER IT: THEY GO THERE */
-.card.drop_here
+.card.drop_here,
+.doc_card.drop_here
 {
 	       outline: 2px dashed var(--accent);
 	    background: var(--accent_dim);
@@ -7478,7 +8448,7 @@ html[data-viewer="1"] .object_modal .modal_head > .icon_button:last-child
 	       z-index: 7;
 	       content: "";
 	      position: absolute;
-	 border-radius: inherit;
+	 border-radius: calc(var(--radius) - 1px); /* INSIDE THE PANEL'S OWN BORDER OF 1px */
 	pointer-events: none;
 }
 

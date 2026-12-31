@@ -165,6 +165,10 @@ Resizing works as in Figma: drag a corner, or **anywhere on an edge** of what is
 
 Double click a PC: its window opens. **Inside it** holds what its type allows (a processor, RAM sticks, disks, monitors, programs, shared folders). Double click one of those and it opens in the same window; the path at the top goes back (`PC > RAM`). What was put in and when is on its **History**. **History** says what happened to it and when: hover a line to change its words and time, or to take it out.
 
+**The operating system is picked, not typed.** The button in **Details** opens a list: Windows, Windows Server, Linux, macOS, DOS, Android, BSD, **Custom** (type it) or **Empty**. It goes on by itself with the version, the edition (Home, Pro ...), the service pack of the older ones, and 64 or 32-bit; each part can be changed under the button later. **Windows 10 and 11 have Auto update**: on, and there is no version to keep up by hand; off, and you write it (`26H2`). It stands with its sign at the top of the right panel too.
+
+**A hostname takes only what a hostname may have**: letters A-Z, digits and `-`. `Ç` becomes `C`, a space does not get in, and it stops at the limit of its system: **15 characters on Windows** (the old NetBIOS name), 63 on the others. One that is wrong already is not touched, a line under it says what is wrong.
+
 **Hardware first, software under it**: the parts (processor, RAM, disks ...) and the programs (with their own icons, from SCOPE) stand under their own headings. **Click one to pick it**, `CTRL` + click picks one more, `SHIFT` + click all between, and **`DEL` deletes the picked ones** (right click too). A click anywhere else lets them go, so `DEL` is the map's again.
 
 **A rack cabinet is drawn as it stands there**: its height units with their numbers (**1 is at the bottom**), what is in them as high as it is, and what is free. Type how high the cabinet is, then:
@@ -173,6 +177,14 @@ Double click a PC: its window opens. **Inside it** holds what its type allows (a
 * **Drag** a device up or down. The place it would go to is marked, red when it does not fit.
 * **Right click** changes how many U it takes, or takes it out of the rack (it stays in the project). Its height is also in its fields.
 * The small front of each one shows its **sockets** (the ones with a cable are lit), the **disk bays** of a server or a storage (lit: a disk is in it), and what stands on a **shelf**.
+
+**A desktop PC is drawn open, from its side**: the mainboard with its processor, RAM sticks and cards, the drive bays at the front, the power supply. What SCOPE found stands where it usually is: an NVMe disk on the board, an SSD in a 2.5" bay, a graphics card in a PCIe slot, graphics that are part of the processor on the board itself. Then make it like the real one:
+
+* **Click an empty place** to put something there. The same menu has **One more place like this** and **This PC does not have this place**: a small case with one bay and two RAM slots has exactly those.
+* **Drag a part** to the slot it is really in. Onto another one, and they change places; red, and it does not go there.
+* The power supply is **at the bottom or, in older cases, at the top** (right click it).
+
+How many **RAM slots** the board has is a field of the mainboard; SCOPE fills it in from the BIOS. Then it says how many are free, before you buy a stick.
 
 **A power supply** is a part of a PC or a server like its RAM: watts, efficiency (80 PLUS ...), size, brand, model and warranty. SCOPE can not find it: a normal PC does not tell Windows which one it has.
 
@@ -284,6 +296,23 @@ A **Quantum Plan object** is `NAME.png`, a picture of its icon with the object i
 
 Reports, manuals and notes, each one linked to the objects it is about. A file dropped on the window goes into the project, encrypted. Dropped while a PC is selected, it goes to that PC (a driver to its printer, a picture to its desk).
 
+**Drag one onto another and they are a group**: a report in two languages, its older versions. The group is one card with a line for each; its name is what their titles have in common, and you can type another one right there (double click it later). Drag a line out to take it out, drag more in, drop files from Explorer on it, or press its `+`. When one of a group is open, the others are one click away.
+
+**Open one and you see what is in it**, no other program needed:
+
+| File                        | How it is shown                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------- |
+| Pictures, GIFs              | As they are; a click shows them at their own size. Their card has a small picture too |
+| Videos, sound               | With a player (`.mp4`, `.webm`, `.mov`, `.mp3`, `.wav` ... what Edge can play)        |
+| `.pdf`                      | In the reader WebView2 has inside: search, zoom, print                                |
+| `.docx`                     | **As pages, like Word prints them**: styles, lists, tables, pictures, header, footer  |
+| `.xlsx`                     | Its sheets as tables                                                                  |
+| `.pptx`, `.txt`, `.csv` ... | Their words                                                                           |
+
+Nothing is written on the disk for that: the file is decrypted into memory and forgotten when the window closes. **No Word is needed on the PC**; a line can stand on another page than in Word. `CTRL` + wheel zooms. **The files of a device** (a manual, a driver's `.pdf`) open the same way with a click.
+
+**Give it its own date**: an incident report has the day it happened, not the day you put it in. The Drawer is in the order of those dates.
+
 ## Locking
 
 The `.lock` file is hidden, so Explorer does not show it. It stays next to the project (not in `%TEMP%`) because the other PCs must see it.
@@ -388,16 +417,20 @@ It works with every AI app that speaks **MCP** (Model Context Protocol): Claude,
 | `get_object`   | Everything about one: fields, ports, what is plugged in, service log       |
 | `get_map`      | What stands on a map, with its places, frames and cables                   |
 | `see_map`      | A picture of a map, so it can check its own work                           |
+| `see_type`     | The icons of types side by side, to check one it drew                      |
+| `read_drawer`  | The Drawer's list, a note, or the words of a document in it                |
 | `edit_project` | Up to 500 changes in one step: add, move, connect, fill in, delete         |
-| `add_files`    | Photos and documents of this PC into an object, or into its service log    |
+| `add_files`    | Photos and documents of this PC into an object, a model or the Drawer      |
 | `undo_edit`    | Takes its own last change back                                             |
 | `show_objects` | Moves your view to something                                               |
 | `save_project` | Saves                                                                      |
 | `open_project` | Starts Quantum Plan, opens a project                                       |
 
 * **You see it work.** Its name is at the top left with what it is doing, and it has a cursor of its own on the map: new things appear one after the other as it gets to them, cables draw themselves. **Click its name and your map goes where it goes**, until you move the map yourself (or `ESC`). A note in the corner says what it did, and the object's history says so too. **Each step is one `CTRL` + `Z`**. If one part of a step fails, nothing of it happens. Nothing is saved until somebody saves.
-* **It never gets a password.** Not the secret fields, not [the vault](#the-vault), also not while the vault is open. It can not fill them in either.
-* **What you locked stays put**, and it can not add commands or programs to run.
+* **It adds to the Catalog.** Send it a photo of a printer and say "add this": it takes the brand and model off the photo, counts the sockets, **draws an icon in the style of the others** and makes it a variant of the printer. A device of that model that is already in the project is linked to it. The [Type Editor](#the-type-editor) opens what it made like any other type.
+* **It reads the Drawer**: notes, `.docx`, `.xlsx`, `.pptx`, text files and pictures (not `.pdf`), and the files of an object. It can write notes too: "translate this one and put them in a group".
+* **It never gets a password.** Not the secret fields, not [the vault](#the-vault), also not while the vault is open. It can not fill them in either. **A password written in a note is not hidden from it**: put it in the vault.
+* **What you locked stays put**, and it can not add commands or programs to run. A picture it draws is shapes only: no script, no link.
 * **Look only** lets it read and nothing else.
 * **Only AI apps of your own Windows account, on this PC.** Nothing listens on the network.
 * **From your phone:** Quantum Plan and the AI app stay open on the PC. **Stay open while Windows is locked** keeps the project open when the screen locks; without it the project is saved and closed, as always. The vault locks either way.
@@ -534,7 +567,7 @@ An object in another factory gets **Reach through (INWAY)**: the Tailscale addre
 
 | What                       | How it is found                                                                                                       |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| The PC (desktop or laptop) | Its maker, model, serial, Windows, IP and MAC; laptops by their case type                                             |
+| The PC (desktop or laptop) | Its maker, model, serial, IP, MAC, and Windows (`11 Pro 25H2`, does it update itself); laptops by their case type     |
 | Inside it                  | Processor, every RAM stick, mainboard, disks (SSD, NVMe, HDD), graphics, network cards, shared folders, programs      |
 | Drives inside it           | The DVD drive, the card reader (SD), the floppy drive                                                                 |
 | Its ports, **used or not** | USB from Windows (what a person can reach), network cards, and VGA, HDMI, DisplayPort, serial and audio from the BIOS |
@@ -589,6 +622,7 @@ Each line has a check box. All are checked but **the stick SCOPE runs from**. **
 | `SCOPE/MODULES/SCAN.H`   | What is in the PC: WMI, the registry, USB names                      |
 | `SCOPE/MODULES/PORTS.H`  | How many ports the PC has: USB hubs, BIOS (SMBIOS), graphics driver  |
 | `SCOPE/MODULES/DRIVES.H` | USB sticks and disks, DVD and floppy drives, card readers            |
+| `SCOPE/MODULES/SYSTEM.H` | Which Windows it has: edition, version, service pack, auto update    |
 | `SCOPE/MODULES/STEPS.H`  | What the scan is doing now, for the loading bar                      |
 | `SCOPE/MODULES/WMI.H`    | Asking Windows (WMI) from C                                          |
 | `SCOPE/MODULES/EXPORT.H` | SCOPE's object files                                                 |

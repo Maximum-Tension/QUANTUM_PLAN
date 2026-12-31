@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/27 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 /******************************************************************************\
@@ -176,6 +176,7 @@
 #define PROJECT_MAX_FILE 0X20000000 /* 512 MB: ONE FILE PUT IN THE PROJECT */
 #define PROJECT_MAX_PICTURE 0X1000000 /* 16 MB: SHOWN IN THE PAGE */
 #define PROJECT_COPY_CHUNK 0X100000 /* COPYING FILES: 1 MB AT A TIME */
+#define PROJECT_PART 0X300000 /* 3 MB: A PIECE OF A FILE FOR THE PAGE (3 X N) */
 #define PROJECT_HEAVY 0X1000000 /* 16 MB OF FILES: SAVED WITHOUT COPYING THEM */
 #define PROJECT_WASTE 0X4000000 /* 64 MB OF OLD PARTS: THEN THEY ARE */
 
@@ -232,6 +233,19 @@ typedef struct S_PROJECT
 }	S_PROJECT;
 
 static S_PROJECT	G_PROJECT;
+
+/*
+ * A FILE THE PAGE READS IN PIECES (file.part): DECRYPTED ONCE, KEPT UNTIL ITS
+ * LAST PIECE, ANOTHER FILE, OR THE PROJECT CLOSES. G_PROJECT.LOCK GUARDS IT.
+ */
+typedef struct S_PROJECT_PART
+{
+	char				ID[PROJECT_ID * 2 + 1];
+	unsigned char		*PLAIN;
+	unsigned long long	SIZE;
+}	S_PROJECT_PART;
+
+static S_PROJECT_PART	G_PROJECT_PART;
 /* ***************************** [^] STATE [^] ****************************** */
 
 /* *************************** [v] SMALL HELPERS [v] ************************ */
@@ -2534,6 +2548,19 @@ static int
 	return (_snwprintf(PATH, CAP, L"%ls\\%hs.qplan.png", DIR, ID_TEXT) > 0);
 }
 
+/* THE FILE THAT WAS READ IN PIECES. THE CALLER HOLDS G_PROJECT.LOCK */
+static void
+	LOCALFUNCTION__PART_FORGET(void)
+{
+	if (G_PROJECT_PART.PLAIN != NULL)
+		CRYPTO_WIPE(G_PROJECT_PART.PLAIN, (size_t)G_PROJECT_PART.SIZE);
+
+	free(G_PROJECT_PART.PLAIN);
+	G_PROJECT_PART.PLAIN = NULL;
+	G_PROJECT_PART.SIZE = 0;
+	G_PROJECT_PART.ID[0] = '\0';
+}
+
 /* FORGETS THE KEY AND GIVES THE LOCK BACK. THE CALLER HOLDS G_PROJECT.LOCK */
 static void
 	LOCALFUNCTION__FORGET(void)
@@ -2549,6 +2576,7 @@ static void
 	G_PROJECT.KNOWN = NULL;
 	G_PROJECT.KNOWN_COUNT = 0;
 
+	LOCALFUNCTION__PART_FORGET();
 	CRYPTO_WIPE(G_PROJECT.KEY, sizeof(G_PROJECT.KEY));
 	CRYPTO_WIPE(G_PROJECT.SLOTS, sizeof(G_PROJECT.SLOTS));
 	G_PROJECT.SLOT_COUNT = 0;
@@ -4612,6 +4640,69 @@ static char *
 	LOCALFUNCTION__BASE64(&JSON, PLAIN, (size_t)SIZE);
 	CRYPTO_WIPE(PLAIN, (size_t)SIZE);
 	free(PLAIN);
+	return (ANSWER_OK_JSON(&JSON));
+}
+
+/*
+ * file.part {id, at}: A FILE OF ANY SIZE IN PIECES, FOR WHAT THE PAGE SHOWS (A
+ * VIDEO, A PDF). ANSWERS {size, data}: THE WHOLE FILE'S SIZE, AND UP TO 3 MB OF
+ * IT FROM at ON, AS BASE64. at BELOW 0: NO MORE OF IT IS WANTED.
+ */
+static char *
+	PROJECT_FILE_PART(wv_value *ARGS)
+{
+	const char *const	ID = TEXT_OR(ARG_STRING(ARGS, "id"), "");
+	const long			AT = (long)ARG_INT(ARGS, "at", 0);
+	unsigned long long	COUNT;
+	S_JSON				JSON;
+
+	EnterCriticalSection(&G_PROJECT.LOCK);
+
+	if ((AT <= 0) || (strcmp(ID, G_PROJECT_PART.ID) != 0))
+		LOCALFUNCTION__PART_FORGET();
+
+	if (AT < 0)
+	{
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_OK_RAW("true"));
+	}
+
+	if (G_PROJECT_PART.PLAIN == NULL)
+	{
+		G_PROJECT_PART.PLAIN = LOCALFUNCTION__FILE_GET(
+			ID,
+			&G_PROJECT_PART.SIZE
+		);
+		snprintf(G_PROJECT_PART.ID, sizeof(G_PROJECT_PART.ID), "%s", ID);
+	}
+
+	if (
+		(G_PROJECT_PART.PLAIN == NULL) ||
+		((unsigned long long)AT > G_PROJECT_PART.SIZE)
+	)
+	{
+		LOCALFUNCTION__PART_FORGET();
+		LeaveCriticalSection(&G_PROJECT.LOCK);
+		return (ANSWER_FAIL("missing", "That file is not in the project"));
+	}
+
+	COUNT = G_PROJECT_PART.SIZE - (unsigned long long)AT;
+
+	if (COUNT > PROJECT_PART)
+		COUNT = PROJECT_PART;
+
+	JSON_INIT(&JSON);
+	JSON_OBJECT_BEGIN(&JSON);
+	JSON_KEY(&JSON, "size");
+	JSON_INT(&JSON, (long long)G_PROJECT_PART.SIZE);
+	JSON_KEY(&JSON, "data");
+	LOCALFUNCTION__BASE64(&JSON, G_PROJECT_PART.PLAIN + AT, (size_t)COUNT);
+	JSON_OBJECT_END(&JSON);
+
+	if ((unsigned long long)AT + COUNT >= G_PROJECT_PART.SIZE)
+		LOCALFUNCTION__PART_FORGET();
+
+	LeaveCriticalSection(&G_PROJECT.LOCK);
 	return (ANSWER_OK_JSON(&JSON));
 }
 /*   /\   #==========================================================#   /\   */

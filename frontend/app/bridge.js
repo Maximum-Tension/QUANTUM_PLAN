@@ -8,7 +8,7 @@
 # +.....................++.....................+ #   :!:: :!:!1:!:!::1:::!!!:  #
 # : C - Maximum Tension :: Create - 2026/12/19 : #   ::!::!!1001010!:!11!!::   #
 # :---------------------::---------------------: #   :!1!!11000000000011!!:    #
-# : License - MIT       :: Update - 2026/12/29 : #    ::::!!!1!!1!!!1!!!::     #
+# : License - MIT       :: Update - 2026/12/31 : #    ::::!!!1!!1!!!1!!!::     #
 # +.....................++.....................+ #       ::::!::!:::!::::      #
 \******************************************************************************/
 
@@ -595,6 +595,10 @@ function
 		{
 			return (ok(true));
 		},
+		"file.part": function()
+		{
+			return (fail("missing", "Not in the browser preview"));
+		},
 		"file.read": function()
 		{
 			return (fail("missing", "Not in the browser preview"));
@@ -1022,6 +1026,11 @@ function
 	if (field.options)
 		row.options = field.options.map(function(one) { return (typeof(one) === "string" ? one : one.en); });
 
+	if (os_is_field(field))
+		row.write = "\"Windows 11 Pro 64-bit, auto update\" (then no version to keep), \"Windows 10 Pro 22H2 64-bit\", \"Windows 7 Professional SP1 64-bit\", \"Debian 13\", \"macOS 26 Tahoe\"";
+	else if (host_is_field(field))
+		row.write = "Letters A-Z, digits and - only; at most " + OS_HOST_WINDOWS + " on Windows, " + OS_HOST + " on others";
+
 	return (row);
 }
 
@@ -1039,9 +1048,12 @@ function
 			variant_of: type.meta.variant_of || undefined,
 			stands_on_maps: type.meta.placeable !== false,
 			size: type.meta.size,
+			brand_and_model: type.meta.model ? {brand: type.meta.model.brand, model: type.meta.model.model, same_on_every_one: variant_shared(type)} : undefined,
+			own_to_this_project: !type.builtin,
 			fields: type.meta.fields.map(agent_field),
 			ports: (type.meta.ports || []).map(function(port) { return ({key: port.id + (port.count > 1 ? ":1 to " + port.id + ":" + port.count : ":1"), plug: connector_id(port.connector), direction: port.dir || "both", name: port.label ? local(port.label) : undefined}); }),
-			can_go_inside_it: type.meta.group ? "anything" : type.meta.children
+			can_go_inside_it: type.meta.group ? "anything" : type.meta.children,
+			picture: {viewBox: type.view, svg: type.inner.replace(/ xmlns="[^"]*"/g, "").trim().slice(0, 12000)}
 		});
 	}
 
@@ -1153,7 +1165,7 @@ function
 				service_log: log_sorted(object).slice(0, 10).map(function(entry) { return ({date: entry.at, title: entry.title, text: log_text(entry), photos: (entry.body || []).filter(function(part) { return (part.p); }).length || undefined}); }),
 				history: (object.history || []).slice(-8).map(function(entry) { return (String(entry.at).slice(0, 10) + " " + history_text(entry)); }),
 				photos: variant_list(object, "photos").length,
-				files: variant_list(object, "files").map(function(id) { return ((app.doc.files[id] || {}).name); }).filter(Boolean)
+				files: variant_list(object, "files").filter(function(id) { return (app.doc.files[id]); }).map(function(id) { return ({id: id, name: app.doc.files[id].name, size: app.doc.files[id].size}); })
 			}
 		)
 	);
@@ -1400,6 +1412,35 @@ function
 }
 
 /* VALUES INTO AN OBJECT'S FIELDS, EACH AS ITS KIND WANTS IT */
+/* A FIELD'S VALUE AS IT IS KEPT, OR WHY IT CAN'T BE */
+function
+	agent_value(field, given, state)
+{
+	const	key = field.key;
+	var		value = given === null || typeof(given) === "undefined" ? "" : typeof(given) === "object" ? JSON.stringify(given) : String(given).trim();
+
+	if (value && field.type === "date" && !/^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(value))
+		agent_fail("\"" + key + "\" is a date: YYYY-MM-DD, not \"" + value + "\".");
+
+	if (value && field.type === "number" && !isFinite(Number(value)))
+		agent_fail("\"" + key + "\" is a number, not \"" + value + "\".");
+
+	if (value && (field.type === "person" || field.type === "object"))
+		value = agent_object(value, state.refs).id;
+
+	if (value && field.type === "select")
+	{
+		const	option = (field.options || []).find(function(one) { return ([typeof(one) === "string" ? one : one.en, local(one)].some(function(text) { return (String(text).toLowerCase() === value.toLowerCase()); })); });
+
+		if (!option)
+			agent_fail("\"" + key + "\" is one of: " + (field.options || []).map(function(one) { return (typeof(one) === "string" ? one : one.en); }).join(", "));
+
+		value = typeof(option) === "string" ? option : option.en;
+	}
+
+	return (value.slice(0, 20000));
+}
+
 function
 	agent_fields(object, values, state)
 {
@@ -1420,28 +1461,7 @@ function
 			if (field.type === "secret")
 				agent_fail("\"" + key + "\" is a password: only the user can type it, in Quantum Plan.");
 
-			value = value === null ? "" : typeof(value) === "object" ? JSON.stringify(value) : String(value).trim();
-
-			if (value && field.type === "date" && !/^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(value))
-				agent_fail("\"" + key + "\" is a date: YYYY-MM-DD, not \"" + value + "\".");
-
-			if (value && field.type === "number" && !isFinite(Number(value)))
-				agent_fail("\"" + key + "\" is a number, not \"" + value + "\".");
-
-			if (value && (field.type === "person" || field.type === "object"))
-				value = agent_object(value, state.refs).id;
-
-			if (value && field.type === "select")
-			{
-				const	option = (field.options || []).find(function(one) { return ([typeof(one) === "string" ? one : one.en, local(one)].some(function(text) { return (String(text).toLowerCase() === value.toLowerCase()); })); });
-
-				if (!option)
-					agent_fail("\"" + key + "\" is one of: " + (field.options || []).map(function(one) { return (typeof(one) === "string" ? one : one.en); }).join(", "));
-
-				value = typeof(option) === "string" ? option : option.en;
-			}
-
-			value = value.slice(0, 20000);
+			value = agent_value(field, value, state);
 
 			const	variant = variant_linked(object);
 
@@ -1456,9 +1476,19 @@ function
 			else if (value === "")
 				delete object.fields[key];
 			else
-				object.fields[key] = value;
+				object.fields[key] = os_is_field(field) ? os_text(os_parse(value)) : value;
 		}
 	);
+
+	/* AFTER ALL OF THEM: HOW LONG IT MAY BE DEPENDS ON THE SYSTEM, WHICH MAY COME WITH IT */
+	if (values.hostname && meta.fields.some(host_is_field))
+	{
+		const	rule = host_rule(object);
+		const	name = String(object.fields.hostname || "");
+
+		if (host_clean(name) !== name || /^-|-$|^\d+$/.test(name) || name.length > rule.most)
+			agent_fail("\"" + name + "\" can't be a hostname: letters A-Z, digits and - only, not at its ends, not only digits, at most " + rule.most + " characters" + (rule.name ? " on " + rule.name : "") + ".");
+	}
 }
 
 /* AN OBJECT INTO ANOTHER ONE, OR OUT OF IT ("") */
@@ -1702,7 +1732,8 @@ function
 const	AGENT_OPS = {
 	add_object: function(op, state)
 	{
-		const	type = app.types[op.type];
+		const	type_id = agent_type_id(op.type, state.refs);
+		const	type = app.types[type_id];
 
 		if (!type)
 		{
@@ -1714,7 +1745,7 @@ const	AGENT_OPS = {
 		if (type.meta.placeable === false && !op.inside)
 			agent_fail("A " + op.type + " is a part: say what it is \"inside\".");
 
-		const	object = object_new(op.type, null);
+		const	object = object_new(type_id, null);
 
 		if (typeof(op.name) === "string" && op.name.trim())
 			object.name = op.name.trim().slice(0, 200);
@@ -1744,12 +1775,20 @@ const	AGENT_OPS = {
 	{
 		const	object = agent_object(op.object, state.refs);
 
-		if (op.type && op.type !== object.type)
+		const	type_id = op.type ? agent_type_id(op.type, state.refs) : object.type;
+
+		if (type_id !== object.type)
 		{
-			if (!app.types[op.type])
+			if (!app.types[type_id])
 				agent_fail("There is no type \"" + op.type + "\".");
 
-			object.type = op.type;
+			object.type = type_id;
+
+			/* ONE MODEL: WHAT IS THE SAME ON EVERY ONE COMES WITH IT */
+			if (app.types[type_id].meta.model)
+				variant_fields_push(app.types[type_id], object);
+
+			variant_ports_fix(object);
 		}
 
 		if (typeof(op.name) === "string")
@@ -2071,8 +2110,533 @@ const	AGENT_OPS = {
 
 		agent_log(object, op.name, op.text, op.date, []);
 		state.objects[object.id] = true;
+	},
+	add_note: function(op, state)
+	{
+		const	entry = {id: uid(), title: "", text: "", file: null, links: [], created: now_text(), modified: now_text()};
+
+		if (!String(op.name || "").trim())
+			agent_fail("A note needs a name.");
+
+		agent_paper_set(entry, op, state);
+		app.doc.drawer.push(entry);
+		agent_made(state, op, entry.id, "note", entry.title);
+	},
+	update_document: function(op, state)
+	{
+		agent_paper_set(agent_paper(op.document, state.refs), op, state);
+	},
+	add_type: function(op, state)
+	{
+		agent_type_add(op, state);
+	},
+	update_type: function(op, state)
+	{
+		agent_type_change(op, state);
 	}
 };
+
+/* ------------------------------ THE DRAWER ------------------------------ */
+
+const	AGENT_TEXT_MOST = 60000; /* LETTERS OF A DOCUMENT IN ONE ANSWER */
+
+/* A NOTE OR DOCUMENT OF THE DRAWER FROM "$ref", ITS ID OR ITS NAME */
+function
+	agent_paper(text, refs)
+{
+	const	key = String(text || "");
+	const	id = refs && refs[key] ? refs[key] : key;
+	const	named = app.doc.drawer.filter(function(one) { return (one.id === id || String(one.title || "").toLowerCase() === key.trim().toLowerCase()); });
+
+	if (named.length === 1)
+		return (named[0]);
+
+	if (named.length)
+		agent_fail(named.length + " documents are named \"" + key + "\": use an id. " + named.slice(0, 10).map(function(one) { return (one.id); }).join(", "));
+
+	return (agent_fail("There is no document \"" + key + "\" in the Drawer. read_drawer without arguments lists them."));
+}
+
+/* WHAT AN AI WRITES IN ONE. WHAT IT DOES NOT NAME STAYS */
+function
+	agent_paper_set(entry, op, state)
+{
+	if (typeof(op.name) === "string" && op.name.trim())
+		entry.title = op.name.trim().slice(0, 200);
+
+	if (typeof(op.text) === "string")
+		entry.text = op.text.slice(0, 200000);
+
+	if (typeof(op.group) === "string" && op.group.trim())
+		entry.group = op.group.trim().slice(0, 200);
+	else if (typeof(op.group) === "string" || op.group === null)
+		delete entry.group;
+
+	if (op.date && !/^\d{4}-(0\d|1[0-2])-([0-2]\d|3[01])$/.test(op.date))
+		agent_fail("The date is YYYY-MM-DD, not \"" + op.date + "\".");
+
+	if (op.date)
+		entry.date = op.date;
+	else if (op.date === "" || op.date === null)
+		delete entry.date;
+
+	if (Array.isArray(op.about))
+		entry.links = unique_list(op.about.map(function(one) { return (agent_object(one, state.refs).id); }));
+
+	/* PUTTING IT INTO A GROUP IS NOT A CHANGE OF WHAT IT SAYS */
+	if (typeof(op.name) === "string" || typeof(op.text) === "string")
+		entry.modified = now_text();
+}
+
+/* {text} OR {picture, kind} OF A FILE IN THE PROJECT, OR {why} IT CAN'T BE READ */
+async function
+	agent_file_read(file)
+{
+	const	ending = file.name.split(".").pop().toLowerCase();
+
+	if (file.size > 40 * 1024 * 1024)
+		return ({why: "It is too big to read here (" + size_text(file.size) + ")."});
+
+	const	answer = await call("file.read", {id: file.id});
+
+	if (!answer.ok)
+		return ({why: "It could not be read: " + answer.error});
+
+	if (AGENT_PICTURES[ending])
+	{
+		const	small = await photo_shrink(answer.data, AGENT_PICTURES[ending]);
+
+		return (small ? {picture: small, kind: "image/jpeg"} : {why: "It is not a picture."});
+	}
+
+	const	text = await paper_text(file.name, Uint8Array.from(atob(answer.data), function(letter) { return (letter.charCodeAt(0)); }));
+
+	return (text === null ? {why: "The words of a ." + ending + " file can not be read here. Ask the user to give it to you directly."} : {text: text});
+}
+
+/* THE LIST OF THE DRAWER, OR ONE OF IT WITH ALL ITS WORDS */
+async function
+	agent_read_drawer(args)
+{
+	agent_open();
+
+	const	about = function(entry) { return ((entry.links || []).map(object_of).filter(Boolean).map(function(object) { return ({id: object.id, name: object_label(object)}); })); };
+	const	file_row = function(file) { return (file ? {name: file.name, size: file.size} : undefined); };
+
+	if (!args.document)
+	{
+		const	words = String(args.search || "").toLowerCase().split(/\s+/).filter(Boolean);
+
+		return ({
+			documents: app.doc.drawer
+				.filter(function(entry) { const text = drawer_words(entry); return (words.every(function(word) { return (text.indexOf(word) >= 0); })); })
+				.sort(function(a, b) { return (drawer_day(b).localeCompare(drawer_day(a))); })
+				.slice(0, 300)
+				.map(function(entry) { return ({id: entry.id, name: entry.title, group: entry.group || undefined, date: entry.date, changed: String(entry.modified).slice(0, 10), file: file_row(app.doc.files[entry.file]), note: String(entry.text || "").slice(0, 200) || undefined, about: about(entry).length ? about(entry) : undefined}); }),
+			groups: drawer_groups()
+		});
+	}
+
+	/* A FILE OF AN OBJECT (get_object GIVES THEIR IDS) CAN BE READ TOO */
+	const	owner = app.doc.files[args.document] ? Object.keys(app.doc.objects).map(object_of).find(function(object) { return (variant_list(object, "files").indexOf(args.document) >= 0); }) : null;
+	const	entry = owner ? {id: args.document, title: app.doc.files[args.document].name, file: args.document, links: [owner.id], modified: app.doc.files[args.document].added || ""} : agent_paper(args.document);
+	const	file = entry.file ? app.doc.files[entry.file] : null;
+	const	read = file ? await agent_file_read(file) : {};
+	const	whole = [entry.text || "", read.text || ""].filter(Boolean).join("\n\n");
+	const	from = Math.max(0, Number(args.offset) || 0);
+	const	info = {
+		id: entry.id,
+		name: entry.title,
+		group: entry.group,
+		in_the_same_group: entry.group ? drawer_group(entry.group).filter(function(one) { return (one !== entry); }).map(function(one) { return ({id: one.id, name: one.title}); }) : undefined,
+		date: entry.date,
+		changed: String(entry.modified).slice(0, 10),
+		file: file_row(file),
+		file_not_read: read.why,
+		about: about(entry),
+		text: whole.slice(from, from + AGENT_TEXT_MOST),
+		more: whole.length > from + AGENT_TEXT_MOST ? "The text goes on: offset " + (from + AGENT_TEXT_MOST) + " of " + whole.length : undefined
+	};
+
+	if (read.picture)
+		return ({content: [{type: "image", data: read.picture, mimeType: read.kind}, {type: "text", text: JSON.stringify(info)}]});
+
+	return (info);
+}
+
+/* ------------------------------ THE CATALOG ----------------------------- */
+
+/* A TYPE'S ID FROM "$ref", ITS ID OR ITS NAME; AS IT IS WHEN THERE IS NONE */
+function
+	agent_type_id(text, refs)
+{
+	const	key = String(text || "");
+
+	if (refs && refs[key])
+		return (refs[key]);
+
+	if (app.types[key])
+		return (key);
+
+	const	named = app.type_list.filter(function(type) { return ([type.meta.name.en, type.meta.name.tr].some(function(name) { return (String(name || "").toLowerCase() === key.trim().toLowerCase()); })); });
+
+	return (named.length === 1 ? named[0].meta.id : key);
+}
+
+/*
+** A PICTURE AN AI DREW: ONLY SHAPES AND THEIR LOOKS. IT GOES INTO THE PAGE AS IT IS, SO WHAT
+** IS NOT IN THESE LISTS IS NOT LET IN AT ALL (svg_clean, FOR FILES, ONLY TAKES OUT WHAT IS KNOWN
+** TO BE BAD): NO SCRIPT, NO LINK, NO PICTURE FROM SOMEWHERE ELSE, NO CLASS OF THE PAGE.
+*/
+const	AGENT_SHAPES = ["g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "tspan"];
+const	AGENT_LOOKS = [
+	"fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-opacity",
+	"opacity", "font-size", "font-weight", "font-family", "letter-spacing", "text-anchor"
+];
+const	AGENT_PLACES = ["d", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r", "rx", "ry", "dx", "dy", "width", "height", "points", "transform", "style"];
+
+function
+	agent_drawing(text, state)
+{
+	const	bare = String(text || "").replace(/<\?xml[^>]*>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/gi, "").trim();
+	const	whole = /^<svg[\s>]/i.test(bare) ? (/^<svg[^>]*\sxmlns=/i.test(bare) ? bare : bare.replace(/^<svg/i, "<svg xmlns=\"http://www.w3.org/2000/svg\"")) : "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">" + bare + "</svg>";
+
+	if (whole.length > 30000)
+		agent_fail("The picture is too long: an icon of some 5 to 20 shapes is enough.");
+
+	const	parsed = new DOMParser().parseFromString(whole, "image/svg+xml");
+	const	root = parsed.documentElement;
+	const	view = (root.getAttribute("viewBox") || "0 0 64 64").trim();
+
+	if (parsed.querySelector("parsererror") || root.tagName.toLowerCase() !== "svg")
+		agent_fail("The picture is not valid SVG.");
+
+	if (!/^-?[\d.]+(?:[\s,]+-?[\d.]+){3}$/.test(view))
+		agent_fail("The picture's viewBox is four numbers: 0 0 64 64.");
+
+	root.querySelectorAll("title, desc, metadata").forEach(function(node) { node.remove(); });
+
+	const	shapes = Array.prototype.slice.call(root.querySelectorAll("*"));
+
+	shapes.forEach(
+		function(node)
+		{
+			if (AGENT_SHAPES.indexOf(node.tagName) < 0)
+				agent_fail("<" + node.tagName + "> can not be in a picture. Only: " + AGENT_SHAPES.join(", ") + ".");
+
+			Array.prototype.slice.call(node.attributes).forEach(
+				function(one)
+				{
+					if (/url\s*\(|javascript:|expression|@|\\|</i.test(one.value))
+						agent_fail("\"" + one.name + "\" of a <" + node.tagName + "> points somewhere else: only plain values.");
+
+					if (AGENT_LOOKS.indexOf(one.name) < 0 && AGENT_PLACES.indexOf(one.name) < 0)
+						node.removeAttribute(one.name);
+				}
+			);
+
+			if (node.hasAttribute("style"))
+				node.setAttribute("style", node.getAttribute("style").split(";").map(function(rule) { return (rule.trim()); }).filter(function(rule) { return (AGENT_LOOKS.indexOf(rule.split(":")[0].trim()) >= 0); }).join("; "));
+		}
+	);
+
+	if (!shapes.some(function(node) { return (node.tagName !== "g"); }))
+		agent_fail("There is nothing drawn in the picture.");
+
+	/* THE LINES OF EVERY OTHER ICON, UNLESS IT SAYS OTHERWISE */
+	const	look = {fill: "none", stroke: "currentColor", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round"};
+	const	picture = {
+		view: view,
+		inner: "<g " + Object.keys(look).map(function(name) { const own = root.getAttribute(name); return (name + "=\"" + (own && /^[\w#.%(), -]+$/.test(own) && !/url/i.test(own) ? own : look[name]) + "\""); }).join(" ") + ">" + root.innerHTML.replace(/ xmlns="[^"]*"/g, "") + "</g>"
+	};
+
+	agent_drawing_look(picture, state);
+	return (picture);
+}
+
+/* IS IT IN ITS BOX, AND AS BIG AS THE OTHERS: THE AI HEARS IT, NOTHING IS REFUSED */
+function
+	agent_drawing_look(picture, state)
+{
+	const	view = picture.view.split(/[\s,]+/).map(Number);
+	const	probe = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+
+	probe.setAttribute("viewBox", picture.view);
+	probe.setAttribute("width", "64");
+	probe.setAttribute("height", "64");
+	probe.style.cssText = "position: fixed; left: -999px; top: 0; visibility: hidden;";
+	probe.innerHTML = picture.inner;
+	document.body.appendChild(probe);
+
+	const	box = probe.firstChild.getBBox();
+
+	probe.remove();
+
+	if (box.x < view[0] - 0.5 || box.y < view[1] - 0.5 || box.x + box.width > view[0] + view[2] + 0.5 || box.y + box.height > view[1] + view[3] + 0.5)
+		state.notes.push("The picture goes out of its box (viewBox " + picture.view + "): what is outside is cut off. It takes x " + Math.round(box.x) + " to " + Math.round(box.x + box.width) + ", y " + Math.round(box.y) + " to " + Math.round(box.y + box.height) + ".");
+	else if (Math.max(box.width / view[2], box.height / view[3]) < 0.6)
+		state.notes.push("The picture is small: the other icons fill about 52 of the 64 units.");
+}
+
+/* ITS PORTS FROM [{plug, count, direction, name, name_tr}]. ONE THE TYPE HAD KEEPS ITS KEY, SO CABLES IN IT STAY */
+function
+	agent_type_ports(list, before)
+{
+	const	left = (before || []).slice();
+	const	used = {};
+
+	if (!Array.isArray(list) || list.length > 40)
+		agent_fail("\"ports\" is a list: [{\"plug\": \"rj45\", \"count\": 4}, ...].");
+
+	return (
+		list.map(
+			function(one)
+			{
+				const	plug = agent_connector(one && one.plug);
+				const	at = left.findIndex(function(old) { return (connector_id(old.connector) === plug); });
+				const	old = at >= 0 ? left.splice(at, 1)[0] : null;
+				const	port = {id: old ? old.id : plug, connector: plug, dir: ["in", "out", "both"].indexOf(one.direction) >= 0 ? one.direction : old ? old.dir || "both" : "both", count: clamp(Math.round(Number(one.count) || 1), 1, 64)};
+				var		number = 2;
+
+				while (used[port.id] || (!old && (before || []).some(function(other) { return (other.id === port.id); })))
+					port.id = plug + "_" + number++;
+
+				used[port.id] = true;
+
+				if (one.name)
+					port.label = {en: String(one.name).slice(0, 80), tr: String(one.name_tr || one.name).slice(0, 80)};
+				else if (old && old.label)
+					port.label = old.label;
+
+				return (port);
+			}
+		)
+	);
+}
+
+/* WHAT add_type AND update_type HAVE IN COMMON: NAME, PICTURE, SIZE, PORTS, FIELDS */
+function
+	agent_type_set(meta, op, state)
+{
+	if (typeof(op.name) === "string" && op.name.trim())
+		meta.name = {en: op.name.trim().slice(0, 100), tr: String(op.name_tr || op.name).trim().slice(0, 100)};
+	else if (op.name_tr)
+		meta.name.tr = String(op.name_tr).trim().slice(0, 100);
+
+	if (op.w || op.h)
+		meta.size = [clamp(Math.round(Number(op.w || op.h) || 64), 16, 640), clamp(Math.round(Number(op.h || op.w) || 64), 16, 640)];
+
+	if (typeof(op.ports) !== "undefined")
+		meta.ports = agent_type_ports(op.ports, meta.ports);
+
+	(Array.isArray(op.new_fields) ? op.new_fields : []).slice(0, 40).forEach(
+		function(one)
+		{
+			const	name = String((one && one.name) || "").trim().slice(0, 80);
+			const	kind = one && one.kind ? one.kind : "text";
+			const	base = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "field";
+			var		key = base;
+			var		number = 2;
+
+			if (!name)
+				agent_fail("A new field needs a \"name\".");
+
+			if (TE_FIELD_KINDS.indexOf(kind) < 0)
+				agent_fail("The kind of the field \"" + name + "\" is one of: " + TE_FIELD_KINDS.join(", ") + ".");
+
+			if (kind === "select" && !(Array.isArray(one.options) && one.options.length))
+				agent_fail("The field \"" + name + "\" is a select: give its \"options\".");
+
+			if (meta.fields.some(function(field) { return (String(field.label && field.label.en).toLowerCase() === name.toLowerCase()); }))
+				agent_fail("It has a field \"" + name + "\" already.");
+
+			while (meta.fields.some(function(field) { return (field.key === key); }))
+				key = base + "_" + number++;
+
+			meta.fields.push({key: key, label: {en: name, tr: String(one.name_tr || name).trim().slice(0, 80)}, type: kind, options: kind === "select" ? one.options.map(String).slice(0, 60) : undefined});
+		}
+	);
+
+	/* A VALUE HERE IS EVERY ONE'S: WHAT EACH DEVICE HAS FOR ITSELF IS SET ON THE DEVICE */
+	Object.keys(op.fields || {}).forEach(
+		function(key)
+		{
+			const	field = meta.fields.find(function(one) { return (one.key === key); });
+
+			if (!field)
+				agent_fail("It has no field \"" + key + "\". It has: " + meta.fields.map(function(one) { return (one.key); }).join(", "));
+
+			if (!field_sharable(field))
+				agent_fail("\"" + key + "\" is different on every device: set it on the object, not in the catalog.");
+
+			const	value = agent_value(field, op.fields[key], state);
+
+			field.default = value || undefined;
+
+			if (meta.model)
+			{
+				if (key === "brand" || key === "model")
+					meta.model[key] = value;
+				else
+					meta.shared = unique_list((meta.shared || ["brand", "model"]).concat([key])).filter(function(one) { return (value || one !== key); });
+			}
+		}
+	);
+}
+
+/* INTO THE PROJECT, CHECKED LIKE A FILE THAT IS IMPORTED */
+function
+	agent_type_keep(meta, picture)
+{
+	const	text = type_text(meta, picture);
+
+	if (!type_parse(text))
+		agent_fail("That can not be a type.");
+
+	app.doc.types[meta.id] = text;
+	types_load();
+
+	/* ONE OF ANOTHER KIND WITH THIS BRAND AND MODEL WOULD NEVER BE CHOSEN */
+	const	model = app.types[meta.id].meta.model;
+	const	key = model ? model_key(model.brand, model.model) : "";
+	const	same = key ? app.type_list.find(function(type) { return (type.meta.id !== meta.id && type.meta.model && type.meta.variant_of === meta.variant_of && model_key(type.meta.model.brand, type.meta.model.model) === key); }) : null;
+
+	if (same)
+		agent_fail("\"" + same.meta.id + "\" is this brand and model already.");
+}
+
+function
+	agent_type_add(op, state)
+{
+	const	given = op.variant_of ? app.types[agent_type_id(op.variant_of, state.refs)] : null;
+	const	root = given ? app.types[type_root(given.meta.id)] : null;
+
+	/* A VARIANT OF ONE MODEL IS NOT LIKE THAT MODEL: IT STARTS FROM THE TYPE ITSELF */
+	const	base = given && given.meta.model ? root : given;
+	var		meta;
+
+	if (op.variant_of && !given)
+		agent_fail("There is no type \"" + op.variant_of + "\". list_types gives all.");
+
+	if (!String(op.name || "").trim())
+		agent_fail("A type needs a name, such as its brand and model.");
+
+	if (base)
+	{
+		meta = JSON.parse(JSON.stringify(base.meta));
+		meta.variant_of = root.meta.id;
+		["children_since", "model", "shared", "photos", "files", "ports_off", "retired"].forEach(function(key) { delete meta[key]; });
+
+		if (!meta.group && VARIANT_SKIP.indexOf(meta.category) < 0)
+		{
+			const	brand = meta.fields.find(function(field) { return (field.key === "brand"); });
+
+			meta.model = {brand: brand && brand.default ? String(brand.default) : "", model: ""};
+			meta.shared = ["brand", "model"];
+			meta.photos = [];
+			meta.files = [];
+			meta.from_type = base.meta.id;
+		}
+	}
+	else
+	{
+		if (CATEGORIES.indexOf(op.category) < 0)
+			agent_fail("A new kind of thing needs a \"category\": " + CATEGORIES.join(", ") + ". A brand or model of something that is there: \"variant_of\".");
+
+		if (!op.picture)
+			agent_fail("A new kind of thing needs a \"picture\".");
+
+		meta = {
+			category: op.category,
+			placeable: op.category !== "components",
+			size: [64, 64],
+			dblclick: "window",
+			fields: [
+				{key: "brand", label: {en: "Brand", tr: "Marka"}, type: "text"},
+				{key: "model", label: {en: "Model", tr: "Model"}, type: "text"},
+				{key: "serial", label: {en: "Serial number", tr: "Seri numarası"}, type: "text"},
+				{key: "location", label: {en: "Where exactly", tr: "Tam yeri"}, type: "text"}
+			],
+			children: [],
+			actions: []
+		};
+	}
+
+	agent_type_set(meta, op, state);
+	meta.id = type_id_from(meta.name.en);
+	agent_type_keep(meta, op.picture ? agent_drawing(op.picture, state) : {view: base.view, inner: base.inner});
+	agent_made(state, op, meta.id, "type", meta.name.en);
+
+	/* THOSE OF THIS BRAND AND MODEL THAT ARE THERE BECOME IT (variant_auto, AT THE END) */
+	const	found = Object.keys(app.doc.objects).map(object_of).filter(function(object) { const match = variant_match(object); return (match && match.meta.id === meta.id && object.variant_off !== meta.id); });
+
+	if (found.length)
+		state.notes.push(found.length + " in the project have this brand and model, they are linked to it now: " + found.slice(0, 20).map(object_label).join(", ") + ".");
+}
+
+function
+	agent_type_change(op, state)
+{
+	const	id = agent_type_id(op.type, state.refs);
+	const	type = app.types[id] || agent_fail("There is no type \"" + op.type + "\". list_types gives all.");
+	const	meta = JSON.parse(JSON.stringify(type.meta));
+
+	if (type.builtin)
+		state.notes.push("\"" + id + "\" is built in: this project has its own copy of it from now on.");
+
+	agent_type_set(meta, op, state);
+	agent_type_keep(meta, op.picture ? agent_drawing(op.picture, state) : {view: type.view, inner: type.inner});
+	variant_objects(id).forEach(
+		function(object)
+		{
+			if (meta.model)
+				variant_fields_push(app.types[id], object);
+
+			if (typeof(op.ports) !== "undefined")
+				variant_ports_fix(object);
+		}
+	);
+}
+
+/* THE ICONS OF SOME TYPES SIDE BY SIDE: BIG, AND AS SMALL AS ON A MAP */
+async function
+	agent_see_type(args)
+{
+	const	ids = (Array.isArray(args.types) ? args.types : [args.types]).filter(Boolean).slice(0, 12).map(function(one) { return (agent_type_id(one)); });
+	const	across = Math.min(4, ids.length);
+	const	canvas = document.createElement("canvas");
+	const	context = canvas.getContext("2d");
+
+	if (!ids.length)
+		agent_fail("\"types\" is a list of type ids.");
+
+	ids.forEach(function(id) { if (!app.types[id]) agent_fail("There is no type \"" + id + "\". list_types gives all."); });
+	canvas.width = across * 260;
+	canvas.height = Math.ceil(ids.length / across) * 260;
+	context.fillStyle = "#1E2024";
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.textAlign = "center";
+
+	for (let index = 0; index < ids.length; index++)
+	{
+		const	type = app.types[ids[index]];
+		const	x = (index % across) * 260;
+		const	y = Math.floor(index / across) * 260;
+		const	image = await agent_image("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"" + type.view + "\" width=\"320\" height=\"320\" style=\"color: #E8EAF0\">" + type.inner + "</svg>");
+
+		if (image)
+		{
+			context.drawImage(image, x + 14, y + 24, 164, 164);
+			context.drawImage(image, x + 188, y + 74, 64, 64);
+		}
+
+		context.fillStyle = "#C9CDD6";
+		context.font = "13px sans-serif";
+		context.fillText(local(type.meta.name).slice(0, 34), x + 130, y + 226);
+	}
+
+	return ({content: [{type: "image", data: canvas.toDataURL("image/png").split(",")[1], mimeType: "image/png"}, {type: "text", text: JSON.stringify({types: ids})}]});
+}
 
 /* A LINE IN AN OBJECT'S SERVICE LOG */
 function
@@ -2687,13 +3251,16 @@ function
 	return ({done: list.length, made: state.made, notes: state.notes.length ? state.notes : undefined, saved: false});
 }
 
-/* PHOTOS AND DOCUMENTS FROM THIS PC INTO AN OBJECT */
+/* PHOTOS AND DOCUMENTS FROM THIS PC INTO AN OBJECT, A MODEL OF THE CATALOG OR THE DRAWER */
 async function
 	agent_add_files(args)
 {
 	agent_may_change();
 
-	const	object = agent_object(args.object);
+	const	drawer = !!args.drawer;
+	const	type = args.type ? app.types[agent_type_id(args.type)] || agent_fail("There is no type \"" + args.type + "\". list_types gives all.") : null;
+	const	object = drawer || type ? null : agent_object(args.object);
+	const	place = drawer ? t(300) : type ? local(type.meta.name) : object_label(object);
 	const	paths = Array.isArray(args.paths) ? args.paths.map(String) : [];
 	const	photos = [];
 	const	papers = [];
@@ -2701,6 +3268,9 @@ async function
 
 	if (!paths.length || paths.length > 20)
 		agent_fail("\"paths\" is a list of 1 to 20 files.");
+
+	if (type && !type.meta.model)
+		agent_fail("\"" + type.meta.id + "\" is not one brand and model: only such a type has photos and files of its own.");
 
 	for (index = 0; index < paths.length; index++)
 	{
@@ -2733,12 +3303,30 @@ async function
 	}
 
 	agent_step(
-		args.log_title || t(1653, paths.length, object_label(object)),
+		args.log_title || t(1653, paths.length, place),
 		function(state)
 		{
+			photos.concat(papers).forEach(function(file) { app.doc.files[file.id] = file; });
+
+			if (drawer)
+			{
+				photos.concat(papers).forEach(function(file) { app.doc.drawer.push(Object.assign({id: uid(), title: file.name.replace(/\.[^.]+$/, ""), text: "", file: file.id, links: [], created: now_text(), modified: now_text()}, args.group ? {group: String(args.group).trim().slice(0, 200)} : {})); });
+				return ;
+			}
+
+			if (type)
+			{
+				const	model = app.types[type.meta.id] || agent_fail("The type was deleted meanwhile.");
+				const	meta = JSON.parse(JSON.stringify(model.meta));
+
+				meta.photos = (meta.photos || []).concat(photos.map(function(file) { return (file.id); }));
+				meta.files = (meta.files || []).concat(papers.map(function(file) { return (file.id); }));
+				variant_meta_save(model, meta);
+				return ;
+			}
+
 			const	now = object_of(object.id) || agent_fail("The object was deleted meanwhile.");
 
-			photos.concat(papers).forEach(function(file) { app.doc.files[file.id] = file; });
 			papers.forEach(function(file) { variant_list_add(now, "files", file.id); });
 
 			if (args.log_title)
@@ -2750,7 +3338,7 @@ async function
 			agent_acts(state, {do: args.log_title ? "add_log" : "update_object"}, null);
 		}
 	);
-	return ({object: object.id, photos: photos.length, files: papers.length, saved: false});
+	return ({object: object ? object.id : undefined, type: type ? type.meta.id : undefined, photos: photos.length, files: papers.length, saved: false});
 }
 
 function
@@ -2863,6 +3451,8 @@ const	AGENT_TOOLS = {
 	get_object: agent_get_object,
 	get_map: agent_get_map,
 	see_map: agent_see_map,
+	see_type: agent_see_type,
+	read_drawer: agent_read_drawer,
 	edit_project: agent_edit_project,
 	add_files: agent_add_files,
 	undo_edit: agent_undo_edit,
