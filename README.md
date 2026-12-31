@@ -167,6 +167,8 @@ Double click a PC: its window opens. **Inside it** holds what its type allows (a
 
 **The operating system is picked, not typed.** The button in **Details** opens a list: Windows, Windows Server, Linux, macOS, DOS, Android, BSD, **Custom** (type it) or **Empty**. It goes on by itself with the version, the edition (Home, Pro ...), the service pack of the older ones, and 64 or 32-bit; each part can be changed under the button later. **Windows 10 and 11 have Auto update**: on, and there is no version to keep up by hand; off, and you write it (`26H2`). It stands with its sign at the top of the right panel too.
 
+**The signs in that list are plain ones of ours**, the logos belong to their makers. **Their own icons ...**, at the end of the list, takes the real ones from you: drop the `.svg` or `.png` files there, all at once, and each goes where its name says (`windows.svg`, `windows-11.png`, `ubuntu.svg`, `apple.svg`). A version can have its own; one without has its family's. They are kept in the project.
+
 **A hostname takes only what a hostname may have**: letters A-Z, digits and `-`. `Ç` becomes `C`, a space does not get in, and it stops at the limit of its system: **15 characters on Windows** (the old NetBIOS name), 63 on the others. One that is wrong already is not touched, a line under it says what is wrong.
 
 **Hardware first, software under it**: the parts (processor, RAM, disks ...) and the programs (with their own icons, from SCOPE) stand under their own headings. **Click one to pick it**, `CTRL` + click picks one more, `SHIFT` + click all between, and **`DEL` deletes the picked ones** (right click too). A click anywhere else lets them go, so `DEL` is the map's again.

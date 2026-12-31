@@ -3676,6 +3676,12 @@ async function
 
 	app.drop_card = null;
 
+	if (card && card.kind === "os")
+	{
+		await os_icons_take(paths, card.object);
+		return ;
+	}
+
 	if (card && card.kind !== "drawer" && object_of(card.object))
 	{
 		for (const path of paths)

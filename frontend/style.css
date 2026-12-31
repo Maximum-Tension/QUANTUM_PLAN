@@ -2754,6 +2754,89 @@ svg.plug
 	font-size: 11.5px;
 }
 
+/* AN ICON THE USER GAVE: AS IT IS, OR (--own) A SHAPE IN THE COLOUR OF THE TEXT */
+img.icon.own
+{
+	object-fit: contain;
+}
+
+span.icon.own
+{
+	      mask: var(--own) center / contain no-repeat;
+	   display: inline-block;
+	background: currentColor;
+}
+
+.os_tiles
+{
+	                  gap: 6px;
+	              display: grid;
+	        border-bottom: 1px solid var(--line);
+	       padding-bottom: 14px;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+
+.os_tile
+{
+	          gap: 9px;
+	        color: var(--muted);
+	       height: 38px;
+	       border: 1px solid var(--line);
+	       cursor: pointer;
+	      display: flex;
+	      padding: 0 10px;
+	     position: relative;
+	    min-width: 0;
+	   background: rgba(var(--ink), 0.03);
+	   text-align: left;
+	  align-items: center;
+	border-radius: 10px;
+}
+
+.os_tile:first-child
+{
+	font-weight: 650;
+}
+
+.os_tile:hover,
+.os_tile.drop_here
+{
+	       color: var(--text);
+	border-color: var(--accent);
+}
+
+.os_tile.given
+{
+	     color: var(--text);
+	background: rgba(var(--ink), 0.07);
+}
+
+.os_tile > span:not(.icon):not(.os_off)
+{
+	         flex: 1;
+	     overflow: hidden;
+	  white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.os_off
+{
+	   flex: none;
+	  color: var(--faint);
+	display: flex;
+}
+
+.os_off:hover
+{
+	color: var(--text);
+}
+
+.os_off .icon
+{
+	 width: 13px;
+	height: 13px;
+}
+
 /* THE NAME OF A TALL FIELD STANDS AT ITS TOP */
 .fields .tall_label
 {

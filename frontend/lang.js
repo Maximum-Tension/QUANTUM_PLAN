@@ -910,7 +910,12 @@ const	lang_table = {
 		1745: "Date",
 		1746: "Added {0} · changed {1}",
 		1747: "Notes about it",
-		1748: "Click: look at it"
+		1748: "Click: look at it",
+		1749: "Their own icons ...",
+		1750: "Drop the icon files here (.svg, .png), all at once if you like: each goes where its name says (windows.svg, windows-11.png, ubuntu.svg, apple.svg). Or click one and pick its file. They stay in this project.",
+		1751: "Back to the plain sign",
+		1752: "No system is named like: {0}. Drop it on the one it is for.",
+		1753: "{0} is not a picture that can be used"
 	}, /* en */
 	"tr": {
 		  0: "Quantum Plan",
@@ -1800,6 +1805,11 @@ const	lang_table = {
 		1745: "Tarih",
 		1746: "Eklendi {0} · değişti {1}",
 		1747: "Hakkında notlar",
-		1748: "Tıklayın: içine bakın"
+		1748: "Tıklayın: içine bakın",
+		1749: "Kendi simgeleri ...",
+		1750: "Simge dosyalarını buraya bırakın (.svg, .png), isterseniz hepsini birden: her biri adının söylediği yere gider (windows.svg, windows-11.png, ubuntu.svg, apple.svg). Ya da birine tıklayıp dosyasını seçin. Bu projede kalırlar.",
+		1751: "Sade işarete dön",
+		1752: "Bu adda bir sistem yok: {0}. Ait olduğu yerin üstüne bırakın.",
+		1753: "{0} kullanılabilecek bir resim değil"
 	} /* tr */
 };

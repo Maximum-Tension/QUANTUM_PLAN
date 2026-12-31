@@ -1946,10 +1946,44 @@ function
 	return (parts.filter(Boolean).join(" ") + (os.build && !short ? " (" + os.build + ")" : "") + (os.auto && !short ? ", auto update" : ""));
 }
 
+/*
+** ITS SIGN: icon() DRAWS IT. OURS ARE PLAIN SIGNS; THE MAKERS' OWN ICONS ARE THEIRS, SO THE USER
+** GIVES THOSE (os_icons_window). THEY ARE IN THE PROJECT: doc.os_icons {"windows": {src, plain},
+** "windows:11": ...}. A VERSION WITHOUT ONE HAS ITS FAMILY'S. plain: A SHAPE WITHOUT COLOURS, IT
+** TAKES THE COLOUR OF THE TEXT.
+*/
 function
 	os_icon(os)
 {
+	const	own = (app.doc && app.doc.os_icons) || {};
+	const	key = [os.family + ":" + os.v, os.family].find(function(one) { return (!!own[one]); });
+
+	if (key)
+		return ("own:" + key);
+
 	return ((os_family(os.family) || {}).icon || (os.family ? "edit" : "os_none"));
+}
+
+/* THE SYSTEM A FILE IS NAMED AFTER: "windows-11.svg" IS "windows:11", "apple.svg" IS "macos". "": NONE */
+const	OS_NAMES = [
+	[/\bwin(?=[\d ]|$)/g, "windows "], [/\bwindows(?=\d)/g, "windows "], [/^(?:apple|mac|osx|mac ?os ?x?)(?= |$)/, "macos"], [/^tux\b/, "linux"], [/^red ?hat\b/, "red hat enterprise linux"],
+	[/^(?:open ?)?suse\b/, "opensuse"], [/^raspberry ?pi\b(?! os)/, "raspberry pi os"], [/^(arch|kali|alpine|rocky)\b(?! linux)/, "$1 linux"], [/^mint\b/, "linux mint"], [/^proxmox\b(?! ve)/, "proxmox ve"], [/^alma ?linux\b/, "almalinux"], [/^ms ?dos\b/, "ms-dos"]
+];
+
+function
+	os_from_file(path)
+{
+	const	name = OS_NAMES.reduce(
+		function(text, pair) { return (text.replace(pair[0], pair[1]).replace(/\s+/g, " ").trim()); },
+		String(path).split(/[\\/]/).pop().replace(/\.[^.]+$/, "").toLowerCase().replace(/[_\-()]+/g, " ").replace(/\b(?:microsoft|logo|icon|brands?|colou?r|black|white|original|plain|\d+x\d+|\d+px)\b/g, " ").replace(/\s+/g, " ").trim()
+	);
+	const	os = os_parse(name);
+	const	family = os_family(os.family);
+
+	if (!family)
+		return ("");
+
+	return (family.id + (family.versions.some(function(one) { return (one.v === os.v); }) ? ":" + os.v : ""));
 }
 
 /* ******************************* HOSTNAMES ******************************* */

@@ -475,13 +475,15 @@ function
 	os_ask(object, now, step, x, y)
 {
 	const	list = os_version(now);
+	const	own = app.doc.os_icons || {};
+	const	signs = step === "v" && os_family(now.family).versions.some(function(one) { return (!!own[now.family + ":" + one.v]); });
 	var		items = [];
 	var		next = "";
 
 	function
 		answer(label, change_of)
 	{
-		items.push({label: label, run: function() { os_ask(object, os_put(object, now, change_of), next, x, y); }});
+		items.push({label: label, icon: signs ? os_icon({family: now.family, v: change_of.v}) : null, run: function() { os_ask(object, os_put(object, now, change_of), next, x, y); }});
 	}
 
 	if (step === "v")
@@ -522,6 +524,159 @@ function
 		menu_open(x, y, items);
 	else
 		os_ask(object, now, next, x, y);
+}
+
+/* A PICTURE FILE AS A SYSTEM'S ICON: {src, plain}, OR null AFTER SAYING WHY */
+async function
+	os_icon_read(path)
+{
+	const	name = path.split(/[\\/]/).pop();
+	const	drawn = /\.svg$/i.test(name);
+	const	read = await call(drawn ? "disk.read_text" : "disk.read_picture", {path: path});
+	const	picture = new Image();
+	var		out = null;
+
+	if (!read.ok)
+	{
+		toast_answer(read);
+		return (null);
+	}
+
+	try
+	{
+		if (drawn)
+		{
+			const	bytes = new TextEncoder().encode(read.data);
+			const	src = "data:image/svg+xml;base64," + btoa(Array.from(bytes, function(byte) { return (String.fromCharCode(byte)); }).join(""));
+			const	paints = (read.data.match(/(?:fill|stroke|stop-color)\s*[=:]\s*["']?\s*[^"';\s>]+/gi) || []).filter(function(one) { return (!/[=:]\s*["']?\s*(?:none|currentcolor|inherit|transparent|black|#0{3}(?:0{3})?)$/i.test(one)); });
+
+			/* ONLY BLACK, OR NO COLOUR SAID: A SHAPE, IT WOULD NOT BE SEEN ON A DARK WINDOW */
+			if (bytes.length < 200000)
+				out = {src: src, plain: !paints.length && !/<image\b/i.test(read.data)};
+
+			picture.src = src;
+			await picture.decode();
+		}
+		else
+		{
+			const	canvas = document.createElement("canvas");
+
+			picture.src = "data:image/" + name.split(".").pop().toLowerCase().replace("jpg", "jpeg").replace("ico", "x-icon") + ";base64," + read.data;
+			await picture.decode();
+
+			const	scale = Math.min(64 / picture.naturalWidth, 64 / picture.naturalHeight);
+
+			canvas.width = 64;
+			canvas.height = 64;
+			canvas.getContext("2d").imageSmoothingQuality = "high";
+			canvas.getContext("2d").drawImage(picture, (64 - picture.naturalWidth * scale) / 2, (64 - picture.naturalHeight * scale) / 2, picture.naturalWidth * scale, picture.naturalHeight * scale);
+			out = {src: canvas.toDataURL("image/png"), plain: false};
+		}
+	}
+	catch (error)
+	{
+		out = null;
+	}
+
+	if (!out)
+		toast(t(1753, name), "error");
+
+	return (out);
+}
+
+/* FILES AS THE ICONS OF SYSTEMS: OF key, OR (key "") EACH OF THE ONE ITS NAME SAYS */
+async function
+	os_icons_take(paths, key)
+{
+	const	found = {};
+	const	lost = [];
+
+	for (const path of paths)
+	{
+		const	to = key && paths.length === 1 ? key : os_from_file(path);
+		const	own = to ? await os_icon_read(path) : null;
+
+		if (own)
+			found[to] = own;
+		else if (!to)
+			lost.push(path.split(/[\\/]/).pop());
+	}
+
+	if (Object.keys(found).length)
+		change(function() { app.doc.os_icons = Object.assign({}, app.doc.os_icons, found); });
+
+	if (lost.length)
+		toast(t(1752, lost.slice(0, 5).join(", ")), "error");
+
+	if (os_icons_window.draw)
+		os_icons_window.draw();
+}
+
+/* EVERY SYSTEM WITH ITS ICON: A CLICK PICKS A FILE FOR IT, FILES DROPPED HERE GO WHERE THEIR NAMES SAY */
+function
+	os_icons_window()
+{
+	const	body = el("div", "stack");
+	const	list = el("div", "stack");
+
+	body.dataset.drop = "os";
+	body.dataset.object = "";
+	body.appendChild(el("p", "muted", t(1750)));
+	body.appendChild(list);
+
+	function
+		tile(grid, family, v)
+	{
+		const	key = family.id + (v ? ":" + v : "");
+		const	own = (app.doc.os_icons || {})[key];
+		const	node = grid.appendChild(button("os_tile" + (own ? " given" : ""), os_icon({family: family.id, v: v}), v || family.name, async function()
+		{
+			const	path = await window.qp.browse("open", t(1749));
+
+			if (path)
+				os_icons_take([path], key);
+		}));
+
+		node.dataset.drop = "os";
+		node.dataset.object = key;
+		node.title = v || family.name;
+
+		if (!own)
+			return ;
+
+		const	off = node.appendChild(el("span", "os_off"));
+
+		off.innerHTML = icon("close");
+		off.title = t(1751);
+		off.addEventListener(
+			"click",
+			function(event)
+			{
+				event.stopPropagation();
+				change(function() { const icons = Object.assign({}, app.doc.os_icons); delete icons[key]; app.doc.os_icons = icons; });
+				draw();
+			}
+		);
+	}
+
+	function
+		draw()
+	{
+		list.innerHTML = "";
+		OS_LIST.forEach(
+			function(family)
+			{
+				const	grid = list.appendChild(el("div", "os_tiles"));
+
+				tile(grid, family, "");
+				family.versions.forEach(function(one) { tile(grid, family, one.v); });
+			}
+		);
+	}
+
+	draw();
+	os_icons_window.draw = draw;
+	modal_open({title: t(1749).replace(/ \.\.\.$/, ""), body: body, big: true, buttons: [{text: t(902), kind: "primary", run: function() { modal_close(); }}], on_close: function() { os_icons_window.draw = null; render_all(); }});
 }
 
 /*
@@ -601,7 +756,7 @@ function
 				OS_LIST.map(
 					function(one)
 					{
-						return ({label: one.name, icon: one.icon, run: function() { os_ask(object, os_put(object, os, {family: one.id}), "v", at.left, at.bottom + 4); }});
+						return ({label: one.name, icon: os_icon({family: one.id, v: ""}), run: function() { os_ask(object, os_put(object, os, {family: one.id}), "v", at.left, at.bottom + 4); }});
 					}
 				).concat([
 					"-",
@@ -615,7 +770,9 @@ function
 							document.querySelectorAll(".os_custom").forEach(function(node) { node.focus(); node.select(); });
 						}
 					},
-					{label: t(1709), icon: "os_none", run: function() { os_put(object, {family: "", text: ""}, {}); }}
+					{label: t(1709), icon: "os_none", run: function() { os_put(object, {family: "", text: ""}, {}); }},
+					"-",
+					{label: t(1749), icon: "image", run: os_icons_window}
 				])
 			);
 		}
